@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Pair with adfile</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: #fafafa; color: #111; }
+  main { max-width: 30em; margin: 12vh auto; padding: 0 1.25em; }
+  h1 { font-size: 1.25em; margin: 0 0 1em; }
+  .command code { display: block; font: 600 1.375em/1.3 ui-monospace, monospace; margin: .75em 0; padding: .75em 1em; border-radius: .375em; background: #eee; white-space: nowrap; overflow-x: auto; user-select: all; }
+  .note { color: #555; font-size: .875em; }
+  code { font: .9375em ui-monospace, monospace; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #111; color: #eee; }
+    .note { color: #aaa; }
+    .command code { background: #222; }
+  }
+</style>
+</head>
+<body>
+<main>
+{{if .Error}}
+<h1>This agent cannot be paired</h1>
+<p>{{.Error}}</p>
+<p class="note">Nothing was given to it. You can close this page.</p>
+{{else}}
+<h1>{{.Client}} asks to reach adfile on your machine</h1>
+<p>On that machine, in the directory of the project the agent is to reach, run:</p>
+<p class="command"><code>ad tunnel pair --code {{index .Code 0}}-{{index .Code 1}}</code></p>
+<p id="status" class="note">Waiting for the code. It is good for {{.Minutes}} minutes.</p>
+<p class="note">You will be asked there whether to let the agent in, and are then sent back to {{.RedirectHost}}. The agent is answered while <code>ad tunnel serve</code> runs in that directory; if you gave it a <code>--relay</code>, add the same to this command. If you did not start this, close the page: nothing happens without the code.</p>
+<script nonce="{{.Nonce}}">
+(function () {
+  var id = {{.ID}};
+  var status = document.getElementById("status");
+  function ask() {
+    fetch("/authorize/status?id=" + encodeURIComponent(id), {cache: "no-store"})
+      .then(function (r) { return r.json(); })
+      .then(function (s) {
+        if (s.location) { location.replace(s.location); return; }
+        if (s.expired) { status.textContent = "The code is no longer good. Start again from the agent."; return; }
+        setTimeout(ask, 1500);
+      })
+      .catch(function () { setTimeout(ask, 3000); });
+  }
+  ask();
+})();
+</script>
+{{end}}
+</main>
+</body>
+</html>

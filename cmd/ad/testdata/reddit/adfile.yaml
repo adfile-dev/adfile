@@ -1,0 +1,134 @@
+accounts:
+  main:
+    reddit:
+      ad_account_id: a2_main
+
+assets:
+  promo:
+    file: assets/promo.png
+
+campaigns:
+  brand:
+    groups:
+    - use: brand
+      ads:
+      - brand-promo
+    reddit:
+      account: main
+      name: Brand
+      paused: true
+      objective: clicks
+
+  launch:
+    geo:
+    - CA
+    - US
+    languages:
+    - en
+    groups:
+    - use: devs
+      ads:
+      - ship-faster
+    - use: ops
+      ads:
+      - promo
+    reddit:
+      account: main
+      name: Launch
+      objective: conversions
+      budget: 40/day
+      spend_cap: 1500
+
+groups:
+  brand:
+    reddit:
+      name: Brand
+      budget: 500/lifetime
+      bid:
+        strategy: manual_bidding
+        type: cpm
+        amount: 2.5
+      subreddits:
+      - programming
+      excluded_subreddits:
+      - funny
+      geolocations:
+      - CA:6167865
+      - US
+
+  devs:
+    reddit:
+      name: Devs
+      bid:
+        strategy: manual_bidding
+        type: cpc
+        amount: 1.8
+      optimization_goal: purchase
+      conversion_pixel_id: px1
+      subreddits:
+      - devops
+      - golang
+      keywords:
+      - message queue
+      excluded_keywords:
+      - free
+      devices:
+      - desktop
+      - type: mobile
+        os: ios
+        min_version: '17'
+      platforms:
+      - all
+      placements:
+      - comments_page
+      - feed
+      view_modes:
+      - all
+      expand_targeting: false
+      start_time: '2026-11-27T00:00:00Z'
+
+  ops:
+    reddit:
+      name: Ops
+      paused: true
+      bid:
+        strategy: maximize_volume
+      interests:
+      - technology
+
+ads:
+  brand-promo:
+    url: https://example.com/pricing?from=brand#plans
+    reddit:
+      type: image
+      name: Brand promo
+      headline: One price a month
+      creative: promo
+      call_to_action: Learn More
+      display_url: example.com
+      allow_comments: false
+      url_parameters: utm_source=reddit&ref=ad
+
+  promo:
+    url: https://example.com/pricing
+    utm:
+      source: reddit
+      medium: cpc
+      campaign: launch
+    reddit:
+      type: image
+      name: Promo
+      paused: true
+      headline: One price a month
+      creative: promo
+      call_to_action: Learn More
+      display_url: example.com
+      allow_comments: false
+
+  ship-faster:
+    reddit:
+      type: text
+      name: Ship faster
+      headline: Ship faster with a queue you do not run
+      body: Send, receive, ack. That is the whole API.
+      allow_comments: true

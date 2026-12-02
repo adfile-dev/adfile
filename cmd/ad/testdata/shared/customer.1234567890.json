@@ -1,0 +1,11 @@
+[
+  {
+    "customer": {
+      "id": "1234567890",
+      "descriptiveName": "Acme EU",
+      "manager": false,
+      "timeZone": "America/New_York",
+      "finalUrlSuffix": "utm_id=acme"
+    }
+  }
+]

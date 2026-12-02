@@ -1,0 +1,79 @@
+[
+  {
+    "adGroup": {"id": "201"},
+    "adGroupAd": {
+      "status": "ENABLED",
+      "ad": {
+        "id": "9001",
+        "type": "RESPONSIVE_SEARCH_AD",
+        "finalUrls": ["https://example.com/launch"],
+        "responsiveSearchAd": {
+          "headlines": [
+            {"text": "Ship Faster", "pinnedField": "HEADLINE_1"},
+            {"text": "Ads as Code"},
+            {"text": "Review Every Change"}
+          ],
+          "descriptions": [
+            {"text": "Declare campaigns in YAML."},
+            {"text": "Plan before you apply."}
+          ],
+          "path1": "launch"
+        }
+      }
+    }
+  },
+  {
+    "adGroup": {"id": "202"},
+    "adGroupAd": {
+      "status": "ENABLED",
+      "ad": {
+        "id": "9002",
+        "type": "RESPONSIVE_SEARCH_AD",
+        "finalUrls": ["https://example.com/launch"],
+        "responsiveSearchAd": {
+          "headlines": [
+            {"text": "Ship Faster", "pinnedField": "HEADLINE_1"},
+            {"text": "Ads as Code"},
+            {"text": "Review Every Change"}
+          ],
+          "descriptions": [
+            {"text": "Declare campaigns in YAML."},
+            {"text": "Plan before you apply."}
+          ],
+          "path1": "launch"
+        }
+      }
+    }
+  },
+  {
+    "adGroup": {"id": "201"},
+    "adGroupAd": {
+      "status": "ENABLED",
+      "ad": {
+        "id": "9003",
+        "type": "EXPANDED_TEXT_AD",
+        "finalUrls": ["https://example.com/old"]
+      }
+    }
+  },
+  {
+    "adGroup": {"id": "203"},
+    "adGroupAd": {
+      "status": "PAUSED",
+      "ad": {
+        "id": "9004",
+        "type": "RESPONSIVE_SEARCH_AD",
+        "finalUrls": ["https://example.com/pricing"],
+        "responsiveSearchAd": {
+          "headlines": [
+            {"text": "Ship Faster"},
+            {"text": "From $9 a Month"}
+          ],
+          "descriptions": [
+            {"text": "No contract: cancel any time."}
+          ]
+        }
+      }
+    }
+  }
+]

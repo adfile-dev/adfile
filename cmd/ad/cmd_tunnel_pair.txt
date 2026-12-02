@@ -1,0 +1,13 @@
+Add the relay's address, with /mcp after it, to the agent as a
+connector; the agent sends you to a page of the relay's, which shows a
+code. Run this with --code in the project's directory, and answer
+whether the agent it names may reach that project. The page then sends
+you back to the agent.
+
+The answer is of the one project, and is kept in its .adfile directory,
+which is not committed, until `ad tunnel forget` takes it back. The
+agent is answered while `ad tunnel serve` runs in the same directory,
+which need not be started again.
+
+A code is good once and for five minutes, and is no secret: it lets in
+nobody without the answer given here.

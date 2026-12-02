@@ -1,0 +1,16 @@
+Reads the campaigns of a Google Ads account, with their ad groups,
+keywords and responsive search ads, and writes them as configuration: a
+file of its own, adfile.d/google.yaml, which is read with adfile.yaml
+and the other files beside it. The lock file, adfile.lock, remembers
+which object of the account each object of the configuration is. Ad
+groups and ads that are the same in every field become one object,
+linked from each campaign that has it. A name that another file of the
+configuration has is not taken again: what is imported under it has
+"-google" after its name.
+
+Without --customer-id it lists the accounts the credentials reach and
+imports the only one, or the one picked on the terminal.
+
+The credentials are those `ad connect` saved, or adfile's own options,
+given before the command: --google.client-id, and the secrets in the
+environment, as `ad help` lists them.

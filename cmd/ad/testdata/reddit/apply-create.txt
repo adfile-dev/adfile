@@ -1,0 +1,56 @@
+reddit
+  + campaign aaa-new {
+      geo: [US, GB]
+      languages: [en]
+      account: main
+      name: New
+      paused: false
+      objective: clicks
+      spend_cap: 100
+  }
+  + group aaa-new/devs {
+      name: Devs
+      bid.strategy: manual_bidding
+      bid.type: cpc
+      bid.amount: 1.8
+      optimization_goal: purchase
+      conversion_pixel_id: px1
+      subreddits: [devops, golang]
+      keywords: [message queue]
+      excluded_keywords: [free]
+      devices: [desktop, {type: mobile, os: ios, min_version: 17}]
+      platforms: [all]
+      placements: [comments_page, feed]
+      view_modes: [all]
+      expand_targeting: false
+      start_time: 2026-11-27T00:00:00Z
+      paused: true (created paused; `paused: false` lets it run)
+  }
+  + ad aaa-new/devs/ship-faster {
+      type: text
+      name: Ship faster
+      headline: Ship faster with a queue you do not run
+      body: Send, receive, ack. That is the whole API.
+      allow_comments: true
+      paused: true (created paused; `paused: false` lets it run)
+  }
+  + ad aaa-new/devs/promo {
+      url: https://example.com/pricing
+      type: image
+      name: Promo
+      paused: true
+      headline: One price a month
+      creative: promo@e86ab11e4fb6
+      call_to_action: Learn More
+      display_url: example.com
+      allow_comments: false
+      url_parameters: utm_source=reddit&utm_medium=cpc&utm_campaign=launch
+  }
+  + group aaa-new/ops {
+      name: Ops
+      paused: true
+      bid.strategy: maximize_volume
+      interests: [technology]
+  }
+
+Plan: 5 to create, 0 to change, 0 to pause.

@@ -1,0 +1,14 @@
+{
+  "data": [
+    {
+      "id": "c2",
+      "name": "Brand",
+      "configured_status": "PAUSED",
+      "objective": "CLICKS",
+      "goal_type": null,
+      "goal_value": null,
+      "spend_cap": null
+    }
+  ],
+  "pagination": {"next_url": null}
+}

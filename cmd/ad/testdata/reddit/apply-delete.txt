@@ -1,0 +1,41 @@
+reddit
+  + ad brand/brand/ship-faster {
+      type: text
+      name: Ship faster
+      headline: Ship faster
+      body: Send, receive, ack. That is the whole API.
+      allow_comments: true
+      paused: true (created paused; `paused: false` lets it run)
+  }
+  ~ campaign launch
+      ~ geo:
+          + GB
+      ~ budget: 40/day → 55/day
+  ~ group launch/devs
+      ~ bid.amount: 1.8 → 2.05
+      ~ keywords:
+          + job queue
+      ~ devices:
+          - {type: mobile, os: ios, min_version: 17}
+          + {type: mobile, os: ios, min_version: 18}
+      ~ placements:
+          - comments_page
+  ~ ad launch/devs/ship-faster
+      ~ headline: Ship faster with a queue you do not run → Ship faster
+  ~ ad launch/ops/promo
+      ~ url: https://example.com/pricing → https://example.com/pricing-2
+      ~ paused: true → false
+      ~ url_parameters: utm_source=reddit&utm_medium=cpc&utm_campaign=launch → utm_source=reddit&utm_medium=cpc&utm_campaign=launch-2
+  - ad brand/brand/brand-promo {
+      url: https://example.com/pricing?from=brand#plans
+      type: image
+      name: Brand promo
+      headline: One price a month
+      creative: promo@e86ab11e4fb6
+      call_to_action: Learn More
+      display_url: example.com
+      allow_comments: false
+      url_parameters: utm_source=reddit&ref=ad
+  }
+
+Plan: 1 to create, 4 to change, 1 to remove.

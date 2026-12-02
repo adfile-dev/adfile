@@ -1,0 +1,23 @@
+Rewrites the configuration so that it says the same in fewer words, and
+changes nothing it says: everything is on the platforms as it was, and
+`ad plan` shows what it showed.
+
+A UTM parameter that every ad of a campaign has with one value is
+written on the campaign, where it has two groups or more, and one that
+every ad of a group has on the group, where it has two ads or more. The
+defaults are left as they are.
+
+Countries and languages that every campaign writes, the same, are
+written once in the defaults, where there are two campaigns or more and
+the defaults have none; and a campaign that writes what the defaults
+have no longer does.
+
+Ads that are the same in all they say are made one, the first by name,
+which is linked wherever another was; groups likewise. Two ads of one
+group stay two, as do two groups of one campaign. An object that is made
+one with another has that one's name afterwards, and the lock file is
+given it, as `ad mv` would: the ids in it are as they were.
+
+It shows what it changes and asks before it writes. Only the lines of
+what changes are changed: every other line of a file is as it was,
+comments too. It reads no platform.

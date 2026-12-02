@@ -1,0 +1,46 @@
+[
+  {
+    "adGroup": {"id": "201"},
+    "adGroupCriterion": {
+      "status": "ENABLED",
+      "keyword": {"text": "adfile", "matchType": "EXACT"}
+    }
+  },
+  {
+    "adGroup": {"id": "201"},
+    "adGroupCriterion": {
+      "status": "ENABLED",
+      "negative": true,
+      "keyword": {"text": "jobs", "matchType": "BROAD"}
+    }
+  },
+  {
+    "adGroup": {"id": "202"},
+    "adGroupCriterion": {
+      "status": "ENABLED",
+      "keyword": {"text": "ads as code", "matchType": "PHRASE"}
+    }
+  },
+  {
+    "adGroup": {"id": "202"},
+    "adGroupCriterion": {
+      "status": "PAUSED",
+      "keyword": {"text": "2024", "matchType": "BROAD"}
+    }
+  },
+  {
+    "adGroup": {"id": "203"},
+    "adGroupCriterion": {
+      "status": "ENABLED",
+      "keyword": {"text": "adfile", "matchType": "EXACT"}
+    }
+  },
+  {
+    "adGroup": {"id": "203"},
+    "adGroupCriterion": {
+      "status": "ENABLED",
+      "negative": true,
+      "keyword": {"text": "jobs", "matchType": "BROAD"}
+    }
+  }
+]

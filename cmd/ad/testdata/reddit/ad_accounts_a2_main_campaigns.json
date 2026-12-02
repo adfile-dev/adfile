@@ -1,0 +1,23 @@
+{
+  "data": [
+    {
+      "id": "c1",
+      "name": "Launch",
+      "configured_status": "ACTIVE",
+      "objective": "CONVERSIONS",
+      "goal_type": "DAILY_SPEND",
+      "goal_value": 40000000,
+      "spend_cap": 1500000000,
+      "funding_instrument_id": null
+    },
+    {
+      "id": "c9",
+      "name": "Old",
+      "configured_status": "ARCHIVED",
+      "objective": "CLICKS",
+      "goal_type": null,
+      "goal_value": null
+    }
+  ],
+  "pagination": {"next_url": "{base}/api/v3/ad_accounts/a2_main/campaigns?page.token=p2"}
+}

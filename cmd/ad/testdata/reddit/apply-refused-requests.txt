@@ -1,0 +1,1 @@
+POST profiles/t2_acme/structured_posts/jobs {"data":{"allow_comments":true,"creative":{"body":"Send, receive, ack. That is the whole API.","headline":"Ship faster","text_format":"PLAIN_TEXT","type":"TEXT"}}}

@@ -1,0 +1,63 @@
+# Builds the release binaries and the archives from a tag; the release
+# workflow runs it. The version is the tag's, written into main.version, so
+# a release binary and a go install report the same string.
+version: 2
+
+# Two commands, an archive each. ad's is named after the project,
+# adfile_<version>_<os>_<arch>, which install.sh parses; the relay's is
+# adrelay_<version>_<os>_<arch>, for Linux alone, where a service runs.
+project_name: adfile
+
+builds:
+  - id: ad
+    main: ./cmd/ad
+    binary: ad
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version=v{{ .Version }}
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+
+  - id: adrelay
+    main: ./cmd/adrelay
+    binary: adrelay
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version=v{{ .Version }}
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: ad
+    ids:
+      - ad
+    name_template: '{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}'
+
+  - id: adrelay
+    ids:
+      - adrelay
+    name_template: 'adrelay_{{ .Version }}_{{ .Os }}_{{ .Arch }}'
+
+checksum:
+  name_template: checksums.txt
+
+# A tag with a prerelease suffix (v0.1.0-rc1) is published as one, so
+# GitHub's latest release, which install.sh downloads, skips it.
+release:
+  prerelease: auto
+
+changelog:
+  use: git

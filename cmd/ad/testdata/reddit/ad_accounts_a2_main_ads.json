@@ -1,0 +1,53 @@
+{
+  "data": [
+    {
+      "id": "a1",
+      "ad_group_id": "g1",
+      "name": "Ship faster",
+      "configured_status": "ACTIVE",
+      "click_url": null,
+      "click_url_query_parameters": null,
+      "post_id": "t3_text"
+    },
+    {
+      "id": "a2",
+      "ad_group_id": "g1",
+      "name": "Demo video",
+      "configured_status": "ACTIVE",
+      "click_url": "https://example.com/demo",
+      "post_id": "t3_video"
+    },
+    {
+      "id": "a3",
+      "ad_group_id": "g2",
+      "name": "Promo",
+      "configured_status": "PAUSED",
+      "click_url": "https://example.com/pricing?utm_medium=cpc",
+      "click_url_query_parameters": [
+        {"name": "utm_source", "value": "reddit"},
+        {"name": "utm_campaign", "value": "launch"}
+      ],
+      "post_id": "t3_image"
+    },
+    {
+      "id": "a4",
+      "ad_group_id": "g3",
+      "name": "Brand promo",
+      "configured_status": "ACTIVE",
+      "click_url": "https://example.com/pricing?utm_source=reddit&from=brand#plans",
+      "click_url_query_parameters": [
+        {"name": "ref", "value": "ad"}
+      ],
+      "post_id": "t3_image2"
+    },
+    {
+      "id": "a7",
+      "ad_group_id": "g2",
+      "name": "Deleted",
+      "configured_status": "DELETED",
+      "click_url": "https://example.com/gone",
+      "post_id": "t3_text"
+    }
+  ],
+  "pagination": {"next_url": null}
+}

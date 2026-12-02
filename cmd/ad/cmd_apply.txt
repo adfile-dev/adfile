@@ -1,0 +1,11 @@
+Prints what `ad plan` prints, asks whether to go on, and makes the
+changes. Each platform first checks the changes of an account without
+making them, then makes all of them or none.
+
+What it creates is paused unless the configuration says `paused: false`,
+and has its id kept in the lock file. What was taken out of the
+configuration it pauses, leaves in the account and forgets; with
+--delete it removes it for good. What of the plan it cannot make, it
+lists and leaves as it is.
+
+Without a terminal it asks nothing and needs --yes.

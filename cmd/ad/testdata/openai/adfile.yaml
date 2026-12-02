@@ -1,0 +1,74 @@
+accounts:
+  main:
+    openai:
+      ad_account_id: adacct_1
+
+assets:
+  focus:
+    file: assets/focus.png
+
+campaigns:
+  launch:
+    geo:
+    - US
+    - GB
+    groups:
+    - use: builders
+      ads:
+      - focus
+      - api-key
+    openai:
+      account: main
+      name: Launch
+      description: The launch.
+      paused: true
+      objective: clicks
+      budget: 50/day
+      start_time: '2027-01-01T00:00:00Z'
+      platforms:
+      - web
+      - ios_app
+      locations:
+      - '2000043'
+
+groups:
+  builders:
+    openai:
+      name: Builders
+      bid:
+        event: click
+        strategy: fixed_bid
+        amount: '2.5'
+      context_hints:
+      - message queues
+      - background jobs
+
+ads:
+  api-key:
+    url: https://example.com/
+    utm:
+      source: chatgpt
+      medium: cpc
+      content: api-key
+    openai:
+      type: chat_card
+      name: API key
+      paused: true
+      title: An API key is all it takes
+      body: No cluster to run.
+      image: focus
+      review_status: in_review
+
+  focus:
+    url: https://example.com/
+    utm:
+      source: chatgpt
+      medium: cpc
+      content: focus
+    openai:
+      type: chat_card
+      name: Focus
+      title: Stay focused
+      body: A simple message queue.
+      image: focus
+      review_status: approved

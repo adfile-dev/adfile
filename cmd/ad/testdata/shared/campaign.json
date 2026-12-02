@@ -1,0 +1,58 @@
+[
+  {
+    "campaign": {
+      "id": "101",
+      "name": "Launch | Search | US",
+      "status": "ENABLED",
+      "advertisingChannelType": "SEARCH",
+      "biddingStrategyType": "MAXIMIZE_CONVERSIONS",
+      "finalUrlSuffix": "utm_source=google&utm_medium=cpc&utm_term={keyword}",
+      "maximizeConversions": {"targetCpaMicros": "12500000"},
+      "networkSettings": {
+        "targetGoogleSearch": true,
+        "targetSearchNetwork": true,
+        "targetContentNetwork": false,
+        "targetPartnerSearchNetwork": false
+      }
+    },
+    "campaignBudget": {
+      "amountMicros": "100000000",
+      "period": "DAILY"
+    }
+  },
+  {
+    "campaign": {
+      "id": "102",
+      "name": "Retarget | Search | US",
+      "status": "PAUSED",
+      "advertisingChannelType": "SEARCH",
+      "biddingStrategyType": "TARGET_ROAS",
+      "biddingStrategy": "customers/1234567890/biddingStrategies/77",
+      "targetRoas": {"targetRoas": 3.5},
+      "networkSettings": {
+        "targetGoogleSearch": true,
+        "targetSearchNetwork": false,
+        "targetContentNetwork": false,
+        "targetPartnerSearchNetwork": false
+      }
+    },
+    "campaignBudget": {
+      "amountMicros": "40500000",
+      "period": "DAILY"
+    }
+  },
+  {
+    "campaign": {
+      "id": "103",
+      "name": "Manual",
+      "status": "ENABLED",
+      "advertisingChannelType": "SEARCH",
+      "biddingStrategyType": "MANUAL_CPC",
+      "trackingUrlTemplate": "https://track.example.com/?url={lpurl}"
+    },
+    "campaignBudget": {
+      "amountMicros": "5000000",
+      "period": "DAILY"
+    }
+  }
+]

@@ -1,0 +1,5 @@
+[
+  {"customerAsset": {"status": "ENABLED", "fieldType": "SITELINK"}, "asset": {"id": "304"}},
+  {"customerAsset": {"status": "ENABLED", "fieldType": "SITELINK"}, "asset": {"id": "305"}},
+  {"customerAsset": {"status": "ENABLED", "fieldType": "CALLOUT"}, "asset": {"id": "309"}}
+]

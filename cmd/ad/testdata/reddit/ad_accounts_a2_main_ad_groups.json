@@ -1,0 +1,73 @@
+{
+  "data": [
+    {
+      "id": "g1",
+      "campaign_id": "c1",
+      "name": "Devs",
+      "configured_status": "ACTIVE",
+      "bid_strategy": "MANUAL_BIDDING",
+      "bid_type": "CPC",
+      "bid_value": 1800000,
+      "optimization_goal": "PURCHASE",
+      "conversion_pixel_id": "px1",
+      "targeting": {
+        "communities": ["golang", "devops"],
+        "keywords": ["message queue"],
+        "excluded_keywords": ["free"],
+        "geolocations": ["US", "CA"],
+        "languages": ["EN"],
+        "devices": [
+          {"type": "DESKTOP", "os": null, "min_version": null, "max_version": null, "label_map": null},
+          {"type": "MOBILE", "os": "IOS", "min_version": "17", "max_version": null, "label_map": {"Apple": ["iPhone 15"]}}
+        ],
+        "platforms": ["ALL"],
+        "locations": ["FEED", "COMMENTS_PAGE"],
+        "view_modes": ["ALL"],
+        "carriers": null,
+        "gender": null,
+        "expand_targeting": false
+      },
+      "start_time": "2026-11-27T00:00:00Z",
+      "end_time": null
+    },
+    {
+      "id": "g2",
+      "campaign_id": "c1",
+      "name": "Ops",
+      "configured_status": "PAUSED",
+      "bid_strategy": "MAXIMIZE_VOLUME",
+      "bid_type": null,
+      "bid_value": null,
+      "targeting": {
+        "interests": ["technology"],
+        "geolocations": ["CA", "US"],
+        "languages": ["EN"]
+      }
+    },
+    {
+      "id": "g3",
+      "campaign_id": "c2",
+      "name": "Brand",
+      "configured_status": "ACTIVE",
+      "goal_type": "LIFETIME_SPEND",
+      "goal_value": 500000000,
+      "bid_strategy": "MANUAL_BIDDING",
+      "bid_type": "CPM",
+      "bid_value": 2500000,
+      "targeting": {
+        "communities": ["programming"],
+        "excluded_communities": ["funny"],
+        "geolocations": ["US", "CA:6167865"],
+        "languages": null
+      }
+    },
+    {
+      "id": "g8",
+      "campaign_id": "c9",
+      "name": "Of an archived campaign",
+      "configured_status": "ACTIVE",
+      "targeting": {}
+    }
+  ],
+  "pagination": {"next_url": null}
+}

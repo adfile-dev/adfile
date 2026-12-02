@@ -1,0 +1,11 @@
+{
+  "data": [
+    {
+      "id": "t2_acme",
+      "name": "acme",
+      "business_id": "biz1",
+      "reddit_user_id": "t2_acme"
+    }
+  ],
+  "pagination": {"next_url": null}
+}

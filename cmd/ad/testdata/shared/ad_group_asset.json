@@ -1,0 +1,23 @@
+[
+  {
+    "adGroup": {"id": "202"},
+    "adGroupAsset": {"status": "ENABLED", "fieldType": "SITELINK"},
+    "asset": {
+      "id": "303",
+      "finalUrls": ["https://example.com/compare"],
+      "sitelinkAsset": {"linkText": "Compare"}
+    }
+  },
+  {
+    "adGroup": {"id": "202"},
+    "adGroupAsset": {"status": "ENABLED", "fieldType": "AD_IMAGE"},
+    "asset": {
+      "id": "401",
+      "name": "Hero",
+      "imageAsset": {
+        "mimeType": "IMAGE_PNG",
+        "fullSize": {"url": "/images/hero.png"}
+      }
+    }
+  }
+]

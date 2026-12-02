@@ -1,0 +1,10 @@
+google
+  - ad retarget-search-us/brand/ship-faster-2 {
+      url: https://example.com/pricing
+      type: responsive_search_ad
+      paused: true
+      headlines: [Ship Faster, From $9 a Month]
+      descriptions: [No contract: cancel any time.]
+  }
+
+Plan: 0 to create, 0 to change, 1 to remove.

@@ -1,0 +1,14 @@
+Reads the campaigns of the OpenAI Ads ad account the API key is of, with
+their ad groups, ads and the images the ads show, and writes them as
+configuration: a file of its own, adfile.d/openai.yaml, which is read
+with adfile.yaml and the other files beside it. The lock file,
+adfile.lock, remembers which object of the account each object of the
+configuration is. Ad groups and ads that are the same in every field
+become one object, linked from each campaign that has it. A name that
+another file of the configuration has is not taken again: what is
+imported under it has "-openai" after its name.
+
+A key is of one ad account, so there is none to pick.
+
+The key is the one `ad connect openai` saved, or the one in the
+environment, as ADFILE_OPENAI_API_KEY.

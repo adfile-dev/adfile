@@ -1,0 +1,14 @@
+{
+  "data": {
+    "metrics": [
+      {
+        "campaign_id": "c1",
+        "impressions": 1500,
+        "clicks": 12,
+        "spend": 3100000,
+        "currency": "EUR",
+        "key_conversion_total_count": 0
+      }
+    ]
+  }
+}

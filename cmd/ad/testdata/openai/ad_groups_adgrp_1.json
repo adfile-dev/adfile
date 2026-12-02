@@ -1,0 +1,12 @@
+{
+  "id": "adgrp_1",
+  "name": "Builders",
+  "description": null,
+  "context_hints": ["message queues", "background jobs"],
+  "status": "active",
+  "bidding_config": {
+    "billing_event_type": "click",
+    "strategy": "fixed_bid",
+    "max_bid_micros": 2500000
+  }
+}

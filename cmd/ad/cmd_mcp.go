@@ -1,0 +1,923 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"maps"
+	"net"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gobwas/cli"
+	"github.com/lmittmann/tint"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"adfile.dev/adfile/internal/history"
+	"adfile.dev/adfile/internal/history/git"
+)
+
+type mcpCommand struct {
+	config *config
+
+	// listen is the address the agents are answered at over HTTP, empty
+	// for standard input and output, and token what they are to send
+	// there.
+	listen string
+	token  string
+
+	// logLevel is the lowest level of logs that are printed. The HTTP
+	// requests are logged at debug.
+	//
+	// Zero means info.
+	logLevel slog.Level
+}
+
+func defineLevelFlag(p *slog.Level, fs *flag.FlagSet) {
+	fs.Var((*levelFlag)(p),
+		"log-level",
+		"lowest `level` of logs to print on stderr: debug, info, warn or"+
+			" error; off prints none",
+	)
+}
+
+// newLogger returns the logger of a command that serves agents, on
+// standard error: in colour where a person reads it, on a terminal that
+// wants colour, and plain where it is kept.
+func newLogger(cfg *config, level slog.Level) *slog.Logger {
+	return slog.New(tint.NewHandler(cfg.stderr, &tint.Options{
+		Level:      level,
+		TimeFormat: time.TimeOnly,
+		NoColor:    !isTerminal(cfg.stderr) || !colorEnabled(),
+	}))
+}
+
+// levelFlag is --log-level: a slog level, or off, above every level.
+type levelFlag slog.Level
+
+// levelOff is above every slog level, so nothing is logged.
+const levelOff = levelFlag(slog.LevelError + 8)
+
+// String implements [flag.Value].
+func (l *levelFlag) String() string {
+	if *l >= levelOff {
+		return "off"
+	}
+	return strings.ToLower(slog.Level(*l).String())
+}
+
+// Set implements [flag.Value].
+func (l *levelFlag) Set(s string) error {
+	switch strings.ToLower(s) {
+	case "debug":
+		*l = levelFlag(slog.LevelDebug)
+	case "info":
+		*l = levelFlag(slog.LevelInfo)
+	case "warn":
+		*l = levelFlag(slog.LevelWarn)
+	case "error":
+		*l = levelFlag(slog.LevelError)
+	case "off":
+		*l = levelOff
+	default:
+		return fmt.Errorf(
+			"unexpected log level: %q",
+			s,
+		)
+	}
+	return nil
+}
+
+func (c *mcpCommand) Summary() string {
+	return "Serve the configuration to an agent over MCP"
+}
+
+func (c *mcpCommand) Synopsis() string {
+	return "[<options>]"
+}
+
+func (c *mcpCommand) Description() string {
+	return description("cmd_mcp.txt")
+}
+
+func (c *mcpCommand) DefineFlags(fs *flag.FlagSet) {
+	fs.StringVar(&c.listen,
+		"listen", "",
+		"`address` of this machine to answer agents at over HTTP, as"+
+			" 127.0.0.1:7777; standard input and output unless given",
+	)
+	defineLevelFlag(&c.logLevel, fs)
+	fs.StringVar(&c.token,
+		"mcp-token", "",
+		"token the agents send with --listen; one is made for the run"+
+			" unless given",
+	)
+}
+
+func (c *mcpCommand) Run(ctx context.Context, args []string) error {
+	if len(args) != 0 {
+		return cli.Exitf(2, "it takes no arguments")
+	}
+	// Where an agent started the command, whoever is at the terminal is
+	// not who writes to standard input, and a question there would be in
+	// the middle of what the agent shows. A person who runs it by hand has
+	// the terminal for standard input, and is asked as by any command.
+	// With an address to listen on, standard input is nobody's, and the
+	// person who started the command is at the terminal.
+	cfg := *c.config
+	if c.listen == "" && !isTerminal(cfg.stdin) {
+		cfg.term = nil
+	}
+	var ln net.Listener
+	if c.listen != "" {
+		var err error
+		ln, err = listenLocal(c.listen)
+		if err != nil {
+			return err
+		}
+		defer ln.Close()
+	}
+	if _, err := cfg.load(ctx); err != nil {
+		return err
+	}
+	// The settings are open, and no tool asks a person anything.
+	cfg.term = nil
+	// What is asked is logged on standard error, which is nobody's
+	// stream: the protocol leaves it to the server for this.
+	tools := &tools{
+		config: &cfg,
+		file:   cfg.file,
+		log:    newLogger(&cfg, c.logLevel),
+	}
+	if ln != nil {
+		return c.serve(ctx, ln, tools)
+	}
+	// The stream is closed when the server is done with it, which is
+	// what ends a read of it that nothing answers.
+	in, ok := cfg.stdin.(io.ReadCloser)
+	if !ok {
+		in = io.NopCloser(cfg.stdin)
+	}
+	err := tools.server().Run(ctx, &mcp.IOTransport{
+		Reader: in,
+		Writer: keepOpen{cfg.stdout},
+	})
+	if errors.Is(err, context.Canceled) {
+		return nil
+	}
+	return err
+}
+
+// listenLocal listens on an address of this machine and no other: what is
+// served is for the agents here, and an agent elsewhere is the tunnel's.
+func listenLocal(addr string) (net.Listener, error) {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, cli.Exitf(2,
+			"--listen: %v",
+			err,
+		)
+	}
+	ip := net.ParseIP(host)
+	if host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		return nil, cli.Exitf(2,
+			"--listen: %q is not an address of this machine alone: use 127.0.0.1, [::1] or localhost",
+			host,
+		)
+	}
+	return net.Listen("tcp", addr)
+}
+
+// mcpPath is where the server is under the address it listens on.
+const mcpPath = "/mcp"
+
+// serve answers agents over HTTP on a listener until ctx is done.
+func (c *mcpCommand) serve(ctx context.Context, ln net.Listener, tools *tools) error {
+	cfg := tools.config
+	token := c.token
+	if token == "" {
+		token = rand.Text()
+	}
+	fmt.Fprintf(cfg.stderr,
+		"Serving MCP at http://%s%s until stopped.\n",
+		ln.Addr(), mcpPath,
+	)
+	if c.token == "" {
+		// The token is a secret that is made here to be given to an
+		// agent, and is nothing once the command stops: it is shown, as
+		// there is no other way to have it.
+		fmt.Fprintf(cfg.stderr,
+			"An agent sends this header, which is good for this run:\n"+
+				"  Authorization: Bearer %s\n",
+			token,
+		)
+	} else {
+		fmt.Fprintln(cfg.stderr,
+			"An agent sends the header `Authorization: Bearer <token>`, with the token of ADFILE_MCP_TOKEN.",
+		)
+	}
+	srv := &http.Server{
+		Handler: tools.handler(token),
+	}
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		<-ctx.Done()
+		// What is being answered is given up with the context it runs
+		// under; there is nothing to wait for.
+		srv.Close()
+	}()
+	err := srv.Serve(ln)
+	if ctx.Err() != nil {
+		<-stopped
+		return nil
+	}
+	return err
+}
+
+// handler returns the tools as an HTTP handler, which answers a request
+// that has the token, comes from this machine by its name, and is not a
+// web page's.
+func (t *tools) handler(token string) http.Handler {
+	server := t.server()
+	// The library refuses a request whose Host is not this machine's,
+	// which is how a web page that has a name resolve here is told.
+	var h http.Handler = mcp.NewStreamableHTTPHandler(
+		func(*http.Request) *mcp.Server {
+			return server
+		},
+		&mcp.StreamableHTTPOptions{
+			Stateless:                    true,
+			JSONResponse:                 true,
+			PropagateRequestCancellation: true,
+		},
+	)
+	// A page in a browser on this machine is not an agent, whatever it
+	// was made to send.
+	h = http.NewCrossOriginProtection().Handler(h)
+
+	mux := http.NewServeMux()
+	mux.Handle(mcpPath, h)
+	return t.logHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || subtle.ConstantTimeCompare([]byte(sent), []byte(token)) != 1 {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			http.Error(w, "the token is missing or is not this server's", http.StatusUnauthorized)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	}))
+}
+
+// logHTTP logs each request that next answered, those it refused too: a
+// line with what was asked, by whom, and what it was answered with. No
+// header is logged, as one of them is the token.
+func (t *tools) logHTTP(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &responseRecorder{
+			ResponseWriter: w,
+			status:         http.StatusOK,
+		}
+		next.ServeHTTP(rec, r)
+		t.log.LogAttrs(r.Context(), slog.LevelDebug, "http",
+			slog.String("method", r.Method),
+			slog.String("path", r.URL.Path),
+			slog.Int("status", rec.status),
+			slog.Int("bytes", rec.bytes),
+			slog.Duration("duration", time.Since(start).Round(time.Millisecond)),
+			slog.String("remote", r.RemoteAddr),
+		)
+	})
+}
+
+// responseRecorder is a response that remembers its status and how much
+// of it was written.
+type responseRecorder struct {
+	http.ResponseWriter
+
+	status int
+	bytes  int
+}
+
+// WriteHeader implements [http.ResponseWriter].
+func (r *responseRecorder) WriteHeader(status int) {
+	r.status = status
+	r.ResponseWriter.WriteHeader(status)
+}
+
+// Write implements [http.ResponseWriter].
+func (r *responseRecorder) Write(p []byte) (int, error) {
+	n, err := r.ResponseWriter.Write(p)
+	r.bytes += n
+	return n, err
+}
+
+// Unwrap returns the response that is recorded, for what flushes it or
+// sets its deadlines.
+func (r *responseRecorder) Unwrap() http.ResponseWriter {
+	return r.ResponseWriter
+}
+
+// logged are the arguments of the tools that are logged as they came: the
+// names of files and what a command would have as flags. An argument that
+// is not listed is the configuration, as the content of a file is, and
+// only its size is logged.
+var logged = map[string]bool{
+	"by":        true,
+	"delete":    true,
+	"limit":     true,
+	"name":      true,
+	"platforms": true,
+	"revision":  true,
+	"since":     true,
+	"until":     true,
+	"utc":       true,
+}
+
+// loggedArguments returns what is logged of the arguments a tool was
+// called with, in the order of their names.
+func loggedArguments(data json.RawMessage) []slog.Attr {
+	var args map[string]json.RawMessage
+	if err := json.Unmarshal(data, &args); err != nil {
+		return nil
+	}
+	var attrs []slog.Attr
+	for _, name := range slices.Sorted(maps.Keys(args)) {
+		var v any
+		if err := json.Unmarshal(args[name], &v); err != nil {
+			continue
+		}
+		if logged[name] {
+			attrs = append(attrs, slog.Any(name, v))
+			continue
+		}
+		// A text has the size it is of, and anything else the size it
+		// came in.
+		size := len(args[name])
+		if s, ok := v.(string); ok {
+			size = len(s)
+		}
+		attrs = append(attrs, slog.Int(name+"_bytes", size))
+	}
+	return attrs
+}
+
+// logMCP logs each message of the protocol that next answered: its
+// method, the tool where it calls one with the arguments that are
+// [logged], and whether it failed. What a tool gave is not logged: it is
+// the configuration.
+func (t *tools) logMCP(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		start := time.Now()
+		res, err := next(ctx, method, req)
+
+		attrs := []slog.Attr{
+			slog.String("method", method),
+		}
+		if p, ok := req.GetParams().(*mcp.CallToolParamsRaw); ok {
+			attrs = append(attrs,
+				slog.String("tool", p.Name),
+				slog.Attr{
+					Key:   "args",
+					Value: slog.GroupValue(loggedArguments(p.Arguments)...),
+				},
+			)
+		}
+		failed := err != nil
+		// A call that failed before its tool ran, as one of a tool there
+		// is not, has a result that is nil of its type.
+		if r, ok := res.(*mcp.CallToolResult); ok && r != nil && r.IsError {
+			failed = true
+		}
+		attrs = append(attrs,
+			slog.Bool("failed", failed),
+			slog.Duration("duration", time.Since(start).Round(time.Millisecond)),
+		)
+		if err != nil {
+			attrs = append(attrs, slog.String("error", err.Error()))
+		}
+		t.log.LogAttrs(ctx, slog.LevelInfo, "mcp", attrs...)
+		return res, err
+	}
+}
+
+// keepOpen is a writer that closing does nothing to: standard output is
+// the program's, and not the server's to close.
+type keepOpen struct {
+	io.Writer
+}
+
+// Close implements [io.Closer].
+func (keepOpen) Close() error {
+	return nil
+}
+
+// tools is what an agent is given to do with a project: the commands a
+// person has, less those that change an account, and its files.
+type tools struct {
+	config *config
+
+	// file is the configuration file of the project.
+	file string
+
+	// log is where each request and each call of a tool is logged.
+	log *slog.Logger
+
+	// mu has a tool that writes a file run alone, and those that only
+	// read run together: a plan reads several files, which are then all
+	// of before a write or all of after. The platforms, which the tools
+	// share, keep their own tokens in order.
+	mu sync.RWMutex
+
+	// history is the revisions of the project's files, nil where none
+	// are kept.
+	history history.History
+}
+
+// instructions is what a model is told of the tools together.
+const instructions = "adfile manages ad campaigns declared in YAML: the" +
+	" configuration is adfile.yaml and the files of adfile.d, and" +
+	" adfile.lock has the ids of what the accounts already have. To change" +
+	" a campaign, read the file it is in, write the file changed, and call" +
+	" plan to see what that would do to the accounts. Nothing here changes" +
+	" an account: a person runs `ad apply` for that."
+
+// server returns the tools as a server of the protocol.
+func (t *tools) server() *mcp.Server {
+	s := mcp.NewServer(
+		&mcp.Implementation{
+			Name:    "adfile",
+			Version: releaseVersion(),
+		},
+		&mcp.ServerOptions{
+			Instructions: instructions,
+		},
+	)
+	s.AddReceivingMiddleware(t.logMCP)
+	readOnly := &mcp.ToolAnnotations{
+		ReadOnlyHint: true,
+	}
+	mcp.AddTool(s,
+		&mcp.Tool{
+			Name:  "plan",
+			Title: "Plan",
+			Description: "Shows what differs between the configuration and" +
+				" the live ad accounts: objects to create, fields to" +
+				" change and objects to remove, as `ad apply` would make" +
+				" them. It reads the accounts and changes nothing.",
+			Annotations: readOnly,
+		},
+		t.plan,
+	)
+	mcp.AddTool(s,
+		&mcp.Tool{
+			Name:  "stats",
+			Title: "Statistics",
+			Description: "Shows what the campaigns did over a period:" +
+				" impressions, clicks, cost and conversions, a JSON" +
+				" document for each campaign, ad group or ad. It reads" +
+				" the accounts and changes nothing.",
+			Annotations: readOnly,
+		},
+		t.stats,
+	)
+	mcp.AddTool(s,
+		&mcp.Tool{
+			Name:  "list_files",
+			Title: "List files",
+			Description: "Lists the files of the configuration, a name on" +
+				" each line: the configuration file, the files of its" +
+				" drop-in directory and the lock file.",
+			Annotations: readOnly,
+		},
+		t.listFiles,
+	)
+	mcp.AddTool(s,
+		&mcp.Tool{
+			Name:        "read_file",
+			Title:       "Read a file",
+			Description: "Returns a file of the configuration, as list_files names it.",
+			Annotations: readOnly,
+		},
+		t.readFile,
+	)
+	mcp.AddTool(s,
+		&mcp.Tool{
+			Name:  "write_file",
+			Title: "Write a file",
+			Description: "Replaces a file of the configuration with the" +
+				" content given, whole, or makes a new one in the drop-in" +
+				" directory. The lock file is not written. The" +
+				" configuration is read again afterwards, and what does" +
+				" not read is said. No account is changed.",
+		},
+		t.writeFile,
+	)
+	// The past of the files is a tool only where it is kept.
+	t.history = t.openHistory()
+	if t.history != nil {
+		mcp.AddTool(s,
+			&mcp.Tool{
+				Name:  "list_revisions",
+				Title: "List revisions",
+				Description: "Lists the revisions the configuration's" +
+					" files were saved as, the latest first, a JSON" +
+					" document for each: its id, when and by whom it was" +
+					" saved, what was said of it and the files it" +
+					" changed. read_file with a revision's id returns a" +
+					" file as it was then. Files that say now what no" +
+					" revision holds are named after the list.",
+				Annotations: readOnly,
+			},
+			t.listRevisions,
+		)
+	}
+	return s
+}
+
+// openHistory returns the history of the project, nil where none is
+// kept: its directory is in no git repository.
+func (t *tools) openHistory() history.History {
+	h, err := git.Open(git.OpenRequest{
+		Dir:   filepath.Dir(t.file),
+		Match: t.isFile,
+		Files: t.files,
+	})
+	if errors.Is(err, history.ErrNone) {
+		return nil
+	}
+	if err != nil {
+		t.log.LogAttrs(context.Background(), slog.LevelWarn, "no history",
+			slog.String("error", err.Error()),
+		)
+		return nil
+	}
+	return h
+}
+
+// The arguments of each tool. A field's jsonschema tag is what a model is
+// told of it.
+type (
+	planArguments struct {
+		Delete    bool     `json:"delete,omitempty" jsonschema:"show the plan of ad apply --delete, which removes for good what was taken out of the configuration; without it such an object is paused"`
+		Platforms []string `json:"platforms,omitempty" jsonschema:"the platforms to read, and no other: google, reddit or openai; every platform the configuration has unless given"`
+	}
+
+	statsArguments struct {
+		By    string `json:"by,omitempty" jsonschema:"what a row is of: campaign, group or ad; campaign unless given"`
+		Since string `json:"since,omitempty" jsonschema:"the time the period starts at: 2d, 2026-11-01, 2026-11-01 15:00, yesterday; 30 days before until unless given"`
+		Until string `json:"until,omitempty" jsonschema:"the time the period ends before, written as since; now unless given"`
+		UTC   bool   `json:"utc,omitempty" jsonschema:"read since and until as times of UTC, and not of the machine's time zone"`
+
+		Platforms []string `json:"platforms,omitempty" jsonschema:"the platforms to read, and no other: google, reddit or openai; every platform the configuration has unless given"`
+	}
+
+	listFilesArguments struct{}
+
+	readFileArguments struct {
+		Name     string `json:"name" jsonschema:"the file, as list_files names it: adfile.d/google.yaml"`
+		Revision string `json:"revision,omitempty" jsonschema:"the id of a revision, as list_revisions gives it, to read the file as it was then; as it is now unless given"`
+	}
+
+	listRevisionsArguments struct {
+		Name  string `json:"name,omitempty" jsonschema:"a file, as list_files names it, for the revisions that changed it; those of any file unless given"`
+		Limit int    `json:"limit,omitempty" jsonschema:"the most revisions to list, up to 100; 20 unless given"`
+	}
+
+	writeFileArguments struct {
+		Name    string `json:"name" jsonschema:"the file, as list_files names it, or a new .yaml file of the drop-in directory"`
+		Content string `json:"content" jsonschema:"the whole of the file"`
+	}
+)
+
+// result is what a tool gave, as texts a model reads one after another.
+func result(texts ...string) *mcp.CallToolResult {
+	res := &mcp.CallToolResult{}
+	for _, text := range texts {
+		res.Content = append(res.Content, &mcp.TextContent{
+			Text: text,
+		})
+	}
+	return res
+}
+
+// command is a command of this program, as a tool runs one.
+type command interface {
+	DefineFlags(fs *flag.FlagSet)
+	Run(ctx context.Context, args []string) error
+}
+
+// run runs a command as a person would have with these flags, each a name
+// and a value, and no terminal: what it printed is the result, and what
+// it failed with is a failure the model reads. The command is one that
+// changes nothing, and runs beside others that do not.
+func (t *tools) run(ctx context.Context, cmd func(*config) command, flags ...string) (*mcp.CallToolResult, any, error) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+
+	var stdout, stderr bytes.Buffer
+	cfg := *t.config
+	cfg.stdout = &stdout
+	cfg.stderr = &stderr
+
+	c := cmd(&cfg)
+	fs := flag.NewFlagSet("", flag.ContinueOnError)
+	c.DefineFlags(fs)
+	for i := 0; i < len(flags); i += 2 {
+		if err := fs.Set(flags[i], flags[i+1]); err != nil {
+			return nil, nil, fmt.Errorf(
+				"%s: %w",
+				flags[i], err,
+			)
+		}
+	}
+	err := c.Run(ctx, nil)
+	var texts []string
+	for _, text := range []string{stdout.String(), stderr.String()} {
+		if text != "" {
+			texts = append(texts, text)
+		}
+	}
+	if err != nil {
+		texts = append(texts, err.Error())
+	}
+	res := result(texts...)
+	res.IsError = err != nil
+	return res, nil, nil
+}
+
+func (t *tools) plan(ctx context.Context, _ *mcp.CallToolRequest, args planArguments) (*mcp.CallToolResult, any, error) {
+	flags := []string{
+		"delete", fmt.Sprint(args.Delete),
+	}
+	if len(args.Platforms) > 0 {
+		flags = append(flags, "platform", strings.Join(args.Platforms, ","))
+	}
+	return t.run(ctx,
+		func(c *config) command {
+			return &planCommand{
+				config: c,
+			}
+		},
+		flags...,
+	)
+}
+
+func (t *tools) stats(ctx context.Context, _ *mcp.CallToolRequest, args statsArguments) (*mcp.CallToolResult, any, error) {
+	flags := []string{
+		"output", "json",
+		"compact", "true",
+		"utc", fmt.Sprint(args.UTC),
+	}
+	if args.By != "" {
+		flags = append(flags, "by", args.By)
+	}
+	if args.Since != "" {
+		flags = append(flags, "since", args.Since)
+	}
+	if args.Until != "" {
+		flags = append(flags, "until", args.Until)
+	}
+	if len(args.Platforms) > 0 {
+		flags = append(flags, "platform", strings.Join(args.Platforms, ","))
+	}
+	return t.run(ctx,
+		func(c *config) command {
+			return newStatsCommand(c)
+		},
+		flags...,
+	)
+}
+
+// resolve returns the path of a file of the configuration by the name a
+// model has for it, which is the path from where the configuration file
+// is, with slashes. Only the configuration file, the YAML files of its
+// drop-in directory and the lock file are such, and the lock is not for
+// writing.
+func (t *tools) resolve(name string, write bool) (string, error) {
+	var (
+		dir    = filepath.Dir(t.file)
+		config = filepath.Base(t.file)
+		dropIn = filepath.Base(dropInDir(t.file))
+		lock   = filepath.Base(lockPath(t.file))
+	)
+	if !t.isFile(name) {
+		return "", fmt.Errorf(
+			"%q is not a file of the configuration: there are %s, %s/<name>.yaml and %s",
+			name, config, dropIn, lock,
+		)
+	}
+	if name == lock && write {
+		return "", fmt.Errorf(
+			"%s is not written by hand: it has the ids ad keeps",
+			lock,
+		)
+	}
+	file := filepath.Join(dir, filepath.FromSlash(name))
+	// What is at the name is to be a file: a link would be followed to
+	// wherever it leads.
+	info, err := os.Lstat(file)
+	if err == nil && !info.Mode().IsRegular() {
+		return "", fmt.Errorf(
+			"%s is not a regular file",
+			name,
+		)
+	}
+	return file, nil
+}
+
+// isFile reports whether a name, as a tool has it, is of a file of the
+// configuration: the configuration file, a YAML file of its drop-in
+// directory, or the lock.
+func (t *tools) isFile(name string) bool {
+	var (
+		config = filepath.Base(t.file)
+		dropIn = filepath.Base(dropInDir(t.file))
+		lock   = filepath.Base(lockPath(t.file))
+	)
+	in, base := path.Split(name)
+	switch {
+	case name == config, name == lock:
+		return true
+	case in == dropIn+"/" &&
+		path.Ext(base) == ".yaml" &&
+		!strings.HasPrefix(base, ".") &&
+		!strings.ContainsAny(base, `\`):
+		return true
+	}
+	return false
+}
+
+// files returns the files of the configuration there are, by name.
+func (t *tools) files() ([]string, error) {
+	files, err := configFiles(t.file)
+	if err != nil {
+		return nil, err
+	}
+	if lock := lockPath(t.file); exists(lock) {
+		files = append(files, lock)
+	}
+	names := make([]string, len(files))
+	for i, file := range files {
+		name, err := filepath.Rel(filepath.Dir(t.file), file)
+		if err != nil {
+			return nil, err
+		}
+		names[i] = filepath.ToSlash(name)
+	}
+	return names, nil
+}
+
+func (t *tools) listFiles(ctx context.Context, _ *mcp.CallToolRequest, _ listFilesArguments) (*mcp.CallToolResult, any, error) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+
+	names, err := t.files()
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(names) == 0 {
+		return result("There are no files yet: `ad import` writes a configuration from an account."), nil, nil
+	}
+	var b strings.Builder
+	for _, name := range names {
+		fmt.Fprintln(&b, name)
+	}
+	return result(b.String()), nil, nil
+}
+
+// maxRevisions is the most revisions listed at once, and defaultRevisions
+// how many are unless a number is given.
+const (
+	maxRevisions     = 100
+	defaultRevisions = 20
+)
+
+func (t *tools) listRevisions(ctx context.Context, _ *mcp.CallToolRequest, args listRevisionsArguments) (*mcp.CallToolResult, any, error) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+
+	if args.Name != "" && !t.isFile(args.Name) {
+		return nil, nil, fmt.Errorf(
+			"%q is not a file of the configuration",
+			args.Name,
+		)
+	}
+	limit := args.Limit
+	if limit <= 0 {
+		limit = defaultRevisions
+	}
+	revisions, err := t.history.Revisions(ctx, history.RevisionsRequest{
+		Name:  args.Name,
+		Limit: min(limit, maxRevisions),
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	unsaved, err := t.history.Unsaved(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	var texts []string
+	if len(revisions) == 0 {
+		texts = append(texts, "There are no revisions yet.")
+	} else {
+		var b strings.Builder
+		enc := json.NewEncoder(&b)
+		for _, r := range revisions {
+			if err := enc.Encode(r); err != nil {
+				return nil, nil, err
+			}
+		}
+		texts = append(texts, b.String())
+	}
+	if len(unsaved) > 0 {
+		texts = append(texts,
+			"These files are not as the latest revision has them, and no"+
+				" revision holds what they say now: "+
+				strings.Join(unsaved, ", ")+".",
+		)
+	}
+	return result(texts...), nil, nil
+}
+
+func (t *tools) readFile(ctx context.Context, _ *mcp.CallToolRequest, args readFileArguments) (*mcp.CallToolResult, any, error) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+
+	file, err := t.resolve(args.Name, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	if args.Revision != "" {
+		if t.history == nil {
+			return nil, nil, errors.New("no revisions of this project are kept")
+		}
+		data, err := t.history.Read(ctx, history.ReadRequest{
+			Revision: args.Revision,
+			Name:     args.Name,
+		})
+		switch {
+		case errors.Is(err, history.ErrNoRevision):
+			return nil, nil, fmt.Errorf(
+				"%q is no revision: list_revisions has their ids",
+				args.Revision,
+			)
+		case errors.Is(err, history.ErrNoFile):
+			return nil, nil, fmt.Errorf(
+				"the revision has no %s",
+				args.Name,
+			)
+		case err != nil:
+			return nil, nil, err
+		}
+		return result(string(data)), nil, nil
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, nil, err
+	}
+	return result(string(data)), nil, nil
+}
+
+func (t *tools) writeFile(ctx context.Context, _ *mcp.CallToolRequest, args writeFileArguments) (*mcp.CallToolResult, any, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	file, err := t.resolve(args.Name, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+		return nil, nil, err
+	}
+	if err := writeFile(file, []byte(args.Content)); err != nil {
+		return nil, nil, err
+	}
+	// The file is written whatever it says, as a person's is: what it
+	// says wrong is told, for the next write to put right.
+	_, schemas := t.config.platforms()
+	if _, err := readProject(t.file, schemas); err != nil {
+		res := result(
+			fmt.Sprintf("Wrote %s, and the configuration does not read now:", args.Name),
+			err.Error(),
+		)
+		res.IsError = true
+		return res, nil, nil
+	}
+	return result(fmt.Sprintf("Wrote %s. The configuration reads.", args.Name)), nil, nil
+}

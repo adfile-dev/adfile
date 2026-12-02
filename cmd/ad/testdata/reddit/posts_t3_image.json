@@ -1,0 +1,16 @@
+{
+  "data": {
+    "id": "t3_image",
+    "type": "IMAGE",
+    "headline": "One price a month",
+    "allow_comments": false,
+    "content": [
+      {
+        "call_to_action": "Learn More",
+        "destination_url": "https://example.com/pricing",
+        "display_url": "example.com",
+        "media_url": "{base}/media/promo.png"
+      }
+    ]
+  }
+}

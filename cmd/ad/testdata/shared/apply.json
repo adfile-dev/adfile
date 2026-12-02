@@ -1,0 +1,384 @@
+[
+  {
+    "campaignOperation": {
+      "update": {
+        "maximizeConversions": {
+          "targetCpaMicros": 15000000
+        },
+        "resourceName": "customers/1234567890/campaigns/101"
+      },
+      "updateMask": "maximize_conversions.target_cpa_micros"
+    }
+  },
+  {
+    "campaignCriterionOperation": {
+      "remove": "customers/1234567890/campaignCriteria/101~1"
+    }
+  },
+  {
+    "campaignCriterionOperation": {
+      "create": {
+        "campaign": "customers/1234567890/campaigns/101",
+        "location": {
+          "geoTargetConstant": "geoTargetConstants/2036"
+        }
+      }
+    }
+  },
+  {
+    "campaignCriterionOperation": {
+      "create": {
+        "campaign": "customers/1234567890/campaigns/101",
+        "language": {
+          "languageConstant": "languageConstants/1001"
+        }
+      }
+    }
+  },
+  {
+    "campaignBudgetOperation": {
+      "update": {
+        "amountMicros": 120000000,
+        "resourceName": "customers/1234567890/campaignBudgets/10100"
+      },
+      "updateMask": "amount_micros"
+    }
+  },
+  {
+    "campaignCriterionOperation": {
+      "remove": "customers/1234567890/campaignCriteria/101~3"
+    }
+  },
+  {
+    "campaignCriterionOperation": {
+      "create": {
+        "campaign": "customers/1234567890/campaigns/101",
+        "keyword": {
+          "matchType": "BROAD",
+          "text": "cheap"
+        },
+        "negative": true
+      }
+    }
+  },
+  {
+    "campaignAssetOperation": {
+      "remove": "customers/1234567890/campaignAssets/101~301~SITELINK"
+    }
+  },
+  {
+    "campaignAssetOperation": {
+      "update": {
+        "resourceName": "customers/1234567890/campaignAssets/101~302~SITELINK",
+        "status": "ENABLED"
+      },
+      "updateMask": "status"
+    }
+  },
+  {
+    "assetOperation": {
+      "create": {
+        "finalUrls": [
+          "https://example.com/pricing"
+        ],
+        "resourceName": "customers/1234567890/assets/-1",
+        "sitelinkAsset": {
+          "description1": "From $9 a month.",
+          "description2": "No contract.",
+          "linkText": "Pricing"
+        }
+      }
+    }
+  },
+  {
+    "campaignAssetOperation": {
+      "create": {
+        "asset": "customers/1234567890/assets/-1",
+        "campaign": "customers/1234567890/campaigns/101",
+        "fieldType": "SITELINK",
+        "status": "ENABLED"
+      }
+    }
+  },
+  {
+    "campaignAssetOperation": {
+      "remove": "customers/1234567890/campaignAssets/101~307~CALLOUT"
+    }
+  },
+  {
+    "assetOperation": {
+      "create": {
+        "calloutAsset": {
+          "calloutText": "Fast"
+        },
+        "resourceName": "customers/1234567890/assets/-2"
+      }
+    }
+  },
+  {
+    "campaignAssetOperation": {
+      "create": {
+        "asset": "customers/1234567890/assets/-2",
+        "campaign": "customers/1234567890/campaigns/101",
+        "fieldType": "CALLOUT",
+        "status": "ENABLED"
+      }
+    }
+  },
+  {
+    "adGroupOperation": {
+      "update": {
+        "resourceName": "customers/1234567890/adGroups/201",
+        "status": "PAUSED"
+      },
+      "updateMask": "status"
+    }
+  },
+  {
+    "adGroupCriterionOperation": {
+      "create": {
+        "adGroup": "customers/1234567890/adGroups/201",
+        "keyword": {
+          "matchType": "PHRASE",
+          "text": "ad file"
+        },
+        "status": "PAUSED"
+      }
+    }
+  },
+  {
+    "adOperation": {
+      "update": {
+        "resourceName": "customers/1234567890/ads/9001",
+        "responsiveSearchAd": {
+          "headlines": [
+            {
+              "pinnedField": "HEADLINE_1",
+              "text": "Ship Faster"
+            },
+            {
+              "text": "Ads as Code"
+            },
+            {
+              "text": "Ship Today"
+            }
+          ]
+        }
+      },
+      "updateMask": "responsive_search_ad.headlines"
+    }
+  },
+  {
+    "adGroupAssetOperation": {
+      "remove": "customers/1234567890/adGroupAssets/202~303~SITELINK"
+    }
+  },
+  {
+    "assetOperation": {
+      "create": {
+        "finalUrls": [
+          "https://example.com/compare/"
+        ],
+        "resourceName": "customers/1234567890/assets/-3",
+        "sitelinkAsset": {
+          "linkText": "Compare"
+        }
+      }
+    }
+  },
+  {
+    "adGroupAssetOperation": {
+      "create": {
+        "adGroup": "customers/1234567890/adGroups/202",
+        "asset": "customers/1234567890/assets/-3",
+        "fieldType": "SITELINK",
+        "status": "ENABLED"
+      }
+    }
+  },
+  {
+    "adOperation": {
+      "update": {
+        "resourceName": "customers/1234567890/ads/9002",
+        "responsiveSearchAd": {
+          "headlines": [
+            {
+              "pinnedField": "HEADLINE_1",
+              "text": "Ship Faster"
+            },
+            {
+              "text": "Ads as Code"
+            },
+            {
+              "text": "Ship Today"
+            }
+          ]
+        }
+      },
+      "updateMask": "responsive_search_ad.headlines"
+    }
+  },
+  {
+    "campaignBudgetOperation": {
+      "update": {
+        "amountMicros": 7500000,
+        "resourceName": "customers/1234567890/campaignBudgets/10300"
+      },
+      "updateMask": "amount_micros"
+    }
+  },
+  {
+    "adGroupOperation": {
+      "create": {
+        "campaign": "customers/1234567890/campaigns/103",
+        "name": "Generic",
+        "resourceName": "customers/1234567890/adGroups/-4",
+        "status": "PAUSED",
+        "type": "SEARCH_STANDARD"
+      }
+    }
+  },
+  {
+    "adGroupCriterionOperation": {
+      "create": {
+        "adGroup": "customers/1234567890/adGroups/-4",
+        "keyword": {
+          "matchType": "PHRASE",
+          "text": "ads as code"
+        },
+        "status": "ENABLED"
+      }
+    }
+  },
+  {
+    "adGroupCriterionOperation": {
+      "create": {
+        "adGroup": "customers/1234567890/adGroups/-4",
+        "keyword": {
+          "matchType": "BROAD",
+          "text": "2024"
+        },
+        "status": "PAUSED"
+      }
+    }
+  },
+  {
+    "assetOperation": {
+      "create": {
+        "finalUrls": [
+          "https://example.com/compare/"
+        ],
+        "resourceName": "customers/1234567890/assets/-5",
+        "sitelinkAsset": {
+          "linkText": "Compare"
+        }
+      }
+    }
+  },
+  {
+    "adGroupAssetOperation": {
+      "create": {
+        "adGroup": "customers/1234567890/adGroups/-4",
+        "asset": "customers/1234567890/assets/-5",
+        "fieldType": "SITELINK",
+        "status": "ENABLED"
+      }
+    }
+  },
+  {
+    "adGroupAdOperation": {
+      "create": {
+        "ad": {
+          "finalUrls": [
+            "https://example.com/launch"
+          ],
+          "responsiveSearchAd": {
+            "descriptions": [
+              {
+                "text": "Declare campaigns in YAML."
+              },
+              {
+                "text": "Plan before you apply."
+              }
+            ],
+            "headlines": [
+              {
+                "pinnedField": "HEADLINE_1",
+                "text": "Ship Faster"
+              },
+              {
+                "text": "Ads as Code"
+              },
+              {
+                "text": "Ship Today"
+              }
+            ],
+            "path1": "launch"
+          }
+        },
+        "adGroup": "customers/1234567890/adGroups/-4",
+        "status": "PAUSED"
+      }
+    }
+  },
+  {
+    "campaignOperation": {
+      "update": {
+        "networkSettings": {
+          "targetContentNetwork": true,
+          "targetGoogleSearch": true,
+          "targetPartnerSearchNetwork": false,
+          "targetSearchNetwork": false
+        },
+        "resourceName": "customers/1234567890/campaigns/102"
+      },
+      "updateMask": "network_settings.target_google_search,network_settings.target_search_network,network_settings.target_content_network,network_settings.target_partner_search_network"
+    }
+  },
+  {
+    "campaignCriterionOperation": {
+      "remove": "customers/1234567890/campaignCriteria/102~5"
+    }
+  },
+  {
+    "campaignCriterionOperation": {
+      "create": {
+        "campaign": "customers/1234567890/campaigns/102",
+        "location": {
+          "geoTargetConstant": "geoTargetConstants/2036"
+        },
+        "negative": true
+      }
+    }
+  },
+  {
+    "adGroupOperation": {
+      "update": {
+        "resourceName": "customers/1234567890/adGroups/203",
+        "status": "PAUSED"
+      },
+      "updateMask": "status"
+    }
+  },
+  {
+    "adGroupCriterionOperation": {
+      "create": {
+        "adGroup": "customers/1234567890/adGroups/203",
+        "keyword": {
+          "matchType": "PHRASE",
+          "text": "ad file"
+        },
+        "status": "PAUSED"
+      }
+    }
+  },
+  {
+    "adGroupAdOperation": {
+      "update": {
+        "resourceName": "customers/1234567890/adGroupAds/203~9004",
+        "status": "PAUSED"
+      },
+      "updateMask": "status"
+    }
+  }
+]

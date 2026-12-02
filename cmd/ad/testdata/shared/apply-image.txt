@@ -1,0 +1,11 @@
+google
+  ~ campaign launch-search-us
+      ~ images: (read-only, not set: change it on the platform, then import)
+          - hero@ca4f1b69bb06
+          + hero@8640718677be
+  ~ group launch-search-us/generic
+      ~ images: (read-only, not set: change it on the platform, then import)
+          - hero@ca4f1b69bb06
+          + hero@8640718677be
+
+Plan: 0 to create, 0 to change, 0 to pause.

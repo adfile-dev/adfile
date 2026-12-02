@@ -1,0 +1,10 @@
+Asks for the credentials of each platform, signs in to it in the
+browser, checks that the credentials work and saves them in the
+configuration file, encrypted with a passphrase, or to the age key file
+that adfile's --identity names. Where the file exists, each question
+shows the saved value, which Enter keeps. With platforms named, it sets
+up those; without, the ones that are set up already and the ones it is
+told to.
+
+Without a terminal it asks nothing: it saves what adfile's own options
+and the environment give, with the passphrase from ADFILE_PASSPHRASE.

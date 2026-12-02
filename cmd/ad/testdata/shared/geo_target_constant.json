@@ -1,0 +1,34 @@
+[
+  {
+    "geoTargetConstant": {
+      "id": "2036",
+      "countryCode": "AU",
+      "canonicalName": "Australia",
+      "targetType": "Country"
+    }
+  },
+  {
+    "geoTargetConstant": {
+      "id": "2840",
+      "countryCode": "US",
+      "canonicalName": "United States",
+      "targetType": "Country"
+    }
+  },
+  {
+    "geoTargetConstant": {
+      "id": "1023191",
+      "countryCode": "US",
+      "canonicalName": "New York,New York,United States",
+      "targetType": "City"
+    }
+  },
+  {
+    "geoTargetConstant": {
+      "id": "2124",
+      "countryCode": "CA",
+      "canonicalName": "Canada",
+      "targetType": "Country"
+    }
+  }
+]

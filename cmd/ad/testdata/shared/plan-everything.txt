@@ -1,0 +1,100 @@
+google
+  + campaign launch-search-us {
+      geo: [US]
+      languages: [en]
+      account: main
+      name: Launch | Search | US
+      type: search
+      budget: 100/day
+      bidding.strategy: maximize_conversions
+      bidding.target_cpa: 12.5
+      networks: [google_search, search_partners]
+      negative_keywords: [{text: free, match: broad}]
+      sitelinks:
+        {text: Pricing, url: https://example.com/pricing, description1: From $9 a month., description2: Cancel any time.}
+        {text: Docs, url: https://example.com/docs, paused: true}
+      callouts: [Open source, No lock-in]
+      snippets: [{header: Types, values: [Search, Display, Video]}]
+      images: [hero@ca4f1b69bb06, logo@9b3c76785e29] (read-only, not set: change it on the platform, then import)
+      url_suffix: utm_source=google&utm_medium=cpc&utm_term={keyword}
+      paused: true (created paused; `paused: false` lets it run)
+  }
+  + group launch-search-us/brand {
+      name: Brand
+      keywords: [{text: adfile, match: exact}]
+      negative_keywords: [{text: jobs, match: broad}]
+      paused: true (created paused; `paused: false` lets it run)
+  }
+  + ad launch-search-us/brand/ship-faster {
+      url: https://example.com/launch
+      type: responsive_search_ad
+      headlines:
+        {text: Ship Faster, pin: 1}
+        Ads as Code
+        Review Every Change
+      descriptions: [Declare campaigns in YAML., Plan before you apply.]
+      path1: launch
+      paused: true (created paused; `paused: false` lets it run)
+  }
+  + group launch-search-us/generic {
+      name: Generic
+      paused: true
+      keywords:
+        {text: ads as code, match: phrase}
+        {text: 2024, match: broad, paused: true}
+      sitelinks: [{text: Compare, url: https://example.com/compare}]
+      images: [hero@ca4f1b69bb06] (read-only, not set: change it on the platform, then import)
+  }
+  + ad launch-search-us/generic/ship-faster {
+      url: https://example.com/launch
+      type: responsive_search_ad
+      headlines:
+        {text: Ship Faster, pin: 1}
+        Ads as Code
+        Review Every Change
+      descriptions: [Declare campaigns in YAML., Plan before you apply.]
+      path1: launch
+      paused: true (created paused; `paused: false` lets it run)
+  }
+  + campaign manual {
+      account: main
+      name: Manual
+      type: search
+      budget: 5/day
+      bidding.strategy: manual_cpc
+      tracking_template: https://track.example.com/?url={lpurl}
+      paused: true (created paused; `paused: false` lets it run)
+  }
+  + group manual/exact {
+      name: Exact
+      cpc: 0.75
+      url_suffix: utm_content=exact
+      paused: true (created paused; `paused: false` lets it run)
+  }
+  + campaign retarget-search-us {
+      account: main
+      name: Retarget | Search | US
+      paused: true
+      type: search
+      budget: 40.5/day
+      bidding.strategy: target_roas
+      bidding.target_roas: 3.5
+      networks: [google_search]
+      locations: [{id: 1023191, name: New York,New York,United States}]
+      excluded_locations: [{id: 2124, name: Canada}]
+  }
+  + group retarget-search-us/brand {
+      name: Brand
+      keywords: [{text: adfile, match: exact}]
+      negative_keywords: [{text: jobs, match: broad}]
+      paused: true (created paused; `paused: false` lets it run)
+  }
+  + ad retarget-search-us/brand/ship-faster-2 {
+      url: https://example.com/pricing
+      type: responsive_search_ad
+      paused: true
+      headlines: [Ship Faster, From $9 a Month]
+      descriptions: [No contract: cancel any time.]
+  }
+
+Plan: 10 to create, 0 to change, 0 to pause.

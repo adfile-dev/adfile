@@ -1,0 +1,16 @@
+Answers an agent that speaks the Model Context Protocol on standard
+input and output: an agent on this machine starts it and gives its model
+the tools. They read and write the files of the configuration, show the
+plan and show the statistics. None changes an account: that is
+`ad apply`, which a person runs.
+
+Started by an agent it asks nothing, as standard input is the agent's: a
+configuration file that is encrypted is opened with ADFILE_PASSPHRASE.
+Run by hand at a terminal, it asks for the passphrase as any command
+does.
+
+With --listen a person starts it, is asked for the passphrase once, and
+agents on this machine reach it over HTTP at the address, under /mcp,
+until it is stopped. Only an address of this machine is listened on. An
+agent sends a token as `Authorization: Bearer <token>`: ADFILE_MCP_TOKEN
+where it is set, and otherwise one made for the run and printed.

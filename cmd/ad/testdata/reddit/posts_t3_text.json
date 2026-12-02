@@ -1,0 +1,10 @@
+{
+  "data": {
+    "id": "t3_text",
+    "type": "TEXT",
+    "headline": "Ship faster with a queue you do not run",
+    "body": "Send, receive, ack. That is the whole API.",
+    "allow_comments": true,
+    "content": []
+  }
+}

@@ -1,0 +1,2 @@
+Prints the release this command was built from, as the tag has it:
+v0.1.0. A build from a checkout prints devel.

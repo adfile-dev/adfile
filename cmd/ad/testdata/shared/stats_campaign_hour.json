@@ -1,0 +1,20 @@
+[
+  {
+    "campaign": {"id": "101", "name": "Launch - Search - US"},
+    "customer": {"currencyCode": "USD"},
+    "segments": {"hour": 5},
+    "metrics": {"impressions": "20", "clicks": "2", "costMicros": "1000000", "conversions": 0}
+  },
+  {
+    "campaign": {"id": "101", "name": "Launch - Search - US"},
+    "customer": {"currencyCode": "USD"},
+    "segments": {"hour": 19},
+    "metrics": {"impressions": "1000", "clicks": "100", "costMicros": "90000000", "conversions": 9}
+  },
+  {
+    "campaign": {"id": "101", "name": "Launch - Search - US"},
+    "customer": {"currencyCode": "USD"},
+    "segments": {"hour": 21},
+    "metrics": {"impressions": "30", "clicks": "3", "costMicros": "2000000", "conversions": 0}
+  }
+]

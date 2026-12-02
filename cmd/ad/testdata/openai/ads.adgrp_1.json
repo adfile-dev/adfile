@@ -1,0 +1,36 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "ad_1",
+      "name": "Focus",
+      "status": "active",
+      "review_status": "approved",
+      "creative": {
+        "type": "chat_card",
+        "title": "Stay focused",
+        "body": "A simple message queue.",
+        "file_id": "file_1",
+        "image_url": "{base}/media/file_1.png",
+        "target_url": "https://example.com/?utm_source=chatgpt&utm_medium=cpc&utm_content=focus"
+      }
+    },
+    {
+      "id": "ad_2",
+      "name": "API key",
+      "status": "paused",
+      "review_status": "in_review",
+      "creative": {
+        "type": "chat_card",
+        "title": "An API key is all it takes",
+        "body": "No cluster to run.",
+        "file_id": "file_1",
+        "image_url": "{base}/media/file_1.png",
+        "target_url": "https://example.com/?utm_source=chatgpt&utm_medium=cpc&utm_content=api-key"
+      }
+    }
+  ],
+  "first_id": "ad_1",
+  "last_id": "ad_2",
+  "has_more": false
+}

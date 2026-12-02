@@ -1,0 +1,6 @@
+{
+  "data": [
+    {"id": "biz1", "name": "Acme"}
+  ],
+  "pagination": {"next_url": null, "previous_url": null}
+}

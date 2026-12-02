@@ -1,0 +1,8 @@
+# Written by adfile: the id on each platform of every object of the
+# configuration. Keep it with the configuration, and do not edit it.
+openai:
+  '@asset/focus@e86ab11e4fb6': file_1
+  launch: cmpn_1
+  launch/builders: adgrp_1
+  launch/builders/api-key: ad_2
+  launch/builders/focus: ad_1

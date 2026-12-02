@@ -1,0 +1,13 @@
+# Written by adfile: the id on each platform of every object of the
+# configuration. Keep it with the configuration, and do not edit it.
+reddit:
+  '@asset/promo@e86ab11e4fb6': t3_image
+  '@asset/promo@e86ab11e4fb6#2': t3_image2
+  brand: c2
+  brand/brand: g3
+  brand/brand/ship-faster: new-ad-2
+  launch: c1
+  launch/devs: g1
+  launch/devs/ship-faster: a1
+  launch/ops: g2
+  launch/ops/promo: a3

@@ -1,0 +1,9 @@
+{
+  "id": "adacct_1",
+  "name": "Acme Ads",
+  "url": "https://www.acme.example",
+  "status": "active",
+  "timezone": "America/New_York",
+  "currency_code": "USD",
+  "review": {"status": "approved"}
+}

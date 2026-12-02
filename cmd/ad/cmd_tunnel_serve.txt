@@ -1,0 +1,14 @@
+Dials a relay and answers the agents that reach it there with the tools
+of `ad mcp`, until it is stopped: nothing reaches this machine while it
+does not run. The credentials stay here; the relay sees what the tools
+are asked and what they answer.
+
+The relay knows this machine by a key, which is made the first time and
+kept in the configuration file `ad connect` writes. The connection is
+made again by itself when it breaks.
+
+It asks nothing once it runs, and needs no terminal then. An agent is
+let in to a project with `ad tunnel pair`, run in the same directory in
+another terminal, before or while this runs, and `ad tunnel forget`
+takes that back: either is known here at the agent's next request. An
+agent that was let in to another project is not answered here.

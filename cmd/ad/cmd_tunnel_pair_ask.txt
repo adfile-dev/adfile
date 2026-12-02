@@ -1,0 +1,11 @@
+
+An agent asks to reach this project:
+
+  Agent:      {{bold .Agent.ClientName}}
+  Project:    {{bold .Project}}
+  ID:         {{.Agent.ClientID}}
+  Returns to: {{.Agent.RedirectHost}}
+
+{{grey "It will read and write the project's configuration, and see its"}}
+{{grey "plan and statistics. It changes no account."}}
+

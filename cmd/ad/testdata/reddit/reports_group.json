@@ -1,0 +1,28 @@
+{
+  "data": {
+    "metrics": [
+      {
+        "campaign_id": "c1",
+        "ad_group_id": "g1",
+        "impressions": 41200,
+        "clicks": 310,
+        "spend": 82100000,
+        "currency": "EUR",
+        "key_conversion_total_count": 4
+      },
+      {
+        "campaign_id": "c1",
+        "ad_group_id": "g2",
+        "impressions": 18900,
+        "clicks": 95,
+        "spend": 31400000,
+        "currency": "EUR",
+        "key_conversion_total_count": null
+      }
+    ],
+    "metrics_updated_at": "2026-12-01T10:00:00Z"
+  },
+  "pagination": {
+    "next_url": null
+  }
+}

@@ -1,0 +1,75 @@
+[
+  {
+    "campaign": {"id": "101"},
+    "campaignAsset": {"status": "ENABLED", "fieldType": "SITELINK"},
+    "asset": {
+      "id": "301",
+      "finalUrls": ["https://example.com/pricing"],
+      "sitelinkAsset": {
+        "linkText": "Pricing",
+        "description1": "From $9 a month.",
+        "description2": "Cancel any time."
+      }
+    }
+  },
+  {
+    "campaign": {"id": "101"},
+    "campaignAsset": {"status": "PAUSED", "fieldType": "SITELINK"},
+    "asset": {
+      "id": "302",
+      "finalUrls": ["https://example.com/docs"],
+      "sitelinkAsset": {"linkText": "Docs"}
+    }
+  },
+  {
+    "campaign": {"id": "101"},
+    "campaignAsset": {"status": "ENABLED", "fieldType": "CALLOUT"},
+    "asset": {
+      "id": "306",
+      "calloutAsset": {"calloutText": "Open source"}
+    }
+  },
+  {
+    "campaign": {"id": "101"},
+    "campaignAsset": {"status": "ENABLED", "fieldType": "CALLOUT"},
+    "asset": {
+      "id": "307",
+      "calloutAsset": {"calloutText": "No lock-in"}
+    }
+  },
+  {
+    "campaign": {"id": "101"},
+    "campaignAsset": {"status": "ENABLED", "fieldType": "STRUCTURED_SNIPPET"},
+    "asset": {
+      "id": "308",
+      "structuredSnippetAsset": {
+        "header": "Types",
+        "values": ["Search", "Display", "Video"]
+      }
+    }
+  },
+  {
+    "campaign": {"id": "101"},
+    "campaignAsset": {"status": "ENABLED", "fieldType": "AD_IMAGE"},
+    "asset": {
+      "id": "401",
+      "name": "Hero",
+      "imageAsset": {
+        "mimeType": "IMAGE_PNG",
+        "fullSize": {"url": "/images/hero.png"}
+      }
+    }
+  },
+  {
+    "campaign": {"id": "101"},
+    "campaignAsset": {"status": "ENABLED", "fieldType": "AD_IMAGE"},
+    "asset": {
+      "id": "402",
+      "name": "Logo",
+      "imageAsset": {
+        "mimeType": "IMAGE_JPEG",
+        "fullSize": {"url": "/images/logo.jpg"}
+      }
+    }
+  }
+]

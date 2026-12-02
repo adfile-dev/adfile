@@ -1,0 +1,9 @@
+
+Not applied by this version of adfile:
+  group aaa-new/ops: it takes a bid with a strategy and a type, as {strategy: bidless, type: cpc}
+
+Checking account "main" on Reddit Ads... ok
+Applying to account "main" on Reddit Ads... ok
+Created paused: group aaa-new/devs. Write `paused: false` on it to let it run.
+Created paused: ad aaa-new/devs/ship-faster. Write `paused: false` on it to let it run.
+Applied 4 changes. `ad plan` shows what is left.

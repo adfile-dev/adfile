@@ -1,0 +1,16 @@
+[
+  {
+    "campaign": {"id": "101", "name": "Launch - Search - US"},
+    "adGroup": {"id": "201", "name": "Brand"},
+    "adGroupAd": {"ad": {"id": "9001"}},
+    "customer": {"currencyCode": "USD"},
+    "metrics": {"impressions": "9000", "clicks": "250", "costMicros": "120000000", "conversions": 10}
+  },
+  {
+    "campaign": {"id": "101", "name": "Launch - Search - US"},
+    "adGroup": {"id": "201", "name": "Brand"},
+    "adGroupAd": {"ad": {"id": "9777"}},
+    "customer": {"currencyCode": "USD"},
+    "metrics": {"impressions": "3000", "clicks": "50", "costMicros": "30500000", "conversions": 2.5}
+  }
+]

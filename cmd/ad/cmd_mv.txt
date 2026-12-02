@@ -1,0 +1,8 @@
+Tells the lock file that a campaign, a group or an ad has another name
+in the configuration now, so that the objects on the platforms that were
+found by the old name are found by the new. Without it a renamed object
+is planned as one taken out and one to create, which loses what an ad
+has learned and been shown.
+
+Rename it in the configuration file first, then run this with the two
+names. It changes the lock file and nothing on a platform.

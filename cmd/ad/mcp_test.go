@@ -1,0 +1,921 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
+)
+
+// TestMCP holds what the tools give an agent: what a person's commands
+// print, and the files of the configuration and no other.
+func TestMCP(t *testing.T) {
+	var (
+		config = readGolden(t, "shared", "adfile.yaml")
+		lock   = readGolden(t, "shared", "adfile.lock")
+	)
+	credentials := map[string]string{
+		"ADFILE_GOOGLE_CLIENT_SECRET": "client-secret",
+		"ADFILE_GOOGLE_REFRESH_TOKEN": "refresh-token",
+	}
+	for _, test := range []struct {
+		name string
+
+		// project is the files adfile runs among, and env its
+		// environment.
+		project map[string]string
+		env     map[string]string
+
+		// tool is the tool that is called and arguments what with, as
+		// JSON.
+		tool      string
+		arguments string
+
+		// exp is the result's texts, each "golden:<file>" for a file
+		// under testdata/shared, and expError that it is a failure.
+		exp      []string
+		expError bool
+
+		// expFiles is the files that are there afterwards other than
+		// those that were, by name.
+		expFiles map[string]string
+	}{
+		{
+			name: "list the files",
+			project: map[string]string{
+				"adfile.yaml":        config,
+				"adfile.lock":        lock,
+				"adfile.d/more.yaml": "",
+				"adfile.d/notes.txt": "",
+			},
+			tool:      "list_files",
+			arguments: `{}`,
+			exp: []string{
+				"adfile.yaml\nadfile.d/more.yaml\nadfile.lock\n",
+			},
+		},
+		{
+			name:      "list the files of a directory that has none",
+			tool:      "list_files",
+			arguments: `{}`,
+			exp: []string{
+				"There are no files yet: `ad import` writes a configuration from an account.",
+			},
+		},
+		{
+			name: "read a file",
+			project: map[string]string{
+				"adfile.yaml": config,
+				"adfile.lock": lock,
+			},
+			tool:      "read_file",
+			arguments: `{"name":"adfile.lock"}`,
+			exp: []string{
+				lock,
+			},
+		},
+		{
+			name: "a file that is not the configuration's is not read",
+			project: map[string]string{
+				"adfile.yaml": config,
+				"secret.txt":  "secret",
+			},
+			tool:      "read_file",
+			arguments: `{"name":"secret.txt"}`,
+			exp: []string{
+				`"secret.txt" is not a file of the configuration: there are adfile.yaml, adfile.d/<name>.yaml and adfile.lock`,
+			},
+			expError: true,
+		},
+		{
+			name: "nor one above the directory",
+			project: map[string]string{
+				"adfile.yaml": config,
+			},
+			tool:      "read_file",
+			arguments: `{"name":"adfile.d/../../adfile.yaml"}`,
+			exp: []string{
+				`"adfile.d/../../adfile.yaml" is not a file of the configuration: there are adfile.yaml, adfile.d/<name>.yaml and adfile.lock`,
+			},
+			expError: true,
+		},
+		{
+			name: "an argument the tool has not",
+			project: map[string]string{
+				"adfile.yaml": config,
+			},
+			tool:      "read_file",
+			arguments: `{"name":"adfile.yaml","lines":3}`,
+			exp: []string{
+				`validating "arguments": validating root: unexpected additional properties ["lines"]`,
+			},
+			expError: true,
+		},
+		{
+			name: "write a new file",
+			project: map[string]string{
+				"adfile.yaml": config,
+				"adfile.lock": lock,
+			},
+			tool:      "write_file",
+			arguments: `{"name":"adfile.d/more.yaml","content":"accounts:\n  other:\n    google:\n      customer_id: \"5550001111\"\n"}`,
+			exp: []string{
+				"Wrote adfile.d/more.yaml. The configuration reads.",
+			},
+			expFiles: map[string]string{
+				"adfile.d/more.yaml": "accounts:\n  other:\n    google:\n      customer_id: \"5550001111\"\n",
+			},
+		},
+		{
+			name: "write a file that does not read",
+			project: map[string]string{
+				"adfile.yaml": config,
+				"adfile.lock": lock,
+			},
+			tool:      "write_file",
+			arguments: `{"name":"adfile.d/more.yaml","content":"campains: {}\n"}`,
+			exp: []string{
+				"Wrote adfile.d/more.yaml, and the configuration does not read now:",
+				"adfile.d/more.yaml: line 1: campains: unknown section",
+			},
+			expError: true,
+			expFiles: map[string]string{
+				"adfile.d/more.yaml": "campains: {}\n",
+			},
+		},
+		{
+			name: "the lock is not written",
+			project: map[string]string{
+				"adfile.yaml": config,
+				"adfile.lock": lock,
+			},
+			tool:      "write_file",
+			arguments: `{"name":"adfile.lock","content":""}`,
+			exp: []string{
+				"adfile.lock is not written by hand: it has the ids ad keeps",
+			},
+			expError: true,
+		},
+		{
+			name: "the plan of a configuration that was changed",
+			project: map[string]string{
+				"adfile.yaml": edit(config),
+				"adfile.lock": lock,
+			},
+			env:       credentials,
+			tool:      "plan",
+			arguments: `{}`,
+			exp: []string{
+				"golden:plan-edited.txt",
+			},
+		},
+		{
+			name: "the plan without credentials",
+			project: map[string]string{
+				"adfile.yaml": config,
+				"adfile.lock": lock,
+			},
+			tool:      "plan",
+			arguments: `{}`,
+			exp: []string{
+				"no Google Ads credentials: run `ad connect`, or pass --google.client-id and set ADFILE_GOOGLE_CLIENT_SECRET and ADFILE_GOOGLE_REFRESH_TOKEN",
+			},
+			expError: true,
+		},
+		{
+			name: "the statistics, a document for each campaign",
+			project: map[string]string{
+				"adfile.yaml": config,
+				"adfile.lock": lock,
+			},
+			env:       credentials,
+			tool:      "stats",
+			arguments: `{"since":"2026-11-01","until":"2026-12-01","utc":true}`,
+			exp: []string{
+				`{"platform":"google","account":"main","campaign":"Made by hand","managed":false,"impressions":500,"clicks":5,"ctr":1,"cost":2.5,"cpc":0.5,"cpm":5,"conversions":0,"currency":"USD"}` + "\n" +
+					`{"platform":"google","account":"main","campaign":"launch-search-us","managed":true,"impressions":12050,"clicks":305,"ctr":2.53,"cost":153.5,"cpc":0.5,"cpm":12.74,"conversions":12.5,"cpa":12.28,"currency":"USD"}` + "\n" +
+					`{"platform":"google","account":"main","campaign":"manual","managed":true,"impressions":0,"clicks":0,"cost":0,"conversions":0}` + "\n" +
+					`{"platform":"google","account":"main","campaign":"retarget-search-us","managed":true,"impressions":4000,"clicks":0,"cost":0,"conversions":0,"currency":"USD"}` + "\n",
+				"Stats of 2026-11-01 00:00 to 2026-12-01 00:00 UTC, by campaign.\n",
+			},
+		},
+		{
+			name: "statistics of a kind there is not",
+			project: map[string]string{
+				"adfile.yaml": config,
+				"adfile.lock": lock,
+			},
+			tool:      "stats",
+			arguments: `{"by":"keyword"}`,
+			exp: []string{
+				`--by: "keyword" is not a kind of object: there are campaign, group and ad`,
+			},
+			expError: true,
+		},
+		{
+			// No credentials are given, and none are needed.
+			name: "statistics of one platform, which the configuration has nothing of",
+			project: map[string]string{
+				"adfile.yaml": config,
+				"adfile.lock": lock,
+			},
+			tool:      "stats",
+			arguments: `{"platforms":["reddit"],"since":"2026-11-01","until":"2026-12-01","utc":true}`,
+			exp: []string{
+				"The configuration has no account of \"reddit\".\n" +
+					"Stats of 2026-11-01 00:00 to 2026-12-01 00:00 UTC, by campaign.\n",
+			},
+		},
+		{
+			name: "the plan of one platform, which the configuration has nothing of",
+			project: map[string]string{
+				"adfile.yaml": config,
+				"adfile.lock": lock,
+			},
+			tool:      "plan",
+			arguments: `{"platforms":["reddit"]}`,
+			exp: []string{
+				"No changes: the accounts of reddit are as adfile.yaml says.\n",
+				"The configuration has no account of \"reddit\".\n",
+			},
+		},
+		{
+			name: "the plan of a platform that is none",
+			project: map[string]string{
+				"adfile.yaml": config,
+				"adfile.lock": lock,
+			},
+			tool:      "plan",
+			arguments: `{"platforms":["bing"]}`,
+			exp: []string{
+				`--platform: "bing" is not a platform: there are google, openai, reddit`,
+			},
+			expError: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			request := fmt.Sprintf(
+				`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s,"_meta":{`+
+					`"io.modelcontextprotocol/protocolVersion":"2026-07-28",`+
+					`"io.modelcontextprotocol/clientCapabilities":{}}}}`,
+				test.tool, test.arguments,
+			)
+			agent := newAgent(request + "\n")
+			out := run(t, scenario{
+				args: []string{
+					"--google.client-id", "client",
+					"mcp",
+				},
+				env:        test.env,
+				project:    test.project,
+				noTerminal: true,
+				stdin:      agent,
+				stdout:     agent,
+			})
+			if exp := 0; out.exit != exp {
+				t.Fatalf("exit: %d; want %d; stderr: %s", out.exit, exp, out.stderr)
+			}
+			var res struct {
+				Result struct {
+					Content []struct {
+						Type string `json:"type"`
+						Text string `json:"text"`
+					} `json:"content"`
+					IsError bool `json:"isError"`
+				} `json:"result"`
+			}
+			if err := json.Unmarshal([]byte(out.stdout), &res); err != nil {
+				t.Fatalf("stdout: %v: %q", err, out.stdout)
+			}
+			if n := strings.Count(out.stdout, "\n"); n != 1 {
+				t.Errorf("stdout: %d lines; want 1: %q", n, out.stdout)
+			}
+			var act []string
+			for _, c := range res.Result.Content {
+				act = append(act, c.Text)
+			}
+			exp := make([]string, len(test.exp))
+			for i, text := range test.exp {
+				var got string
+				if i < len(act) {
+					got = act[i]
+				}
+				exp[i] = expected(t, text, got)
+			}
+			if !cmp.Equal(exp, act) {
+				t.Errorf(
+					"texts: %s",
+					cmp.Diff(exp, act),
+				)
+			}
+			if act, exp := res.Result.IsError, test.expError; act != exp {
+				t.Errorf("isError: %t; want %t", act, exp)
+			}
+			actFiles := make(map[string]string)
+			for name, content := range out.files {
+				_, was := test.project[name]
+				if !was && !strings.HasPrefix(name, "assets/") {
+					actFiles[name] = content
+				}
+			}
+			opts := cmp.Options{
+				cmpopts.EquateEmpty(),
+			}
+			if !cmp.Equal(test.expFiles, actFiles, opts) {
+				t.Errorf(
+					"files: %s",
+					cmp.Diff(test.expFiles, actFiles, opts),
+				)
+			}
+		})
+	}
+}
+
+// TestMCPTogether holds that tools asked for at once each answer as they
+// do alone: those that read run together, and the one that writes among
+// them leaves every plan with the files of before it or of after.
+func TestMCPTogether(t *testing.T) {
+	var (
+		config = readGolden(t, "shared", "adfile.yaml")
+		lock   = readGolden(t, "shared", "adfile.lock")
+	)
+	calls := []struct {
+		tool      string
+		arguments string
+	}{
+		{
+			tool:      "plan",
+			arguments: `{}`,
+		},
+		{
+			tool:      "stats",
+			arguments: `{"since":"2026-11-01","until":"2026-12-01","utc":true}`,
+		},
+		{
+			tool:      "read_file",
+			arguments: `{"name":"adfile.lock"}`,
+		},
+		{
+			tool:      "list_files",
+			arguments: `{}`,
+		},
+		{
+			// The same content as is there: whenever it is written, the
+			// others read what they would have.
+			tool:      "write_file",
+			arguments: fmt.Sprintf(`{"name":"adfile.yaml","content":%q}`, config),
+		},
+	}
+	// Each alone first, then all of them several times over, at once.
+	ask := func(t *testing.T, requests string) map[int]string {
+		agent := newAgent(requests)
+		out := run(t, scenario{
+			args: []string{
+				"--google.client-id", "client",
+				"mcp",
+			},
+			env: map[string]string{
+				"ADFILE_GOOGLE_CLIENT_SECRET": "client-secret",
+				"ADFILE_GOOGLE_REFRESH_TOKEN": "refresh-token",
+			},
+			project: map[string]string{
+				"adfile.yaml": config,
+				"adfile.lock": lock,
+			},
+			noTerminal: true,
+			stdin:      agent,
+			stdout:     agent,
+		})
+		if exp := 0; out.exit != exp {
+			t.Fatalf("exit: %d; want %d; stderr: %s", out.exit, exp, out.stderr)
+		}
+		answers := make(map[int]string)
+		for line := range strings.Lines(out.stdout) {
+			var res struct {
+				ID     int             `json:"id"`
+				Result json.RawMessage `json:"result"`
+			}
+			if err := json.Unmarshal([]byte(line), &res); err != nil {
+				t.Fatalf("stdout: %v: %q", err, line)
+			}
+			answers[res.ID] = string(res.Result)
+		}
+		return answers
+	}
+	request := func(id, call int) string {
+		return fmt.Sprintf(
+			`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":%q,"arguments":%s,"_meta":{`+
+				`"io.modelcontextprotocol/protocolVersion":"2026-07-28",`+
+				`"io.modelcontextprotocol/clientCapabilities":{}}}}`+"\n",
+			id, calls[call].tool, calls[call].arguments,
+		)
+	}
+	alone := make([]string, len(calls))
+	for i := range calls {
+		alone[i] = ask(t, request(1, i))[1]
+		if alone[i] == "" {
+			t.Fatalf("%s: no answer", calls[i].tool)
+		}
+	}
+	const rounds = 4
+	var together strings.Builder
+	for id := range rounds * len(calls) {
+		together.WriteString(request(id+1, id%len(calls)))
+	}
+	answers := ask(t, together.String())
+	for id := range rounds * len(calls) {
+		call := id % len(calls)
+		if act, exp := answers[id+1], alone[call]; act != exp {
+			t.Errorf("%s among others: %s; want what it answers alone: %s", calls[call].tool, act, exp)
+		}
+	}
+}
+
+// TestMCPRevisions holds that a project kept in a git repository has its
+// past as a tool: the commits that changed its files are listed, a file
+// is read as one had it, and what no commit holds yet is said. A project
+// in no repository has no such tool.
+func TestMCPRevisions(t *testing.T) {
+	// The commits are the same wherever they are made, so their ids are
+	// known before adfile runs in a directory of its own.
+	ids := commitProject(t, t.TempDir())
+	revisions := fmt.Sprintf(
+		`{"id":%q,"time":"2026-11-01T14:00:00Z","author":"Ann","message":"raise the budget","files":["adfile.d/more.yaml","adfile.yaml"]}`+"\n"+
+			`{"id":%q,"time":"2026-11-01T13:00:00Z","author":"Ann","message":"start","files":["adfile.yaml"]}`+"\n",
+		ids[1], ids[0],
+	)
+	for _, test := range []struct {
+		name string
+
+		// plain says that the project is in no repository.
+		plain bool
+
+		tool      string
+		arguments string
+
+		exp      []string
+		expError bool
+	}{
+		{
+			name:      "the revisions, and what none holds",
+			tool:      "list_revisions",
+			arguments: `{}`,
+			exp: []string{
+				revisions,
+				"These files are not as the latest revision has them, and no revision holds what they say now: adfile.d/new.yaml.",
+			},
+		},
+		{
+			name:      "the revisions of a file, no more than asked for",
+			tool:      "list_revisions",
+			arguments: `{"name":"adfile.yaml","limit":1}`,
+			exp: []string{
+				fmt.Sprintf(
+					`{"id":%q,"time":"2026-11-01T14:00:00Z","author":"Ann","message":"raise the budget","files":["adfile.d/more.yaml","adfile.yaml"]}`+"\n",
+					ids[1],
+				),
+				"These files are not as the latest revision has them, and no revision holds what they say now: adfile.d/new.yaml.",
+			},
+		},
+		{
+			name:      "the revisions of what is no file of the configuration",
+			tool:      "list_revisions",
+			arguments: `{"name":"notes.txt"}`,
+			exp: []string{
+				`"notes.txt" is not a file of the configuration`,
+			},
+			expError: true,
+		},
+		{
+			name:      "a file as a revision had it",
+			tool:      "read_file",
+			arguments: fmt.Sprintf(`{"name":"adfile.yaml","revision":%q}`, ids[0]),
+			exp: []string{
+				"# one\n",
+			},
+		},
+		{
+			name:      "a file as it is now",
+			tool:      "read_file",
+			arguments: `{"name":"adfile.yaml"}`,
+			exp: []string{
+				"# two\n",
+			},
+		},
+		{
+			name:      "a file the revision had not",
+			tool:      "read_file",
+			arguments: fmt.Sprintf(`{"name":"adfile.d/more.yaml","revision":%q}`, ids[0]),
+			exp: []string{
+				"the revision has no adfile.d/more.yaml",
+			},
+			expError: true,
+		},
+		{
+			name:      "a file of the repository that is none of the configuration",
+			tool:      "read_file",
+			arguments: fmt.Sprintf(`{"name":"notes.txt","revision":%q}`, ids[0]),
+			exp: []string{
+				`"notes.txt" is not a file of the configuration: there are adfile.yaml, adfile.d/<name>.yaml and adfile.lock`,
+			},
+			expError: true,
+		},
+		{
+			name:      "what is no revision",
+			tool:      "read_file",
+			arguments: `{"name":"adfile.yaml","revision":"HEAD~1"}`,
+			exp: []string{
+				`"HEAD~1" is no revision: list_revisions has their ids`,
+			},
+			expError: true,
+		},
+		{
+			name:      "a revision where none are kept",
+			plain:     true,
+			tool:      "read_file",
+			arguments: fmt.Sprintf(`{"name":"adfile.yaml","revision":%q}`, ids[0]),
+			exp: []string{
+				"no revisions of this project are kept",
+			},
+			expError: true,
+		},
+		{
+			name:      "no tool where none are kept",
+			plain:     true,
+			tool:      "list_revisions",
+			arguments: `{}`,
+			exp: []string{
+				`unknown tool "list_revisions"`,
+			},
+			expError: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			request := fmt.Sprintf(
+				`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s,"_meta":{`+
+					`"io.modelcontextprotocol/protocolVersion":"2026-07-28",`+
+					`"io.modelcontextprotocol/clientCapabilities":{}}}}`,
+				test.tool, test.arguments,
+			)
+			agent := newAgent(request + "\n")
+			s := scenario{
+				args: []string{
+					"mcp",
+				},
+				noTerminal: true,
+				stdin:      agent,
+				stdout:     agent,
+				setup: func(dir string) {
+					commitProject(t, dir)
+				},
+			}
+			if test.plain {
+				s.setup = nil
+				s.project = map[string]string{
+					"adfile.yaml": "# two\n",
+				}
+			}
+			out := run(t, s)
+			if exp := 0; out.exit != exp {
+				t.Fatalf("exit: %d; want %d; stderr: %s", out.exit, exp, out.stderr)
+			}
+			var res struct {
+				Result struct {
+					Content []struct {
+						Text string `json:"text"`
+					} `json:"content"`
+					IsError bool `json:"isError"`
+				} `json:"result"`
+				Error struct {
+					Message string `json:"message"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(out.stdout), &res); err != nil {
+				t.Fatalf("stdout: %v: %q", err, out.stdout)
+			}
+			var act []string
+			for _, c := range res.Result.Content {
+				act = append(act, c.Text)
+			}
+			// A tool there is not is an error of the protocol's.
+			isError := res.Result.IsError
+			if res.Error.Message != "" {
+				act = append(act, res.Error.Message)
+				isError = true
+			}
+			if !cmp.Equal(test.exp, act) {
+				t.Errorf(
+					"texts: %s",
+					cmp.Diff(test.exp, act),
+				)
+			}
+			if isError != test.expError {
+				t.Errorf("isError: %t; want %t", isError, test.expError)
+			}
+		})
+	}
+}
+
+// commitProject makes a git repository of a directory with a project in
+// it, in two commits and with a file no commit has, and returns the
+// commits' ids in their order.
+func commitProject(t *testing.T, dir string) (ids []string) {
+	t.Helper()
+	repo, err := gogit.PlainInit(dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wt, err := repo.Worktree()
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, content string) {
+		file := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	when := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	commit := func(message string, files map[string]string) {
+		for _, name := range slices.Sorted(maps.Keys(files)) {
+			write(name, files[name])
+			if _, err := wt.Add(name); err != nil {
+				t.Fatal(err)
+			}
+		}
+		when = when.Add(time.Hour)
+		hash, err := wt.Commit(message, &gogit.CommitOptions{
+			Author: &object.Signature{
+				Name:  "Ann",
+				Email: "ann@example.com",
+				When:  when,
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, hash.String())
+	}
+	commit("start", map[string]string{
+		"adfile.yaml": "# one\n",
+		"notes.txt":   "notes\n",
+	})
+	commit("raise the budget", map[string]string{
+		"adfile.yaml":        "# two\n",
+		"adfile.d/more.yaml": "# more\n",
+	})
+	write("adfile.d/new.yaml", "# new\n")
+	return ids
+}
+
+// TestMCPSettings holds that the settings are opened before any agent is
+// answered, and that nobody is asked for what opens them.
+func TestMCPSettings(t *testing.T) {
+	out := run(t, scenario{
+		args: []string{
+			"mcp",
+		},
+		file: map[string]map[string]string{
+			"google": {
+				"client-id": "client",
+			},
+		},
+		passphrase: "correct horse",
+	})
+	if exp := 2; out.exit != exp {
+		t.Errorf("exit: %d; want %d", out.exit, exp)
+	}
+	exp := "<config> is encrypted and there is no terminal to ask for its passphrase: set ADFILE_PASSPHRASE\n"
+	if out.stderr != exp {
+		t.Errorf("stderr: %q; want %q", out.stderr, exp)
+	}
+	if out.stdout != "" {
+		t.Errorf("stdout: %q; want nothing", out.stdout)
+	}
+}
+
+// TestMCPListen holds that only an address of this machine is listened
+// on.
+func TestMCPListen(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		listen    string
+		expStderr string
+	}{
+		{
+			name:      "every address",
+			listen:    "0.0.0.0:0",
+			expStderr: "--listen: \"0.0.0.0\" is not an address of this machine alone: use 127.0.0.1, [::1] or localhost\n",
+		},
+		{
+			name:      "a port alone",
+			listen:    ":7777",
+			expStderr: "--listen: \"\" is not an address of this machine alone: use 127.0.0.1, [::1] or localhost\n",
+		},
+		{
+			name:      "another machine's name",
+			listen:    "example.com:80",
+			expStderr: "--listen: \"example.com\" is not an address of this machine alone: use 127.0.0.1, [::1] or localhost\n",
+		},
+		{
+			name:      "no port",
+			listen:    "127.0.0.1",
+			expStderr: "--listen: address 127.0.0.1: missing port in address\n",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			out := run(t, scenario{
+				args: []string{
+					"mcp", "-l", test.listen,
+				},
+				noTerminal: true,
+			})
+			if exp := 2; out.exit != exp {
+				t.Errorf("exit: %d; want %d", out.exit, exp)
+			}
+			if act, exp := out.stderr, test.expStderr; act != exp {
+				t.Errorf("stderr: %q; want %q", act, exp)
+			}
+		})
+	}
+}
+
+// TestMCPHandler holds who is answered over HTTP: an agent that has the
+// token and asks this machine by its name, and no page of a browser.
+func TestMCPHandler(t *testing.T) {
+	const body = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_files","arguments":{},"_meta":{` +
+		`"io.modelcontextprotocol/protocolVersion":"2026-07-28",` +
+		`"io.modelcontextprotocol/clientCapabilities":{}}}}`
+
+	for _, test := range []struct {
+		name string
+
+		// path is where the request goes, host the Host it has where
+		// that is not the server's own, and header what it has beside
+		// the protocol's.
+		path   string
+		host   string
+		header map[string]string
+
+		expStatus int
+	}{
+		{
+			name: "an agent with the token",
+			path: "/mcp",
+			header: map[string]string{
+				"Authorization": "Bearer secret",
+			},
+			expStatus: http.StatusOK,
+		},
+		{
+			name:      "no token",
+			path:      "/mcp",
+			expStatus: http.StatusUnauthorized,
+		},
+		{
+			name: "another token",
+			path: "/mcp",
+			header: map[string]string{
+				"Authorization": "Bearer guess",
+			},
+			expStatus: http.StatusUnauthorized,
+		},
+		{
+			name: "a page of a browser",
+			path: "/mcp",
+			header: map[string]string{
+				"Authorization": "Bearer secret",
+				"Origin":        "https://example.com",
+			},
+			expStatus: http.StatusForbidden,
+		},
+		{
+			name: "a name that was made to resolve here",
+			path: "/mcp",
+			host: "example.com",
+			header: map[string]string{
+				"Authorization": "Bearer secret",
+			},
+			expStatus: http.StatusForbidden,
+		},
+		{
+			name: "another path",
+			path: "/",
+			header: map[string]string{
+				"Authorization": "Bearer secret",
+			},
+			expStatus: http.StatusNotFound,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var log bytes.Buffer
+			tools := &tools{
+				config: &config{},
+				file:   filepath.Join(t.TempDir(), "adfile.yaml"),
+				log:    slog.New(slog.NewTextHandler(&log, nil)),
+			}
+			srv := httptest.NewServer(tools.handler("secret"))
+			defer srv.Close()
+
+			req, err := http.NewRequestWithContext(t.Context(), "POST", srv.URL+test.path, strings.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept", "application/json, text/event-stream")
+			req.Header.Set("MCP-Protocol-Version", "2026-07-28")
+			req.Header.Set("Mcp-Method", "tools/call")
+			req.Header.Set("Mcp-Name", "list_files")
+			for name, value := range test.header {
+				req.Header.Set(name, value)
+			}
+			if test.host != "" {
+				req.Host = test.host
+			}
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+
+			if act, exp := res.StatusCode, test.expStatus; act != exp {
+				t.Fatalf("status: %d; want %d", act, exp)
+			}
+			// Whatever is logged of a request, its token is not.
+			srv.Close()
+			if act := log.String(); strings.Contains(act, "secret") || strings.Contains(act, "guess") {
+				t.Errorf("log has a token: %q", act)
+			}
+			if res.StatusCode != http.StatusOK {
+				return
+			}
+			data, err := io.ReadAll(res.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			exp := "There are no files yet: `ad import` writes a configuration from an account."
+			if act := string(data); !strings.Contains(act, exp) {
+				t.Errorf("body: %s; want it to have %q", act, exp)
+			}
+		})
+	}
+}
+
+// agent is an agent at the other end of the streams: it sends its
+// requests, and closes its end once each is answered with a line. A server
+// drops what it was asked when the stream ends, as an agent that goes
+// waits for no answer.
+type agent struct {
+	requests io.Reader
+
+	// waiting is how many answers are not written yet, and answered is
+	// closed when none is.
+	waiting  int
+	answered chan struct{}
+}
+
+func newAgent(requests string) *agent {
+	return &agent{
+		requests: strings.NewReader(requests),
+		waiting:  strings.Count(requests, "\n"),
+		answered: make(chan struct{}),
+	}
+}
+
+// Read implements [io.Reader] for the server's input.
+func (a *agent) Read(p []byte) (int, error) {
+	n, err := a.requests.Read(p)
+	if err == io.EOF {
+		<-a.answered
+	}
+	return n, err
+}
+
+// Write implements [io.Writer] for the server's output.
+func (a *agent) Write(p []byte) (int, error) {
+	for range bytes.Count(p, []byte("\n")) {
+		a.waiting--
+		if a.waiting == 0 {
+			close(a.answered)
+		}
+	}
+	return len(p), nil
+}

@@ -1,0 +1,27 @@
+Reads from every platform what the campaigns of the configuration's
+accounts did over a period, and prints a row for each campaign, or with
+--by for each ad group or ad, under its name in the configuration. It
+changes nothing. With --platform only the platforms named are asked.
+
+The numbers are the few that mean the same everywhere: impressions,
+clicks, cost and conversions. The rest is worked out of them: ctr is the
+clicks for a hundred impressions, cpc the cost of a click, cpm of a
+thousand impressions and cpa of a conversion. A cost is in the currency
+of its account, and conversions are each platform's own count.
+
+The period is the last 30 days up to now, or from --since up to --until,
+which is not within. Each is a time ago, as 2d or 36h; a day, as
+2026-11-01, which is where the day starts; a day and a time, as
+'2026-11-01 15:00'; or now, today or yesterday. So --since yesterday
+--until today is the day before this one, and --since 2d --until 1d the
+24 hours that ended 24 hours ago. A time is of this machine's time zone,
+or of UTC with --utc, and is the same moment on every platform, whatever
+time zone an account is of. It is taken to the hour of UTC, as the
+platforms count by the hour at best, and now is the end of this hour.
+
+Google Ads has an ad's numbers by the day alone: with --by ad the rows
+of a Google account are of the days of the account's time zone that the
+period has a part of, whole, which is said.
+
+What an account has and the configuration does not is shown too, under
+the platform's name for it, and with false for the column managed.

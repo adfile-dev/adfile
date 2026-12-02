@@ -1,0 +1,8 @@
+POST profiles/t2_acme/structured_posts/jobs {"data":{"allow_comments":true,"creative":{"body":"Send, receive, ack. That is the whole API.","headline":"Ship faster","text_format":"PLAIN_TEXT","type":"TEXT"}}}
+POST ad_accounts/a2_main/ads {"data":{"ad_group_id":"g3","configured_status":"PAUSED","name":"Ship faster","post_id":"t3_new1"}}
+ad_groups/g1 {"data":{"targeting":{"carriers":null,"communities":["golang","devops"],"devices":[{"label_map":null,"max_version":null,"min_version":null,"os":null,"type":"DESKTOP"},{"label_map":{"Apple":["iPhone 15"]},"max_version":null,"min_version":"17","os":"IOS","type":"MOBILE"}],"excluded_keywords":["free"],"expand_targeting":false,"gender":null,"geolocations":["CA","GB","US"],"keywords":["message queue"],"languages":["EN"],"locations":["FEED","COMMENTS_PAGE"],"platforms":["ALL"],"view_modes":["ALL"]}}}
+ad_groups/g2 {"data":{"targeting":{"geolocations":["CA","GB","US"],"interests":["technology"],"languages":["EN"]}}}
+campaigns/c1 {"data":{"goal_value":55000000}}
+ad_groups/g1 {"data":{"bid_value":2050000,"targeting":{"carriers":null,"communities":["golang","devops"],"devices":[{"type":"DESKTOP"},{"label_map":{"Apple":["iPhone 15"]},"min_version":"18","os":"IOS","type":"MOBILE"}],"excluded_keywords":["free"],"expand_targeting":false,"gender":null,"geolocations":["CA","GB","US"],"keywords":["message queue","job queue"],"languages":["EN"],"locations":["FEED"],"platforms":["ALL"],"view_modes":["ALL"]}}}
+ads/a3 {"data":{"click_url":"https://example.com/pricing-2?utm_source=reddit\u0026utm_medium=cpc\u0026utm_campaign=launch-2","click_url_query_parameters":[],"configured_status":"ACTIVE"}}
+ads/a4 {"data":{"configured_status":"DELETED"}}

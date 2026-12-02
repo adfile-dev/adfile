@@ -1,0 +1,14 @@
+{
+  "id": "ad_1",
+  "name": "Focus",
+  "status": "active",
+  "review_status": "approved",
+  "creative": {
+    "type": "chat_card",
+    "title": "Stay focused",
+    "body": "A simple message queue.",
+    "file_id": "file_1",
+    "image_url": "{base}/media/file_1.png",
+    "target_url": "https://example.com/?utm_source=chatgpt&utm_medium=cpc&utm_content=focus"
+  }
+}

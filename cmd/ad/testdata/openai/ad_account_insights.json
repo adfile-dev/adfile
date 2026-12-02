@@ -1,0 +1,35 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "start=1:end=2:entity_id=ad_1",
+      "campaign_id": "cmpn_1",
+      "campaign_name": "Launch",
+      "ad_group_id": "adgrp_1",
+      "ad_group_name": "Builders",
+      "ad_id": "ad_1",
+      "ad_name": "Focus",
+      "impressions": 1200,
+      "clicks": 30,
+      "spend": 12.5,
+      "conversions": 2
+    },
+    {
+      "id": "start=1:end=2:entity_id=ad_9",
+      "campaign_id": "cmpn_1",
+      "campaign_name": "Launch",
+      "ad_group_id": "adgrp_1",
+      "ad_group_name": "Builders",
+      "ad_id": "ad_9",
+      "ad_name": "Made by hand",
+      "impressions": 0,
+      "clicks": 0,
+      "spend": 0,
+      "conversions": 0
+    }
+  ],
+  "count": 2,
+  "first_id": "start=1:end=2:entity_id=ad_1",
+  "last_id": "start=1:end=2:entity_id=ad_9",
+  "has_more": false
+}

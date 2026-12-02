@@ -1,0 +1,11 @@
+
+{{green "✓"}} Paired with {{.Agent.ClientName}}. The grant is stored in {{.Grants}}. 
+
+The agent is answered {{bold "only"}} while this runs{{if not .Dir}} in the project's directory{{end}}:
+
+  ad{{if .Dir}} -C {{.Dir}}{{end}} tunnel serve{{if .Relay}} --relay {{.Relay}}{{end}}
+
+To take it back:
+
+  ad{{if .Dir}} -C {{.Dir}}{{end}} tunnel forget {{.Host}}
+

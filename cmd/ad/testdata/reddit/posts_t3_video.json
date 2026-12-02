@@ -1,0 +1,10 @@
+{
+  "data": {
+    "id": "t3_video",
+    "type": "VIDEO",
+    "headline": "See it in a minute",
+    "content": [
+      {"media_url": "{base}/media/demo.mp4"}
+    ]
+  }
+}

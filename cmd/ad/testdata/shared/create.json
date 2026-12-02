@@ -1,0 +1,115 @@
+[
+  {
+    "campaignBudgetOperation": {
+      "create": {
+        "amountMicros": 3000000,
+        "deliveryMethod": "STANDARD",
+        "explicitlyShared": false,
+        "name": "aaa-new budget",
+        "resourceName": "customers/1234567890/campaignBudgets/-1"
+      }
+    }
+  },
+  {
+    "campaignOperation": {
+      "create": {
+        "advertisingChannelType": "SEARCH",
+        "campaignBudget": "customers/1234567890/campaignBudgets/-1",
+        "containsEuPoliticalAdvertising": "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING",
+        "maximizeConversions": {
+          "targetCpaMicros": 4000000
+        },
+        "name": "aaa-new",
+        "networkSettings": {
+          "targetContentNetwork": false,
+          "targetGoogleSearch": true,
+          "targetPartnerSearchNetwork": false,
+          "targetSearchNetwork": false
+        },
+        "resourceName": "customers/1234567890/campaigns/-2",
+        "status": "PAUSED"
+      }
+    }
+  },
+  {
+    "campaignCriterionOperation": {
+      "create": {
+        "campaign": "customers/1234567890/campaigns/-2",
+        "location": {
+          "geoTargetConstant": "geoTargetConstants/2840"
+        }
+      }
+    }
+  },
+  {
+    "campaignCriterionOperation": {
+      "create": {
+        "campaign": "customers/1234567890/campaigns/-2",
+        "language": {
+          "languageConstant": "languageConstants/1000"
+        }
+      }
+    }
+  },
+  {
+    "campaignCriterionOperation": {
+      "create": {
+        "campaign": "customers/1234567890/campaigns/-2",
+        "keyword": {
+          "matchType": "BROAD",
+          "text": "free"
+        },
+        "negative": true
+      }
+    }
+  },
+  {
+    "adGroupOperation": {
+      "create": {
+        "campaign": "customers/1234567890/campaigns/-2",
+        "cpcBidMicros": 750000,
+        "finalUrlSuffix": "utm_content=exact",
+        "name": "Exact",
+        "resourceName": "customers/1234567890/adGroups/-3",
+        "status": "PAUSED",
+        "type": "SEARCH_STANDARD"
+      }
+    }
+  },
+  {
+    "adGroupAdOperation": {
+      "create": {
+        "ad": {
+          "finalUrls": [
+            "https://example.com/launch"
+          ],
+          "responsiveSearchAd": {
+            "descriptions": [
+              {
+                "text": "Declare campaigns in YAML."
+              },
+              {
+                "text": "Plan before you apply."
+              }
+            ],
+            "headlines": [
+              {
+                "pinnedField": "HEADLINE_1",
+                "text": "Ship Faster"
+              },
+              {
+                "text": "Ads as Code"
+              },
+              {
+                "text": "Review Every Change"
+              }
+            ],
+            "path1": "launch"
+          }
+        },
+        "adGroup": "customers/1234567890/adGroups/-3",
+        "status": "PAUSED"
+      }
+    }
+  }
+]

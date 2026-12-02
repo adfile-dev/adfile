@@ -1,0 +1,44 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "cmpn_1",
+      "name": "Launch",
+      "description": "The launch.",
+      "status": "paused",
+      "mode": null,
+      "bidding_type": "clicks",
+      "start_time": 1798761600,
+      "end_time": null,
+      "budget": {"daily_spend_limit_micros": 50000000},
+      "conversion_event_setting_ids": [],
+      "targeting": {
+        "locations": {
+          "countries": ["US", "GB"],
+          "include": [
+            {"id": "2000043", "type": "region", "country_code": "US", "name": "California", "region_code": "US-CA"}
+          ]
+        },
+        "platforms": {"included": ["web", "ios_app"]}
+      }
+    },
+    {
+      "id": "cmpn_2",
+      "name": "Old",
+      "status": "archived",
+      "bidding_type": "impressions",
+      "budget": {"lifetime_spend_limit_micros": 25000000}
+    },
+    {
+      "id": "cmpn_3",
+      "name": "Catalog",
+      "status": "active",
+      "mode": "product_feed",
+      "bidding_type": "clicks",
+      "budget": {"daily_spend_limit_micros": 10000000}
+    }
+  ],
+  "first_id": "cmpn_1",
+  "last_id": "cmpn_3",
+  "has_more": false
+}

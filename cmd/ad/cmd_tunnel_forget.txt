@@ -1,0 +1,5 @@
+Forgets that the agents of the hosts were let in to this project with
+`ad tunnel pair`: each host is where an agent says who it is, as
+chatgpt.com, or a glob of such, as '*' for all. The tokens the relay
+gave them are of no use from then, and an `ad tunnel serve` that runs
+knows at the agent's next request. No relay is told.

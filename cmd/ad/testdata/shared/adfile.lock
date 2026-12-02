@@ -1,0 +1,15 @@
+# Written by adfile: the id on each platform of every object of the
+# configuration. Keep it with the configuration, and do not edit it.
+google:
+  '@asset/hero@ca4f1b69bb06': '401'
+  '@asset/logo@9b3c76785e29': '402'
+  launch-search-us: '101'
+  launch-search-us/brand: '201'
+  launch-search-us/brand/ship-faster: '9001'
+  launch-search-us/generic: '202'
+  launch-search-us/generic/ship-faster: '9002'
+  manual: '103'
+  manual/exact: '204'
+  retarget-search-us: '102'
+  retarget-search-us/brand: '203'
+  retarget-search-us/brand/ship-faster-2: '9004'

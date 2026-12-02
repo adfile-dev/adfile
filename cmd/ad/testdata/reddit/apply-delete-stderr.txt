@@ -1,0 +1,10 @@
+
+Not applied by this version of adfile:
+  ad launch/devs/ship-faster: headline (of the ad's post, which is not changed)
+
+1 object taken out of the configuration will be removed for good, with what is under it. This cannot be undone.
+
+Checking account "main" on Reddit Ads... ok
+Applying to account "main" on Reddit Ads... ok
+Created paused: ad brand/brand/ship-faster. Write `paused: false` on it to let it run.
+Applied 5 changes. `ad plan` shows what is left.

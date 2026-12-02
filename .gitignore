@@ -1,0 +1,12 @@
+# Built commands.
+/_bin/
+
+# What goreleaser builds, where it is run by hand.
+/dist/
+
+# A configuration imported into the repository's own directory while trying
+# adfile out: it describes somebody's account, not this project.
+/adfile.yaml
+/adfile.d/
+/adfile.lock
+/assets/

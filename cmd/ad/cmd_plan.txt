@@ -1,0 +1,12 @@
+Reads the configuration file and the accounts it names, and prints what
+it would take to make the accounts what the file says: objects to
+create, fields to change and objects to remove. It changes nothing.
+
+An object is found on a platform by the id the lock file has for it,
+never by its name. An object without one is to create; one the lock file
+has and the configuration no longer does is to remove. Only the fields
+written in the configuration are compared, and whatever else an account
+has is left alone.
+
+With --platform only the platforms named are read: the others are asked
+nothing, need no credentials, and are not in the plan.
