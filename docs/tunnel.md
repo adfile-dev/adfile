@@ -209,7 +209,7 @@ The pairing outlives the connection.
 - `ad tunnel` reconnects by itself, with a growing delay, and proves its
   key again. Nothing is typed.
 - The agent's token stays good. A request that arrives while the tunnel is
-  away is answered with a 502 whose error says to run `ad tunnel serve`.
+  away is answered with an error that says to run `ad tunnel serve`.
 - A token ends when it expires, when its grant is forgotten, or when the
   tunnel's key is replaced.
 
@@ -391,16 +391,29 @@ and the size of a message.
   both reach it with no restart.
 - **What an agent is answered**, at `/mcp`: 401 with where to begin for no
   good token and for a grant the machine no longer has; 400 with the
-  protocol's error for another revision; 502 and 504 with a JSON-RPC error
-  of the relay's own (-32010, -32011); 403 for a page of a browser; 413
+  protocol's error for another revision; 200 with an error of the relay's
+  own for a tunnel that is away or late (below); 403 for a page of a browser; 413
   for a message over 2 MiB. The relay does not compare the `Mcp-Method`
   and `Mcp-Name` headers with the message, as it routes by neither.
 - **The pairing page** is one embedded page with no script but the one
   that waits for the pairing to end.
-- **A tunnel that is away is a 502.** The relay is a gateway whose
-  upstream is not there. The body is a JSON-RPC error whose message says
-  to run `ad tunnel serve`. A tunnel that is connected and does not answer in
-  time is a 504. The relay still knows nothing about tools.
+- **A tunnel that is away is an error a model reads, and no 502.** An
+  agent that is answered 502 takes the server for broken, drops its
+  tools and shows nobody what the body says, and the protocol names no
+  status for the error of a request. So a request is answered 200 with
+  a JSON-RPC error of the relay's own (-32010, and -32011 for a tunnel
+  that is connected and does not answer in time), whose message says
+  what the person is to do: run `ad tunnel serve`, or add the connector
+  again where the machine that runs is another. The call of a tool is
+  answered as a tool that failed (`isError`), with the same message,
+  as that is what a model is given for certain: the one thing of the
+  tools the relay knows. A notification, which has no response, is
+  answered 502 or 504.
+- **A tunnel that is away does not end the token.** A 401 would send
+  the agent to pair again, and a tunnel is away whenever a laptop
+  sleeps or the command is stopped for a minute: the pairing outlives
+  the connection. The relay cannot tell that from a machine that will
+  not come back.
 - **The first tools**, which are `ad mcp`'s and not this protocol's: read
   the plan, read statistics, read and write configuration files under the
   tunnel's directory, and apply, which asks at the terminal.

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -101,19 +102,42 @@ func TestMCP(t *testing.T) {
 			},
 		},
 		{
-			name:      "a tunnel that is not connected",
+			// A model is given what a tool that failed says, and so is
+			// told what the person is to do.
+			name:      "a tool is called of a tunnel that is not connected",
 			token:     "another tunnel's",
 			body:      call(7, "echo", "hello"),
+			expStatus: http.StatusOK,
+			exp:       `{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":` + strconv.Quote(awayMessage) + `}],"isError":true}}`,
+			expHeader: map[string]string{
+				"Content-Type": "application/json",
+			},
+		},
+		{
+			// The error is the response, and not a status that an
+			// agent takes for a server that is broken.
+			name:      "another request to a tunnel that is not connected",
+			token:     "another tunnel's",
+			body:      `{"jsonrpc":"2.0","id":7,"method":"tools/list"}`,
+			expStatus: http.StatusOK,
+			exp:       `{"jsonrpc":"2.0","id":7,"error":{"code":-32010,"message":` + strconv.Quote(awayMessage) + `}}`,
+			expHeader: map[string]string{
+				"Content-Type": "application/json",
+			},
+		},
+		{
+			name:      "a notification to a tunnel that is not connected",
+			token:     "another tunnel's",
+			body:      `{"jsonrpc":"2.0","method":"notifications/cancelled"}`,
 			expStatus: http.StatusBadGateway,
-			exp:       `{"jsonrpc":"2.0","id":7,"error":{"code":-32010,"message":"The tunnel is not connected: run ` + "`ad tunnel serve`" + ` on the machine that has the configuration."}}`,
 		},
 		{
 			name:      "a tool that does not answer in time",
 			token:     "good",
 			body:      call(7, "wait", ""),
 			timeout:   50 * time.Millisecond,
-			expStatus: http.StatusGatewayTimeout,
-			exp:       `{"jsonrpc":"2.0","id":7,"error":{"code":-32011,"message":"The tunnel did not answer in time."}}`,
+			expStatus: http.StatusOK,
+			exp:       `{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":` + strconv.Quote(timeoutMessage) + `}],"isError":true}}`,
 		},
 		{
 			name:  "a revision the relay does not speak",
@@ -267,7 +291,7 @@ func TestMCPStream(t *testing.T) {
 			gone: true,
 			exp: []string{
 				`{"jsonrpc":"2.0","method":"notifications/progress"}`,
-				`{"jsonrpc":"2.0","id":1,"error":{"code":-32010,"message":"The tunnel is not connected: run ` + "`ad tunnel serve`" + ` on the machine that has the configuration."}}`,
+				`{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":` + strconv.Quote(awayMessage) + `}],"isError":true}}`,
 			},
 		},
 	} {
@@ -341,7 +365,9 @@ func TestMCPStream(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if res.StatusCode != http.StatusBadGateway {
+				// A tunnel that is not there yet is answered at once,
+				// and with no stream.
+				if res.Header.Get("Content-Type") == "text/event-stream" {
 					break
 				}
 				res.Body.Close()

@@ -93,7 +93,8 @@ func (r *Relay) passOn(w http.ResponseWriter, hr *http.Request) int {
 	}
 	// The id is the agent's, and an error of the relay's has it too.
 	var message struct {
-		ID json.RawMessage `json:"id"`
+		ID     json.RawMessage `json:"id"`
+		Method string          `json:"method"`
 	}
 	if err := json.Unmarshal(body, &message); err != nil {
 		return writeError(w, http.StatusBadRequest, rpcError{
@@ -154,7 +155,7 @@ func (r *Relay) passOn(w http.ResponseWriter, hr *http.Request) int {
 		failure = rpcError{
 			ID:      id,
 			Code:    codeTimeout,
-			Message: "The tunnel did not answer in time.",
+			Message: timeoutMessage,
 			status:  http.StatusGatewayTimeout,
 		}
 
@@ -166,16 +167,91 @@ func (r *Relay) passOn(w http.ResponseWriter, hr *http.Request) int {
 		failure = rpcError{
 			ID:      id,
 			Code:    codeAway,
-			Message: "The tunnel is not connected: run `ad tunnel serve` on the machine that has the configuration.",
+			Message: awayMessage,
 			status:  http.StatusBadGateway,
 		}
 	}
+	// The error is for a model to read and tell a person, and an agent
+	// that is answered 502 takes the server for broken and shows
+	// neither: the protocol names no status for the error of a request,
+	// so a request is answered 200 with it. The call of a tool is
+	// answered as a tool that failed, which is what a model is given
+	// for certain; that much of the tools the relay knows. A
+	// notification has no response to carry an error, and its status
+	// says it.
+	var (
+		answer = failure.encode()
+		status = failure.status
+	)
+	switch {
+	case len(id) == 0:
+	case message.Method == methodCallTool:
+		answer = toolError(id, failure.Message)
+		status = http.StatusOK
+	default:
+		status = http.StatusOK
+	}
 	// A stream that began was answered 200, and ends with the error.
 	if stream != nil {
-		stream.write(failure.encode())
+		stream.write(answer)
 		return http.StatusOK
 	}
-	return writeError(w, failure.status, failure)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	w.Write(answer)
+	return status
+}
+
+// methodCallTool is the method of the protocol that calls a tool.
+const methodCallTool = "tools/call"
+
+// What an agent is told of a tunnel that did not answer. A model reads
+// it, and is to tell the person what to do.
+const (
+	awayMessage = "The user's machine is not connected to the relay, so" +
+		" nothing can be read or changed now. Ask the user to run" +
+		" `ad tunnel serve` in the project's directory, and try again." +
+		" If it runs already, it runs with another profile than this" +
+		" agent was paired with: the user then removes this connector" +
+		" and adds it again, to pair with the one that runs."
+
+	timeoutMessage = "The user's machine did not answer in time. Try" +
+		" again; if it keeps happening, ask the user whether" +
+		" `ad tunnel serve` still runs."
+)
+
+// toolError returns the response to the call of a tool that says the
+// tool failed, with why as its text.
+func toolError(id json.RawMessage, text string) []byte {
+	type content struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	type result struct {
+		Content []content `json:"content"`
+		IsError bool      `json:"isError"`
+	}
+	data, err := json.Marshal(struct {
+		Version string          `json:"jsonrpc"`
+		ID      json.RawMessage `json:"id"`
+		Result  result          `json:"result"`
+	}{
+		Version: "2.0",
+		ID:      id,
+		Result: result{
+			Content: []content{
+				{
+					Type: "text",
+					Text: text,
+				},
+			},
+			IsError: true,
+		},
+	})
+	if err != nil {
+		panic(err)
+	}
+	return data
 }
 
 // token returns what the token of a request says, if it is good.
