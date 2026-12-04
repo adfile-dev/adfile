@@ -1,8 +1,9 @@
 Answers an agent that speaks the Model Context Protocol on standard
 input and output: an agent on this machine starts it and gives its model
-the tools. They read and write the files of the configuration, show the
-plan and show the statistics. One, apply, changes an account, and is
-refused unless this command was given --allow-apply: without it the
+the tools. They read, write and edit the files of the configuration,
+show the plan and the statistics, list the accounts the credentials
+reach and say which project it is. One, apply, changes an account, and
+is refused unless this command was given --allow-apply: without it the
 agent changes nothing, and `ad apply` is a person's to run.
 
 With --allow-apply the agent makes the plan it was shown, and no other,

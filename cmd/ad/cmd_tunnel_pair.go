@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"flag"
 	"fmt"
@@ -48,6 +49,10 @@ type tunnelPairText struct {
 	// Apply says the agent may also apply the plan to the accounts, as
 	// the person answered.
 	Apply bool
+
+	// Serving says that the command serves the agent itself from here,
+	// so that there is no other to run.
+	Serving bool
 }
 
 // tunnelPairCommand lets an agent reach this machine through a relay.
@@ -86,9 +91,7 @@ func (c *tunnelPairCommand) Run(ctx context.Context, args []string) error {
 			args[0],
 		)
 	}
-	// A code is read aloud in halves and typed in any case.
-	code := strings.NewReplacer(" ", "", "-", "").Replace(c.code)
-	code = strings.ToUpper(code)
+	code := typedCode(c.code)
 	if code == "" {
 		return cli.Exitf(2, "no code: pass --code with the one the relay's page shows")
 	}
@@ -113,8 +116,69 @@ func (c *tunnelPairCommand) Run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	p, err := cfg.pair(ctx, pairRequest{
+		Code:   code,
+		Relay:  c.relay,
+		Addr:   addr,
+		Key:    key,
+		Grants: grants,
+	})
+	if err != nil || p == nil {
+		return err
+	}
+	return p.answer(ctx)
+}
+
+// typedCode returns a code as a relay has it, of one as a person
+// typed it: it is read aloud in halves and typed in any case.
+func typedCode(s string) string {
+	s = strings.NewReplacer(" ", "", "-", "").Replace(s)
+	return strings.ToUpper(s)
+}
+
+// pairRequest is a pairing to make: the code of the agent, and the
+// machine's key and the project's grants, which are open.
+type pairRequest struct {
+	Code string
+
+	// Relay is the relay as --relay named it, and Addr what that is.
+	Relay string
+	Addr  relayAddress
+
+	Key    ed25519.PrivateKey
+	Grants *grants
+
+	// Serving says that the command that pairs then serves the agent
+	// itself, so that a person is told of no other to run.
+	Serving bool
+}
+
+// pairing is an agent a person let in to the project, with the grant
+// kept, that the relay is not told of yet.
+type pairing struct {
+	config *config
+	pairer *tunnel.Pairer
+	grants *grants
+
+	// host is the relay's, code the agent's and id the grant's.
+	host string
+	code string
+	id   string
+
+	said tunnelPairText
+}
+
+// pair claims the code of an agent, asks the person about the agent
+// the relay names and keeps the grant they gave. It returns nil where
+// they gave none, with the relay told so.
+func (cfg *config) pair(ctx context.Context, req pairRequest) (*pairing, error) {
+	var (
+		addr   = req.Addr
+		code   = req.Code
+		grants = req.Grants
+	)
 	pairer := &tunnel.Pairer{
-		Key:  key,
+		Key:  req.Key,
 		URL:  addr.url,
 		Host: addr.host,
 	}
@@ -122,16 +186,17 @@ func (c *tunnelPairCommand) Run(ctx context.Context, args []string) error {
 		Code: code,
 	})
 	if err != nil {
-		return pairError(addr.host, err)
+		return nil, pairError(addr.host, err)
 	}
 	said := tunnelPairText{
 		Agent:   agent,
 		Host:    tunnel.AgentHost(agent.ClientID),
 		Project: grants.dir,
 		Grants:  grants.path,
+		Serving: req.Serving,
 	}
-	if c.relay != defaultRelay {
-		said.Relay = c.relay
+	if req.Relay != defaultRelay {
+		said.Relay = req.Relay
 	}
 	if cfg.file != defaultFile {
 		said.Dir = filepath.Dir(cfg.file)
@@ -141,7 +206,7 @@ func (c *tunnelPairCommand) Run(ctx context.Context, args []string) error {
 		Data: said,
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	yes, err := cfg.ui().Confirm(ctx, ui.ConfirmRequest{
 		Question: "Let it in?",
@@ -155,13 +220,13 @@ func (c *tunnelPairCommand) Run(ctx context.Context, args []string) error {
 			Code: code,
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		fmt.Fprintln(cfg.stderr, "Not paired.")
 		if aerr != nil {
-			return pairError(addr.host, aerr)
+			return nil, pairError(addr.host, aerr)
 		}
-		return nil
+		return nil, nil
 	}
 	// Changing the accounts is asked of its own, and takes a phrase
 	// that says what it may cost, which no key pressed out of habit
@@ -171,7 +236,7 @@ func (c *tunnelPairCommand) Run(ctx context.Context, args []string) error {
 		Data: said,
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	said.Apply, err = cfg.ui().Confirm(ctx, ui.ConfirmRequest{
 		Question: "Allow the agent to apply plans?",
@@ -179,7 +244,7 @@ func (c *tunnelPairCommand) Run(ctx context.Context, args []string) error {
 		To:       "confirm",
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// The grant is kept before the relay knows of it: a token is of no
 	// grant this machine does not have.
@@ -188,22 +253,42 @@ func (c *tunnelPairCommand) Run(ctx context.Context, args []string) error {
 		Apply:    said.Apply,
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	err = pairer.Answer(ctx, tunnel.AnswerRequest{
-		Code:  code,
-		Grant: id,
+	return &pairing{
+		config: cfg,
+		pairer: pairer,
+		grants: grants,
+		host:   addr.host,
+		code:   code,
+		id:     id,
+		said:   said,
+	}, nil
+}
+
+// answer tells the relay of the grant, which sends the person at its
+// page back to the agent, and says what was done. A grant the relay
+// did not take is not kept.
+func (p *pairing) answer(ctx context.Context) error {
+	err := p.pairer.Answer(ctx, tunnel.AnswerRequest{
+		Code:  p.code,
+		Grant: p.id,
 	})
 	if err != nil {
-		if rerr := grants.Remove(id); rerr != nil {
-			return errors.Join(pairError(addr.host, err), rerr)
+		if rerr := p.drop(); rerr != nil {
+			return errors.Join(pairError(p.host, err), rerr)
 		}
-		return pairError(addr.host, err)
+		return pairError(p.host, err)
 	}
-	return render(cfg.stderr, renderRequest{
+	return render(p.config.stderr, renderRequest{
 		Name: "cmd_tunnel_pair_done.txt",
-		Data: said,
+		Data: p.said,
 	})
+}
+
+// drop takes back the grant of a pairing the relay was not told of.
+func (p *pairing) drop() error {
+	return p.grants.Remove(p.id)
 }
 
 // pairError returns the error of a pairing a relay did not take, as a

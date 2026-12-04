@@ -320,9 +320,15 @@ to carry the messages is one of its transports or implements its
 their arguments are structs whose `jsonschema` tags are what a model is
 told. `plan`, `stats` and `list_accounts` (`ad accounts`) run the command a person has, with its
 flags and no terminal, and return what it printed; `list_files`,
-`read_file` and `write_file` reach the configuration file, the YAML files
-of its drop-in directory and the lock, which is not written. Tools that
-only read run together; `write_file` runs alone. The tools are the same
+`read_file`, `write_file` and `edit_file` reach the configuration file,
+the YAML files of its drop-in directory and the lock, which is not
+written. `write_file` replaces a file whole; `edit_file` replaces
+pieces of one, each a text that is to be in the file once, as it is
+written, and makes all of its edits or none (`findOnce`), and says the
+lines it changed. `project` says what the agent is connected to: the
+name of the project's directory and no path, the profile, the accounts
+the configuration names, and whether the agent may apply. Tools that
+only read run together; one that writes a file runs alone. The tools are the same
 on every machine, and each has a title and every hint of its
 annotations, as those that list an agent's tools once for all its users
 ask. Where the project is
@@ -383,7 +389,7 @@ design of reaching the same tools from elsewhere is `docs/tunnel.md`.
 
 **`ad tunnel serve`** serves the same tools to agents elsewhere, through a
 relay it dials (`--relay`, a URL), until it is stopped. It asks nothing
-once it runs. The relay is a command of
+once it serves. The relay is a command of
 its own, `adrelay` (`cmd/adrelay`), that anyone may run and that knows
 nothing of the tools. The protocol between the two is ours and is in
 `internal/tunnel`, with the machine's end; the relay's end is
@@ -402,7 +408,10 @@ authorization server, shows a code on its page, and a person runs
 `ad tunnel pair --code <code>` and says yes to the agent it names. That is two
 posts over HTTPS (`tunnel.Pairer`), each signed by the machine's key,
 and no part of the tunnel's connection, so a tunnel that runs is not
-touched and one need not run. The key is the machine's and the grant is
+touched and one need not run. `ad tunnel serve --pair-code <code>` is the
+two in one command: the person is asked first, the relay is dialed, and
+the relay is told their answer once it passes requests here
+(`pairing.answer`), so that the agent is answered from its first. The key is the machine's and the grant is
 the project's: it is kept in the project's `.adfile/tunnel.yaml`, in
 the clear, as it is no credential, until `ad tunnel forget <host>...`
 there, which opens no settings. A tunnel serving another project does

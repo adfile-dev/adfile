@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"net"
@@ -475,8 +476,8 @@ type tools struct {
 const instructions = "adfile manages ad campaigns declared in YAML: the" +
 	" configuration is adfile.yaml and the files of adfile.d, and" +
 	" adfile.lock has the ids of what the accounts already have. To change" +
-	" a campaign, read the file it is in, write the file changed, and call" +
-	" plan to see what that would do to the accounts. Only apply changes" +
+	" a campaign, read the file it is in, edit it or write it whole, and" +
+	" call plan to see what that would do to the accounts. Only apply changes" +
 	" an account, and only where a person allowed this agent to: show" +
 	" the person the plan and have their word before calling it. Where" +
 	" it is not allowed, a person runs `ad apply`."
@@ -594,6 +595,40 @@ func (t *tools) server() *mcp.Server {
 		},
 		t.writeFile,
 	)
+	mcp.AddTool(s,
+		&mcp.Tool{
+			Name:  "edit_file",
+			Title: "Edit a file",
+			Description: "Changes part of a configuration file: replaces" +
+				" each old_text with its new_text, in order. Each" +
+				" old_text must match the file exactly, indentation" +
+				" included, and occur exactly once; if any edit cannot" +
+				" be applied, the file is not changed. It returns the" +
+				" lines that changed. After writing, the configuration" +
+				" is validated and any errors are returned. It creates" +
+				" no file and changes no ad account.",
+			Annotations: &mcp.ToolAnnotations{
+				DestructiveHint: &yes,
+				OpenWorldHint:   &no,
+			},
+		},
+		t.editFile,
+	)
+	mcp.AddTool(s,
+		&mcp.Tool{
+			Name:  "project",
+			Title: "Project",
+			Description: "Describes the project this agent is connected" +
+				" to, as one JSON object: the name of its directory," +
+				" the profile of credentials it is worked on with, the" +
+				" accounts its configuration names with their" +
+				" platforms, whether revisions of its files are kept," +
+				" and whether this agent is allowed to apply plans. It" +
+				" reads the files and changes nothing.",
+			Annotations: readFiles,
+		},
+		t.project,
+	)
 	// The past of the files is a tool wherever the project is, also
 	// where none is kept, and says so there when it is called: the tools
 	// are the same on every machine, which those that list an agent's
@@ -699,6 +734,18 @@ type (
 		Name    string `json:"name" jsonschema:"the file's name as list_files returns it, or the name of a new .yaml file in the drop-in directory"`
 		Content string `json:"content" jsonschema:"the complete new content of the file"`
 	}
+
+	editFileArguments struct {
+		Name  string         `json:"name" jsonschema:"the file's name as list_files returns it"`
+		Edits []editArgument `json:"edits" jsonschema:"the replacements, applied in order, each to the file as the ones before it left it"`
+	}
+
+	editArgument struct {
+		OldText string `json:"old_text" jsonschema:"the exact text to replace, with its indentation; it must occur exactly once in the file, so include enough of the lines around it to make it unique"`
+		NewText string `json:"new_text" jsonschema:"the text to put in its place; empty deletes old_text"`
+	}
+
+	projectArguments struct{}
 
 	applyArguments struct {
 		Plan    string `json:"plan" jsonschema:"the id of the plan to apply, which the result of plan ends with when plan is called with no arguments"`
@@ -1221,4 +1268,246 @@ func (t *tools) writeFile(ctx context.Context, _ *mcp.CallToolRequest, args writ
 		return res, nil, nil
 	}
 	return result(fmt.Sprintf("Wrote %s. The configuration is valid.", args.Name)), nil, nil
+}
+
+func (t *tools) editFile(ctx context.Context, _ *mcp.CallToolRequest, args editFileArguments) (*mcp.CallToolResult, any, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	file, err := t.resolve(args.Name, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	data, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, fmt.Errorf(
+			"there is no %s to edit: write_file makes a file",
+			args.Name,
+		)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(args.Edits) == 0 {
+		return nil, nil, errors.New("no edits: nothing was changed")
+	}
+	// Every edit is made of the text the ones before it left, and the
+	// file is written once all of them are: one that cannot be made
+	// leaves it as it was.
+	var (
+		text    = string(data)
+		changed strings.Builder
+	)
+	for i, edit := range args.Edits {
+		at, err := findOnce(text, edit.OldText)
+		if err != nil {
+			return nil, nil, fmt.Errorf(
+				"edit %d of %d: %w. Nothing was changed",
+				i+1, len(args.Edits), err,
+			)
+		}
+		if edit.NewText == edit.OldText {
+			return nil, nil, fmt.Errorf(
+				"edit %d of %d: new_text is the same as old_text. Nothing was changed",
+				i+1, len(args.Edits),
+			)
+		}
+		next := text[:at] + edit.NewText + text[at+len(edit.OldText):]
+		writeChanged(&changed, changedRequest{
+			Before: text,
+			After:  next,
+			At:     at,
+			Old:    len(edit.OldText),
+			New:    len(edit.NewText),
+		})
+		text = next
+	}
+	if err := writeFile(file, []byte(text)); err != nil {
+		return nil, nil, err
+	}
+	_, schemas := t.config.platforms()
+	if _, err := readProject(t.file, schemas); err != nil {
+		res := result(
+			changed.String(),
+			fmt.Sprintf("Edited %s, but the configuration is not valid now:", args.Name),
+			err.Error(),
+		)
+		res.IsError = true
+		return res, nil, nil
+	}
+	return result(
+		changed.String(),
+		fmt.Sprintf("Edited %s. The configuration is valid.", args.Name),
+	), nil, nil
+}
+
+// findOnce returns where a text has the one occurrence of another. Its
+// error says why there is not one, for a model to write the text again:
+// that it is there several times, or not at all, and then the line that
+// has its first line but for the space around it, where one does.
+func findOnce(text, old string) (int, error) {
+	if old == "" {
+		return 0, errors.New("old_text is empty")
+	}
+	switch n := strings.Count(text, old); {
+	case n == 1:
+		return strings.Index(text, old), nil
+	case n > 1:
+		return 0, fmt.Errorf(
+			"old_text occurs %d times in the file, and must occur once:"+
+				" include more of the lines around it",
+			n,
+		)
+	}
+	first, _, _ := strings.Cut(strings.TrimLeft(old, "\n"), "\n")
+	if first = strings.TrimSpace(first); first != "" {
+		number := 0
+		for line := range strings.Lines(text) {
+			number++
+			if strings.TrimSpace(line) != first {
+				continue
+			}
+			return 0, fmt.Errorf(
+				"old_text is not in the file as it is written. Its first"+
+					" line is like line %d, which is %q: the text must"+
+					" match exactly, with the indentation and the lines after",
+				number, strings.TrimRight(line, "\n"),
+			)
+		}
+	}
+	return 0, errors.New("old_text is not in the file")
+}
+
+// changedRequest is an edit that was made of a text: Old bytes at At
+// of Before are New bytes there of After.
+type changedRequest struct {
+	Before string
+	After  string
+
+	At  int
+	Old int
+	New int
+}
+
+// writeChanged writes the lines an edit changed as a diff has them:
+// the number of the first, the lines as they were, each after "-", and
+// as they are, each after "+".
+func writeChanged(w *strings.Builder, req changedRequest) {
+	// The lines are whole: from the start of the first the edit is in
+	// to the end of the last, which is as far after the edit on either
+	// side, as what follows it is the same text.
+	var (
+		start  = strings.LastIndexByte(req.Before[:req.At], '\n') + 1
+		before = req.At + req.Old
+		after  = req.At + req.New
+	)
+	// A side that ends with its line, or has no line left, takes none
+	// of the next.
+	ends := func(text string, end int) bool {
+		return end == start || text[end-1] == '\n'
+	}
+	if !ends(req.Before, before) || !ends(req.After, after) {
+		rest := len(req.Before) - before
+		if i := strings.IndexByte(req.Before[before:], '\n'); i >= 0 {
+			rest = i + 1
+		}
+		before += rest
+		after += rest
+	}
+	fmt.Fprintf(w, "@@ line %d @@\n", strings.Count(req.Before[:start], "\n")+1)
+	for _, side := range []struct {
+		mark  string
+		lines string
+	}{
+		{
+			mark:  "-",
+			lines: req.Before[start:before],
+		},
+		{
+			mark:  "+",
+			lines: req.After[start:after],
+		},
+	} {
+		for line := range strings.Lines(side.lines) {
+			w.WriteString(side.mark)
+			w.WriteString(strings.TrimRight(line, "\n"))
+			w.WriteString("\n")
+		}
+	}
+}
+
+// projectOutput is what the project tool says of the project an agent
+// is connected to.
+type projectOutput struct {
+	// Project is the name of the project's directory, and not its
+	// path: where it is on the machine is not the agent's to know.
+	Project string `json:"project"`
+	Profile string `json:"profile"`
+
+	Accounts []projectAccount `json:"accounts"`
+
+	// Problem is why the configuration cannot be read, and so why no
+	// account is named.
+	Problem string `json:"problem,omitempty"`
+
+	// Revisions says that revisions of the files are kept, and Apply
+	// that this agent may change the accounts.
+	Revisions bool `json:"revisions"`
+	Apply     bool `json:"apply"`
+
+	// Agent is the agent as it is known here, where it has a name.
+	Agent string `json:"agent,omitempty"`
+}
+
+// projectAccount is an account the configuration names, and the
+// platforms it has a block of.
+type projectAccount struct {
+	Name      string   `json:"name"`
+	Platforms []string `json:"platforms"`
+}
+
+func (t *tools) project(ctx context.Context, _ *mcp.CallToolRequest, _ projectArguments) (*mcp.CallToolResult, any, error) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+
+	dir, err := projectPath(t.file)
+	if err != nil {
+		return nil, nil, err
+	}
+	out := projectOutput{
+		Project:   filepath.Base(dir),
+		Profile:   t.config.profile,
+		Accounts:  []projectAccount{},
+		Revisions: t.history != nil,
+	}
+	if t.mayApply != nil {
+		out.Apply = t.mayApply(ctx)
+	}
+	if t.agent != nil {
+		out.Agent = t.agent(ctx)
+	}
+	// A project with no file yet has no account and nothing wrong; one
+	// whose files do not read is said to be so, and is still described.
+	files, err := configFiles(t.file)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(files) > 0 {
+		_, schemas := t.config.platforms()
+		p, err := readProject(t.file, schemas)
+		if err != nil {
+			out.Problem = err.Error()
+		}
+		for _, name := range slices.Sorted(maps.Keys(p.config.Accounts)) {
+			out.Accounts = append(out.Accounts, projectAccount{
+				Name:      name,
+				Platforms: slices.Sorted(maps.Keys(p.config.Accounts[name].Platforms)),
+			})
+		}
+	}
+	data, err := json.Marshal(out)
+	if err != nil {
+		return nil, nil, err
+	}
+	return result(string(data) + "\n"), nil, nil
 }

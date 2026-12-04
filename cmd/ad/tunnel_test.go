@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v4"
 
@@ -228,6 +229,11 @@ func TestTunnelPair(t *testing.T) {
 		// and is not told of it with -C.
 		here bool
 
+		// serve says that the command is `ad tunnel serve --pair-code`,
+		// which then serves until it is stopped: the test stops it
+		// once the relay has the answer.
+		serve bool
+
 		answers    []string
 		noTerminal bool
 
@@ -318,6 +324,51 @@ func TestTunnelPair(t *testing.T) {
 			expLocation: "https://agent.example/callback?code=",
 		},
 		{
+			// No other command is named to run: this one serves, until
+			// it is stopped, which is the exit code of one that was.
+			name:    "serve pairs first, and then serves",
+			serve:   true,
+			answers: []string{"y", "it may spend my money"},
+			expExit: 130,
+			expStderr: question + "y\n" + apply + "it may spend my money\n" +
+				stored + applies +
+				"\n" +
+				"The agent is answered only while this command runs.\n" +
+				"\n" +
+				"To take it back:\n" +
+				"\n" +
+				"  ad -C <dir> tunnel forget agent.example\n" +
+				"\n",
+			expGrant:    true,
+			expLocation: "https://agent.example/callback?code=",
+			expApply:    true,
+		},
+		{
+			name:        "serve serves all the same where the person says no",
+			serve:       true,
+			answers:     []string{"n"},
+			expExit:     130,
+			expStderr:   question + "n\nNot paired.\n",
+			expLocation: "https://agent.example/callback?error=access_denied",
+		},
+		{
+			name:  "serve with a code of no agent does not serve",
+			serve: true,
+			code: func(string) []string {
+				return []string{"--pair-code", "WRONGWRG"}
+			},
+			expExit: 1,
+			expStderr: "relay \"<relay>\": that code is of no agent that waits: it was mistyped," +
+				" was used, or is too old; start again from the agent\n",
+		},
+		{
+			name:       "serve with nobody to ask, and the code is not spent",
+			serve:      true,
+			noTerminal: true,
+			expExit:    2,
+			expStderr:  "--pair-code: an agent is let in by a person, and there is no terminal to ask on\n",
+		},
+		{
 			name:        "the person says no",
 			answers:     []string{"n"},
 			expStderr:   question + "n\nNot paired.\n",
@@ -381,12 +432,46 @@ func TestTunnelPair(t *testing.T) {
 			defer srv.Close()
 
 			id, code := beginPairing(t, srv.URL)
+			// location is where the relay sends the person at its page,
+			// empty while it has no answer.
+			location := func() string {
+				res, err := http.Get(srv.URL + relay.AuthorizePath + "/status?id=" + id)
+				if err != nil {
+					return ""
+				}
+				defer res.Body.Close()
+				var status struct {
+					Location string `json:"location"`
+				}
+				json.NewDecoder(res.Body).Decode(&status)
+				return status.Location
+			}
 			args := []string{"--code", code}
+			if test.serve {
+				args = []string{"--pair-code", code}
+			}
 			if test.code != nil {
 				args = test.code(code)
 			}
 			dir := newProjectDir(t)
-			args = append([]string{"tunnel", "pair", "--relay", srv.URL}, args...)
+			command := []string{"tunnel", "pair", "--relay", srv.URL}
+			ctx := t.Context()
+			if test.serve {
+				command = []string{"tunnel", "serve", "--log-level", "off", "--relay", srv.URL}
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
+				defer cancel()
+				go func() {
+					for ctx.Err() == nil {
+						if location() != "" {
+							cancel()
+							return
+						}
+						time.Sleep(10 * time.Millisecond)
+					}
+				}()
+			}
+			args = append(command, args...)
 			if !test.here {
 				args = append([]string{"-C", dir}, args...)
 			}
@@ -400,6 +485,7 @@ func TestTunnelPair(t *testing.T) {
 			}
 			out := run(t, scenario{
 				args: args,
+				ctx:  ctx,
 				setup: func(cwd string) {
 					if !test.here {
 						return
@@ -439,18 +525,7 @@ func TestTunnelPair(t *testing.T) {
 				t.Errorf("grant: %q; want %q", grant, expGrant)
 			}
 
-			res, err := http.Get(srv.URL + relay.AuthorizePath + "/status?id=" + id)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer res.Body.Close()
-			var status struct {
-				Location string `json:"location"`
-			}
-			if err := json.NewDecoder(res.Body).Decode(&status); err != nil {
-				t.Fatal(err)
-			}
-			if act, exp := status.Location, test.expLocation; !strings.HasPrefix(act, exp) || exp == "" && act != "" {
+			if act, exp := location(), test.expLocation; !strings.HasPrefix(act, exp) || exp == "" && act != "" {
 				t.Errorf("location: %q; want it to begin with %q", act, exp)
 			}
 			// A code that was not claimed is still the next machine's

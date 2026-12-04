@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -33,6 +34,20 @@ func TestMCP(t *testing.T) {
 		"ADFILE_GOOGLE_CLIENT_SECRET": "client-secret",
 		"ADFILE_GOOGLE_REFRESH_TOKEN": "refresh-token",
 	}
+	// more is a file of the drop-in directory, for the edits.
+	const more = "accounts:\n" +
+		"  other:\n" +
+		"    google:\n" +
+		"      customer_id: \"5550001111\"\n" +
+		"  third:\n" +
+		"    google:\n" +
+		"      customer_id: \"5550002222\"\n" +
+		"  last:\n" +
+		"    google:\n" +
+		"      customer_id: \"5550003333\"\n"
+	// projectName is the name of the project's directory in what the
+	// project tool says, which is the test's to make.
+	projectName := regexp.MustCompile(`"project":"[^"]*"`)
 	for _, test := range []struct {
 		name string
 
@@ -54,8 +69,10 @@ func TestMCP(t *testing.T) {
 		expError bool
 
 		// expFiles is the files that are there afterwards other than
-		// those that were, by name.
-		expFiles map[string]string
+		// those that were, by name, and expEdited what some of those
+		// that were say afterwards.
+		expFiles  map[string]string
+		expEdited map[string]string
 	}{
 		{
 			name: "list the files",
@@ -172,6 +189,185 @@ func TestMCP(t *testing.T) {
 				"adfile.lock is not written by hand: it has the ids ad keeps",
 			},
 			expError: true,
+		},
+		{
+			// The lines of each edit are said as they were and as they
+			// are, and lines taken out whole leave none.
+			name: "edit a file in two places",
+			project: map[string]string{
+				"adfile.yaml":        config,
+				"adfile.lock":        lock,
+				"adfile.d/more.yaml": more,
+			},
+			tool: "edit_file",
+			arguments: `{"name":"adfile.d/more.yaml","edits":[` +
+				`{"old_text":"5550001111","new_text":"5550009999"},` +
+				`{"old_text":"  third:\n    google:\n      customer_id: \"5550002222\"\n","new_text":""}]}`,
+			exp: []string{
+				"@@ line 4 @@\n" +
+					"-      customer_id: \"5550001111\"\n" +
+					"+      customer_id: \"5550009999\"\n" +
+					"@@ line 5 @@\n" +
+					"-  third:\n" +
+					"-    google:\n" +
+					"-      customer_id: \"5550002222\"\n",
+				"Edited adfile.d/more.yaml. The configuration is valid.",
+			},
+			expEdited: map[string]string{
+				"adfile.d/more.yaml": "accounts:\n" +
+					"  other:\n" +
+					"    google:\n" +
+					"      customer_id: \"5550009999\"\n" +
+					"  last:\n" +
+					"    google:\n" +
+					"      customer_id: \"5550003333\"\n",
+			},
+		},
+		{
+			name: "an edit that leaves the configuration wrong is made, and said",
+			project: map[string]string{
+				"adfile.yaml":        config,
+				"adfile.lock":        lock,
+				"adfile.d/more.yaml": more,
+			},
+			tool:      "edit_file",
+			arguments: `{"name":"adfile.d/more.yaml","edits":[{"old_text":"customer_id: \"5550002222\"","new_text":"customer: \"5550002222\""}]}`,
+			exp: []string{
+				"@@ line 7 @@\n" +
+					"-      customer_id: \"5550002222\"\n" +
+					"+      customer: \"5550002222\"\n",
+				"Edited adfile.d/more.yaml, but the configuration is not valid now:",
+				"adfile.d/more.yaml: line 7: accounts.third.google.customer: unknown field",
+			},
+			expError: true,
+			expEdited: map[string]string{
+				"adfile.d/more.yaml": strings.Replace(more, "customer_id: \"5550002222\"", "customer: \"5550002222\"", 1),
+			},
+		},
+		{
+			// The first edit could be made, and is not: none is where
+			// one cannot.
+			name: "a text that is there several times is not replaced",
+			project: map[string]string{
+				"adfile.yaml":        config,
+				"adfile.lock":        lock,
+				"adfile.d/more.yaml": more,
+			},
+			tool: "edit_file",
+			arguments: `{"name":"adfile.d/more.yaml","edits":[` +
+				`{"old_text":"5550001111","new_text":"5550009999"},` +
+				`{"old_text":"    google:\n","new_text":"    reddit:\n"}]}`,
+			exp: []string{
+				"edit 2 of 2: old_text occurs 3 times in the file, and must occur once:" +
+					" include more of the lines around it. Nothing was changed",
+			},
+			expError: true,
+			expEdited: map[string]string{
+				"adfile.d/more.yaml": more,
+			},
+		},
+		{
+			name: "a text written with other indentation is not replaced",
+			project: map[string]string{
+				"adfile.yaml":        config,
+				"adfile.lock":        lock,
+				"adfile.d/more.yaml": more,
+			},
+			tool:      "edit_file",
+			arguments: `{"name":"adfile.d/more.yaml","edits":[{"old_text":"third:\n  google:\n","new_text":"fourth:\n  google:\n"}]}`,
+			exp: []string{
+				"edit 1 of 1: old_text is not in the file as it is written. Its first line is like" +
+					" line 5, which is \"  third:\": the text must match exactly, with the" +
+					" indentation and the lines after. Nothing was changed",
+			},
+			expError: true,
+			expEdited: map[string]string{
+				"adfile.d/more.yaml": more,
+			},
+		},
+		{
+			name: "a text that is not there is not replaced",
+			project: map[string]string{
+				"adfile.yaml":        config,
+				"adfile.lock":        lock,
+				"adfile.d/more.yaml": more,
+			},
+			tool:      "edit_file",
+			arguments: `{"name":"adfile.d/more.yaml","edits":[{"old_text":"budget: 100/day","new_text":"budget: 120/day"}]}`,
+			exp: []string{
+				"edit 1 of 1: old_text is not in the file. Nothing was changed",
+			},
+			expError: true,
+			expEdited: map[string]string{
+				"adfile.d/more.yaml": more,
+			},
+		},
+		{
+			name: "a file there is not is not edited",
+			project: map[string]string{
+				"adfile.yaml": config,
+				"adfile.lock": lock,
+			},
+			tool:      "edit_file",
+			arguments: `{"name":"adfile.d/more.yaml","edits":[{"old_text":"a","new_text":"b"}]}`,
+			exp: []string{
+				"there is no adfile.d/more.yaml to edit: write_file makes a file",
+			},
+			expError: true,
+		},
+		{
+			name: "the lock is not edited",
+			project: map[string]string{
+				"adfile.yaml": config,
+				"adfile.lock": lock,
+			},
+			tool:      "edit_file",
+			arguments: `{"name":"adfile.lock","edits":[{"old_text":"a","new_text":"b"}]}`,
+			exp: []string{
+				"adfile.lock is not written by hand: it has the ids ad keeps",
+			},
+			expError: true,
+		},
+		{
+			// The directory is named and not where it is, and an agent
+			// on this machine that nobody allowed may not apply.
+			name: "the project",
+			project: map[string]string{
+				"adfile.yaml":        config,
+				"adfile.lock":        lock,
+				"adfile.d/more.yaml": more,
+			},
+			tool:      "project",
+			arguments: `{}`,
+			exp: []string{
+				`{"project":"<dir>","profile":"default","accounts":[` +
+					`{"name":"last","platforms":["google"]},` +
+					`{"name":"main","platforms":["google"]},` +
+					`{"name":"other","platforms":["google"]},` +
+					`{"name":"third","platforms":["google"]}],` +
+					`"revisions":false,"apply":false}` + "\n",
+			},
+		},
+		{
+			name:      "a project that says nothing yet",
+			tool:      "project",
+			arguments: `{}`,
+			exp: []string{
+				`{"project":"<dir>","profile":"default","accounts":[],"revisions":false,"apply":false}` + "\n",
+			},
+		},
+		{
+			name: "a project whose configuration is wrong",
+			project: map[string]string{
+				"adfile.yaml": "campains: {}\n",
+			},
+			tool:      "project",
+			arguments: `{}`,
+			exp: []string{
+				`{"project":"<dir>","profile":"default","accounts":[],` +
+					`"problem":"adfile.yaml: line 1: campains: unknown section",` +
+					`"revisions":false,"apply":false}` + "\n",
+			},
 		},
 		{
 			name: "the plan of a configuration that was changed",
@@ -342,7 +538,7 @@ func TestMCP(t *testing.T) {
 			}
 			var act []string
 			for _, c := range res.Result.Content {
-				act = append(act, c.Text)
+				act = append(act, projectName.ReplaceAllString(c.Text, `"project":"<dir>"`))
 			}
 			exp := make([]string, len(test.exp))
 			for i, text := range test.exp {
@@ -382,6 +578,11 @@ func TestMCP(t *testing.T) {
 					"files: %s",
 					cmp.Diff(test.expFiles, actFiles, opts),
 				)
+			}
+			for name, exp := range test.expEdited {
+				if act := out.files[name]; act != exp {
+					t.Errorf("%s: %q; want %q", name, act, exp)
+				}
 			}
 		})
 	}
@@ -686,10 +887,12 @@ func TestMCPTools(t *testing.T) {
 	}
 	exp := []string{
 		"apply",
+		"edit_file",
 		"list_accounts",
 		"list_files",
 		"list_revisions",
 		"plan",
+		"project",
 		"read_file",
 		"stats",
 		"write_file",

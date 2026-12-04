@@ -30,6 +30,8 @@ talks to the relay, and the relay passes messages between them.
   configuration until it is stopped, and asks nothing once it runs.
   `ad tunnel pair --code <code>` lets an agent in and `ad tunnel forget
   <host>...` takes that back, each a command that ends, run beside it.
+  `ad tunnel serve --pair-code <code>` lets an agent in and then
+  serves, for where no tunnel runs yet.
 - **`adrelay`** is the relay, a command of its own (`cmd/adrelay`). It is
   an MCP endpoint and an OAuth authorization server for agents, and a
   WebSocket endpoint for tunnels. Anyone may run one; `--relay` names it.

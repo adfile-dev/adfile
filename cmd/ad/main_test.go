@@ -1932,6 +1932,12 @@ type scenario struct {
 	args []string
 	env  map[string]string
 
+	// ctx is what the command runs with, for a test to stop one that
+	// runs until it is stopped. It is optional.
+	//
+	// Zero means the test's.
+	ctx context.Context
+
 	// file is the configuration file before the run, nil for none, and
 	// passphrase what it is encrypted with, empty for a file that is not.
 	file       map[string]map[string]string
@@ -2181,7 +2187,11 @@ func run(t *testing.T, s scenario) outcome {
 	r.Stdout = &stdout
 	r.Stderr = &stderr
 
-	exit := r.Run(t.Context(), cmd, "ad", s.args)
+	ctx := s.ctx
+	if ctx == nil {
+		ctx = t.Context()
+	}
+	exit := r.Run(ctx, cmd, "ad", s.args)
 
 	if term, ok := config.term.(*fakeTerminal); ok && len(term.answers) > 0 {
 		t.Errorf("answers nobody asked for: %q", term.answers)
