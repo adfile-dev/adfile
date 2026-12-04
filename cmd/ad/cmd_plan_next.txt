@@ -1,0 +1,4 @@
+
+To apply this plan and no other:
+
+  ad{{if .Dir}} -C {{.Dir}}{{end}} apply{{if .Delete}} --delete{{end}} --plan-id {{.ID}}

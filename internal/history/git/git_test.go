@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -328,6 +329,176 @@ type revision struct {
 	files   []string
 }
 
+// TestSave holds that a revision is saved of the project's files, as
+// they are, and of those it is told to take with them; that nothing
+// else of the repository goes into it; and that it is refused, with
+// nothing done, where a commit would take what is staged beside them.
+func TestSave(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		sub  string
+
+		// write is the files written after the last commit, by their
+		// names in the project, remove those removed, and stage a file
+		// that is staged as git would have it.
+		write  map[string]string
+		remove []string
+		stage  string
+
+		req history.SaveRequest
+
+		// exp is the files of the revision, and expErr what saving
+		// fails with: [history.ErrUnchanged], or any error where
+		// expRefused.
+		exp        []string
+		expErr     error
+		expRefused bool
+	}{
+		{
+			name: "a file changed and one new",
+			write: map[string]string{
+				"adfile.yaml":     "three\n",
+				"adfile.d/b.yaml": "b\n",
+				"notes.txt":       "not the project's\n",
+			},
+			exp: []string{"adfile.d/b.yaml", "adfile.yaml"},
+		},
+		{
+			name: "the same in a project under the repository",
+			sub:  "project",
+			write: map[string]string{
+				"adfile.yaml":     "three\n",
+				"adfile.d/b.yaml": "b\n",
+				"notes.txt":       "not the project's\n",
+			},
+			exp: []string{"adfile.d/b.yaml", "adfile.yaml"},
+		},
+		{
+			name:   "a file that is gone",
+			remove: []string{"adfile.d/a.yaml"},
+			exp:    []string{"adfile.d/a.yaml"},
+		},
+		{
+			name: "a file the project names, taken with it",
+			write: map[string]string{
+				"adfile.yaml":     "three\n",
+				"assets/logo.png": "a logo\n",
+			},
+			req: history.SaveRequest{
+				Also: []string{"assets/logo.png"},
+			},
+			exp: []string{"adfile.yaml"},
+		},
+		{
+			name:   "nothing that differs",
+			expErr: history.ErrUnchanged,
+		},
+		{
+			name: "something else is staged",
+			write: map[string]string{
+				"adfile.yaml": "three\n",
+				"notes.txt":   "staged\n",
+			},
+			stage:      "notes.txt",
+			expRefused: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newFixture(t, test.sub)
+			for name, content := range test.write {
+				f.write(t, name, content)
+			}
+			for _, name := range test.remove {
+				if err := os.Remove(filepath.Join(f.dir, name)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			wt, err := f.repo.Worktree()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if test.stage != "" {
+				if _, err := wt.Add(filepath.ToSlash(filepath.Join(f.sub, test.stage))); err != nil {
+					t.Fatal(err)
+				}
+			}
+			test.req.Message = "saved"
+			before, err := f.repo.Head()
+			if err != nil {
+				t.Fatal(err)
+			}
+			cerr := f.history.CanSave(t.Context(), test.req)
+			if refused := cerr != nil; refused != test.expRefused {
+				t.Errorf("can save: %v; want refused: %t", cerr, test.expRefused)
+			}
+			rev, err := f.history.Save(t.Context(), test.req)
+			switch {
+			case test.expRefused:
+				if err == nil {
+					t.Errorf("saved %s; want it refused", rev.ID)
+				}
+			case !errors.Is(err, test.expErr):
+				t.Fatalf("error: %v; want %v", err, test.expErr)
+			}
+			after, err := f.repo.Head()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if test.expRefused || test.expErr != nil {
+				if after.Hash() != before.Hash() {
+					t.Errorf("a commit was made; want none")
+				}
+				return
+			}
+			if act, exp := rev.ID, after.Hash().String(); act != exp {
+				t.Errorf("id: %q; want the latest commit's, %q", act, exp)
+			}
+			if act, exp := rev.Author, "Bob"; act != exp {
+				t.Errorf("author: %q; want %q", act, exp)
+			}
+			if !cmp.Equal(test.exp, rev.Files) {
+				t.Errorf(
+					"files: %s",
+					cmp.Diff(test.exp, rev.Files),
+				)
+			}
+			// The commit has what was to be saved and nothing else: a
+			// file beside the project's is as it was before.
+			commit, err := f.repo.CommitObject(after.Hash())
+			if err != nil {
+				t.Fatal(err)
+			}
+			stats, err := commit.Stats()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var act []string
+			for _, s := range stats {
+				act = append(act, s.Name)
+			}
+			exp := make([]string, 0, len(test.exp)+len(test.req.Also))
+			for _, name := range append(test.exp, test.req.Also...) {
+				exp = append(exp, filepath.ToSlash(filepath.Join(f.sub, name)))
+			}
+			slices.Sort(act)
+			slices.Sort(exp)
+			if !cmp.Equal(exp, act) {
+				t.Errorf(
+					"commit: %s",
+					cmp.Diff(exp, act),
+				)
+			}
+			unsaved, err := f.history.Unsaved(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(unsaved) > 0 {
+				t.Errorf("unsaved after it: %q; want none", unsaved)
+			}
+		})
+	}
+}
+
 // fixture is a repository with a project in it and three commits: the
 // first and the third change the project's files, the second a file
 // that is none of them.
@@ -338,6 +509,10 @@ type fixture struct {
 
 	// ids are the commits' hashes, by message.
 	ids map[string]string
+
+	// repo is the repository, and sub the project's directory in it.
+	repo *gogit.Repository
+	sub  string
 }
 
 func newFixture(t *testing.T, sub string) *fixture {
@@ -351,9 +526,22 @@ func newFixture(t *testing.T, sub string) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Who commits has a name in the repository, whatever the machine
+	// the tests run on has.
+	cfg, err := repo.Config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.User.Name = "Bob"
+	cfg.User.Email = "bob@example.com"
+	if err := repo.SetConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
 	f := &fixture{
-		dir: filepath.Join(root, sub),
-		ids: make(map[string]string),
+		dir:  filepath.Join(root, sub),
+		ids:  make(map[string]string),
+		repo: repo,
+		sub:  sub,
 	}
 	when := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
 	commit := func(message string, files map[string]string) {

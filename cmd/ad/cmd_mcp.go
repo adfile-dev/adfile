@@ -39,6 +39,9 @@ type mcpCommand struct {
 	listen string
 	token  string
 
+	// allowApply lets the agents that are served change the accounts.
+	allowApply bool
+
 	// logLevel is the lowest level of logs that are printed. The HTTP
 	// requests are logged at debug.
 	//
@@ -119,6 +122,12 @@ func (c *mcpCommand) DefineFlags(fs *flag.FlagSet) {
 		"`address` of this machine to answer agents at over HTTP, as"+
 			" 127.0.0.1:7777; standard input and output unless given",
 	)
+	fs.BoolVar(&c.allowApply,
+		"allow-apply", false,
+		"let the agent apply a plan to the accounts, which it then does"+
+			" without this command asking anybody; without the option"+
+			" it changes no account",
+	)
 	defineLevelFlag(&c.logLevel, fs)
 	fs.StringVar(&c.token,
 		"mcp-token", "",
@@ -161,6 +170,9 @@ func (c *mcpCommand) Run(ctx context.Context, args []string) error {
 		config: &cfg,
 		file:   cfg.file,
 		log:    newLogger(&cfg, c.logLevel),
+		mayApply: func(context.Context) bool {
+			return c.allowApply
+		},
 	}
 	if ln != nil {
 		return c.serve(ctx, ln, tools)
@@ -338,9 +350,11 @@ func (r *responseRecorder) Unwrap() http.ResponseWriter {
 // only its size is logged.
 var logged = map[string]bool{
 	"by":        true,
+	"commit":    true,
 	"delete":    true,
 	"limit":     true,
 	"name":      true,
+	"plan":      true,
 	"platforms": true,
 	"revision":  true,
 	"since":     true,
@@ -426,8 +440,9 @@ func (keepOpen) Close() error {
 	return nil
 }
 
-// tools is what an agent is given to do with a project: the commands a
-// person has, less those that change an account, and its files.
+// tools is what an agent is given to do with a project: its files, the
+// commands a person has that change no account, and apply, for an
+// agent a person allowed to change one.
 type tools struct {
 	config *config
 
@@ -446,6 +461,14 @@ type tools struct {
 	// history is the revisions of the project's files, nil where none
 	// are kept.
 	history history.History
+
+	// mayApply reports whether the agent a request is of may change the
+	// accounts, which a person says for each agent, and agent names it,
+	// where it has a name. Both are optional.
+	//
+	// Zero means no agent may, and none has a name.
+	mayApply func(ctx context.Context) bool
+	agent    func(ctx context.Context) string
 }
 
 // instructions is what a model is told of the tools together.
@@ -453,8 +476,18 @@ const instructions = "adfile manages ad campaigns declared in YAML: the" +
 	" configuration is adfile.yaml and the files of adfile.d, and" +
 	" adfile.lock has the ids of what the accounts already have. To change" +
 	" a campaign, read the file it is in, write the file changed, and call" +
-	" plan to see what that would do to the accounts. Nothing here changes" +
-	" an account: a person runs `ad apply` for that."
+	" plan to see what that would do to the accounts. Only apply changes" +
+	" an account, and only where a person allowed this agent to: show" +
+	" the person the plan and have their word before calling it. Where" +
+	" it is not allowed, a person runs `ad apply`."
+
+// notAllowed is what apply answers an agent that may not change the
+// accounts.
+const notAllowed = "This agent is not allowed to change the accounts," +
+	" and nothing is applied. A person allows it when the agent is" +
+	" paired, with `ad tunnel pair`, or with `ad mcp --allow-apply` for" +
+	" an agent on the same machine; otherwise they run `ad apply`" +
+	" themselves, which makes the plan as it is shown."
 
 // server returns the tools as a server of the protocol.
 func (t *tools) server() *mcp.Server {
@@ -565,6 +598,30 @@ func (t *tools) server() *mcp.Server {
 		},
 		t.listRevisions,
 	)
+	// The one tool that changes an account. It is a tool everywhere, as
+	// the others are, and says so where a person has not allowed it.
+	mcp.AddTool(s,
+		&mcp.Tool{
+			Name:  "apply",
+			Title: "Apply",
+			Description: "Makes a plan in the live ad accounts: creates," +
+				" changes and pauses what the plan said, and nothing" +
+				" else. It takes the id a call of plan with no" +
+				" arguments gave, and applies nothing if the plan" +
+				" would be another by now. It never removes for good:" +
+				" what was taken out of the configuration is paused." +
+				" What it creates is paused unless the configuration" +
+				" says otherwise. It is refused unless a person" +
+				" allowed this agent to change the accounts. With" +
+				" commit, the configuration as it was applied and its" +
+				" lock are saved as a revision afterwards.",
+			Annotations: &mcp.ToolAnnotations{
+				DestructiveHint: &yes,
+				OpenWorldHint:   &yes,
+			},
+		},
+		t.apply,
+	)
 	return s
 }
 
@@ -621,6 +678,12 @@ type (
 		Name    string `json:"name" jsonschema:"the file, as list_files names it, or a new .yaml file of the drop-in directory"`
 		Content string `json:"content" jsonschema:"the whole of the file"`
 	}
+
+	applyArguments struct {
+		Plan    string `json:"plan" jsonschema:"the id of the plan to apply, as the last line of what plan returned gives it when plan is called with no arguments"`
+		Commit  bool   `json:"commit,omitempty" jsonschema:"save the configuration and its lock as a revision once it is applied, where the project is in a git repository; nothing is applied if a revision cannot be saved there"`
+		Message string `json:"message,omitempty" jsonschema:"with commit, a line that says why the change was made, for the revision; what was applied is said unless given"`
+	}
 )
 
 // result is what a tool gave, as texts a model reads one after another.
@@ -648,6 +711,43 @@ func (t *tools) run(ctx context.Context, cmd func(*config) command, flags ...str
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 
+	ran, err := t.runCommand(ctx, cmd, flags...)
+	if err != nil {
+		return nil, nil, err
+	}
+	return ran.result(), nil, nil
+}
+
+// ran is a command as a tool ran it: what it printed, and what it
+// failed with.
+type ran struct {
+	stdout string
+	stderr string
+	err    error
+}
+
+// result returns what the command printed and failed with as texts a
+// model reads, a failure where it failed.
+func (r ran) result() *mcp.CallToolResult {
+	var texts []string
+	for _, text := range []string{r.stdout, r.stderr} {
+		if text != "" {
+			texts = append(texts, text)
+		}
+	}
+	if r.err != nil {
+		texts = append(texts, r.err.Error())
+	}
+	res := result(texts...)
+	res.IsError = r.err != nil
+	return res
+}
+
+// runCommand runs a command with flags, each a name and a value, and no
+// terminal. It is called with the lock held, for reading or for writing
+// as the command does. The error is of a flag that was not taken, and
+// not of the command.
+func (t *tools) runCommand(ctx context.Context, cmd func(*config) command, flags ...string) (ran, error) {
 	var stdout, stderr bytes.Buffer
 	cfg := *t.config
 	cfg.stdout = &stdout
@@ -658,25 +758,18 @@ func (t *tools) run(ctx context.Context, cmd func(*config) command, flags ...str
 	c.DefineFlags(fs)
 	for i := 0; i < len(flags); i += 2 {
 		if err := fs.Set(flags[i], flags[i+1]); err != nil {
-			return nil, nil, fmt.Errorf(
+			return ran{}, fmt.Errorf(
 				"%s: %w",
 				flags[i], err,
 			)
 		}
 	}
 	err := c.Run(ctx, nil)
-	var texts []string
-	for _, text := range []string{stdout.String(), stderr.String()} {
-		if text != "" {
-			texts = append(texts, text)
-		}
-	}
-	if err != nil {
-		texts = append(texts, err.Error())
-	}
-	res := result(texts...)
-	res.IsError = err != nil
-	return res, nil, nil
+	return ran{
+		stdout: stdout.String(),
+		stderr: stderr.String(),
+		err:    err,
+	}, nil
 }
 
 func (t *tools) plan(ctx context.Context, _ *mcp.CallToolRequest, args planArguments) (*mcp.CallToolResult, any, error) {
@@ -686,14 +779,157 @@ func (t *tools) plan(ctx context.Context, _ *mcp.CallToolRequest, args planArgum
 	if len(args.Platforms) > 0 {
 		flags = append(flags, "platform", strings.Join(args.Platforms, ","))
 	}
-	return t.run(ctx,
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+
+	ran, err := t.runCommand(ctx,
 		func(c *config) command {
 			return &planCommand{
 				config: c,
+				quiet:  true,
 			}
 		},
 		flags...,
 	)
+	if err != nil {
+		return nil, nil, err
+	}
+	res := ran.result()
+	// The whole plan, as `ad apply` would make it, has an id to apply
+	// it by. A plan of some platforms, or one of removing for good, is
+	// to read and is not applied by a tool.
+	if ran.err == nil && !args.Delete && len(args.Platforms) == 0 {
+		res.Content = append(res.Content, &mcp.TextContent{
+			Text: planLine + planID(ran.stdout),
+		})
+	}
+	return res, nil, nil
+}
+
+// planLine is what precedes a plan's id in what plan returns, on a line
+// of its own after the plan.
+const planLine = "Plan id, for apply: "
+
+// apply makes the plan in the accounts, for an agent that may, and
+// alone: nothing reads the files while the lock is written.
+func (t *tools) apply(ctx context.Context, _ *mcp.CallToolRequest, args applyArguments) (*mcp.CallToolResult, any, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	if t.mayApply == nil || !t.mayApply(ctx) {
+		res := result(notAllowed)
+		res.IsError = true
+		return res, nil, nil
+	}
+	if args.Plan == "" {
+		return nil, nil, errors.New(
+			"plan: the id of the plan to apply is needed, as plan gives it",
+		)
+	}
+	// A revision that cannot be saved is known before an account is
+	// changed, and not after.
+	var save history.SaveRequest
+	if args.Commit {
+		if t.history == nil {
+			return nil, nil, errors.New(
+				"commit: " + noRevisions + " Nothing is applied.",
+			)
+		}
+		assets, err := t.assetFiles()
+		if err != nil {
+			return nil, nil, err
+		}
+		save.Also = assets
+		if err := t.history.CanSave(ctx, save); err != nil {
+			return nil, nil, fmt.Errorf(
+				"commit: a revision cannot be saved, and nothing is applied: %w",
+				err,
+			)
+		}
+	}
+	// The yes is the person's who allowed the agent, and what the agent
+	// had of them: nobody is asked here.
+	ran, err := t.runCommand(ctx,
+		func(c *config) command {
+			return &applyCommand{
+				config: c,
+			}
+		},
+		"yes", "true",
+		"plan-id", args.Plan,
+	)
+	if err != nil {
+		return nil, nil, err
+	}
+	res := ran.result()
+	// A plan that was not the one, and one of no changes, leave nothing
+	// to save. An apply that stopped midway has changed the lock, which
+	// is saved as it is.
+	if !args.Commit || errors.Is(ran.err, errPlanChanged) {
+		return res, nil, nil
+	}
+	save.Message = t.saveMessage(ctx, args, ran)
+	rev, err := t.history.Save(ctx, save)
+	var said string
+	switch {
+	case errors.Is(err, history.ErrUnchanged):
+		said = "No revision is saved: the files are as the latest one has them."
+	case err != nil:
+		said = "The accounts are as said above, but no revision is saved: " + err.Error()
+		res.IsError = true
+	default:
+		said = "Saved as revision " + rev.ID + "."
+	}
+	res.Content = append(res.Content, &mcp.TextContent{
+		Text: said,
+	})
+	return res, nil, nil
+}
+
+// assetFiles returns the files of the assets the configuration names,
+// by name: they are of a revision of it, though no tool writes them.
+func (t *tools) assetFiles() ([]string, error) {
+	_, schemas := t.config.platforms()
+	p, err := readProject(t.file, schemas)
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, a := range p.config.Assets {
+		// A file that is not under the project is not the project's
+		// to save.
+		if a.File == "" || !filepath.IsLocal(a.File) {
+			continue
+		}
+		files = append(files, filepath.ToSlash(filepath.Clean(a.File)))
+	}
+	slices.Sort(files)
+	return files, nil
+}
+
+// saveMessage is what is said of the revision an apply is saved as: a
+// line of why, the plan as it was applied, and whose agent it was.
+func (t *tools) saveMessage(ctx context.Context, args applyArguments, ran ran) string {
+	var b strings.Builder
+	subject := strings.TrimSpace(args.Message)
+	if i := strings.IndexByte(subject, '\n'); i >= 0 {
+		subject = strings.TrimSpace(subject[:i])
+	}
+	if subject == "" {
+		subject = "Apply the plan " + args.Plan
+	}
+	fmt.Fprintf(&b, "%s\n\n%s", subject, strings.TrimRight(ran.stdout, "\n"))
+	if ran.err != nil {
+		fmt.Fprintf(&b, "\n\nThe apply stopped: %v", ran.err)
+	}
+	b.WriteString("\n\nApplied-by: adfile")
+	if t.agent != nil {
+		if agent := t.agent(ctx); agent != "" {
+			fmt.Fprintf(&b, "\nAgent: %s", agent)
+		}
+	}
+	b.WriteString("\n")
+	return b.String()
 }
 
 func (t *tools) stats(ctx context.Context, _ *mcp.CallToolRequest, args statsArguments) (*mcp.CallToolResult, any, error) {

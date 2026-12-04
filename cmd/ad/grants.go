@@ -34,12 +34,21 @@ type grant struct {
 	// clientID is the agent's, the address of the document it says who
 	// it is in.
 	clientID string
+
+	// apply says the agent may also make the plan in the accounts, which
+	// a person is asked of its own at the pairing.
+	apply bool
 }
 
 // grantsDocument is the grants as their file has them.
 type grantsDocument struct {
 	// Grants are the agents' client ids, by the ids of their grants.
 	Grants map[string]string `yaml:"grants"`
+
+	// Apply are the ids of the grants that may apply. It is optional.
+	//
+	// Zero means none may.
+	Apply []string `yaml:"apply,omitempty"`
 }
 
 // projectPath returns the directory of the project a configuration
@@ -138,6 +147,7 @@ func (g *grants) load() error {
 		list = append(list, grant{
 			id:       id,
 			clientID: doc.Grants[id],
+			apply:    slices.Contains(doc.Apply, id),
 		})
 	}
 	g.list = list
@@ -170,9 +180,33 @@ func (g *grants) Has(id string) bool {
 	return false
 }
 
+// Get returns the grant of an id, as the project's file has it now, and
+// whether there is one.
+func (g *grants) Get(id string) (grant, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.refresh()
+	for _, x := range g.list {
+		if x.id == id {
+			return x, true
+		}
+	}
+	return grant{}, false
+}
+
+// addRequest says what a new grant is.
+type addRequest struct {
+	// ClientID is the agent's.
+	ClientID string
+
+	// Apply says the agent may also make the plan in the accounts.
+	Apply bool
+}
+
 // Add makes a grant of the project for an agent, saves it and returns
 // its id.
-func (g *grants) Add(clientID string) (string, error) {
+func (g *grants) Add(req addRequest) (string, error) {
+	clientID := req.ClientID
 	if strings.TrimSpace(clientID) == "" {
 		return "", fmt.Errorf(
 			"%q is not a client id",
@@ -185,6 +219,7 @@ func (g *grants) Add(clientID string) (string, error) {
 	x := grant{
 		id:       rand.Text(),
 		clientID: clientID,
+		apply:    req.Apply,
 	}
 	list := append(slices.Clip(g.list), x)
 	if err := g.save(list); err != nil {
@@ -239,7 +274,11 @@ func (g *grants) save(list []grant) error {
 	}
 	for _, x := range list {
 		doc.Grants[x.id] = x.clientID
+		if x.apply {
+			doc.Apply = append(doc.Apply, x.id)
+		}
 	}
+	slices.Sort(doc.Apply)
 	data, err := yaml.Dump(doc)
 	if err != nil {
 		return err

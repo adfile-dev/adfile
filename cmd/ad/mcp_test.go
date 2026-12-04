@@ -47,7 +47,9 @@ func TestMCP(t *testing.T) {
 		arguments string
 
 		// exp is the result's texts, each "golden:<file>" for a file
-		// under testdata/shared, and expError that it is a failure.
+		// under testdata/shared or "plan-id:<file>" for the line that
+		// gives the id of the plan in one, and expError that it is a
+		// failure.
 		exp      []string
 		expError bool
 
@@ -182,6 +184,7 @@ func TestMCP(t *testing.T) {
 			arguments: `{}`,
 			exp: []string{
 				"golden:plan-edited.txt",
+				"plan-id:plan-edited.txt",
 			},
 		},
 		{
@@ -314,6 +317,12 @@ func TestMCP(t *testing.T) {
 				var got string
 				if i < len(act) {
 					got = act[i]
+				}
+				// The id of a plan is said after it, and is of what
+				// the plan reads.
+				if golden, ok := strings.CutPrefix(text, "plan-id:"); ok {
+					exp[i] = planLine + planID(readGolden(t, "shared", golden))
+					continue
 				}
 				exp[i] = expected(t, text, got)
 			}
@@ -644,6 +653,7 @@ func TestMCPTools(t *testing.T) {
 		} `json:"annotations"`
 	}
 	exp := []string{
+		"apply",
 		"list_files",
 		"list_revisions",
 		"plan",

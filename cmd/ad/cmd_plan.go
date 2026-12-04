@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,6 +27,24 @@ type planCommand struct {
 
 	delete    bool
 	platforms []string
+
+	// quiet says not to tell how the plan is applied: a tool sets it,
+	// as the command is a person's to run and not an agent's.
+	quiet bool
+}
+
+// planSaid is what plan tells a person of applying the plan it printed.
+type planSaid struct {
+	// ID is the plan's id.
+	ID string
+
+	// Dir is the project's directory as -C named it.
+	//
+	// Zero means the current one.
+	Dir string
+
+	// Delete says the plan is of removing for good.
+	Delete bool
 }
 
 func (c *planCommand) Summary() string {
@@ -80,7 +99,22 @@ func (c *planCommand) Run(ctx context.Context, args []string) error {
 		return err
 	}
 	plan.print(c.config.stdout, c.delete)
-	return nil
+	// A plan of some platforms is not what apply makes, and one with
+	// no changes has nothing to apply.
+	if c.quiet || len(c.platforms) > 0 || len(plan.changes) == 0 {
+		return nil
+	}
+	said := planSaid{
+		ID:     plan.id(c.delete),
+		Delete: c.delete,
+	}
+	if c.config.file != defaultFile {
+		said.Dir = filepath.Dir(c.config.file)
+	}
+	return render(c.config.stderr, renderRequest{
+		Name: "cmd_plan_next.txt",
+		Data: said,
+	})
 }
 
 // plan is what differs between a project and the accounts it names.

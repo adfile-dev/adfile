@@ -15,6 +15,10 @@ import (
 	"adfile.dev/adfile/internal/ui"
 )
 
+// applyPhrase is what a person types to let an agent change the
+// accounts: what that may come to, in their own words.
+const applyPhrase = "it may spend my money"
+
 // tunnelPairText is what the command's templates are filled with:
 // cmd_tunnel_pair_ask.txt, of the agent it asks about, and
 // cmd_tunnel_pair_done.txt, of what was done once a person said yes.
@@ -40,6 +44,10 @@ type tunnelPairText struct {
 	//
 	// Zero means the commands shown need no --relay.
 	Relay string
+
+	// Apply says the agent may also apply the plan to the accounts, as
+	// the person answered.
+	Apply bool
 }
 
 // tunnelPairCommand lets an agent reach this machine through a relay.
@@ -155,9 +163,30 @@ func (c *tunnelPairCommand) Run(ctx context.Context, args []string) error {
 		}
 		return nil
 	}
+	// Changing the accounts is asked of its own, and takes a phrase
+	// that says what it may cost, which no key pressed out of habit
+	// does: an agent that may not is still let in.
+	err = render(cfg.stderr, renderRequest{
+		Name: "cmd_tunnel_pair_apply.txt",
+		Data: said,
+	})
+	if err != nil {
+		return err
+	}
+	said.Apply, err = cfg.ui().Confirm(ctx, ui.ConfirmRequest{
+		Question: "Allow the agent to apply plans?",
+		Phrase:   applyPhrase,
+		To:       "confirm",
+	})
+	if err != nil {
+		return err
+	}
 	// The grant is kept before the relay knows of it: a token is of no
 	// grant this machine does not have.
-	id, err := grants.Add(agent.ClientID)
+	id, err := grants.Add(addRequest{
+		ClientID: agent.ClientID,
+		Apply:    said.Apply,
+	})
 	if err != nil {
 		return err
 	}

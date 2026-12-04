@@ -63,6 +63,16 @@ func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
 		config: cfg,
 		file:   cfg.file,
 		log:    newLogger(cfg, c.logLevel),
+		// What an agent may do is its grant's, as the project's file
+		// has it at the request.
+		mayApply: func(ctx context.Context) bool {
+			grant, ok := grants.Get(tunnel.Grant(ctx))
+			return ok && grant.apply
+		},
+		agent: func(ctx context.Context) string {
+			grant, _ := grants.Get(tunnel.Grant(ctx))
+			return grant.clientID
+		},
 	}
 	client := &tunnel.Client{
 		Key:      key,

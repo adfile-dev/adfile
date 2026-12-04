@@ -50,9 +50,15 @@ the `ad` at the other end.
   relay that is restarted, or replaced by another instance with the same
   signing key, loses nothing.
 - **No accounts.** A tunnel is known by its key. Nobody signs up.
-- **What changes an account is agreed to at the terminal.** A request to
-  apply shows the plan where the tunnel runs and asks there. An agent
-  cannot answer for the person.
+- **What changes an account is agreed to at the terminal, once.** At the
+  pairing a person is asked, of its own, whether the agent may also
+  apply, and it may not unless they type a phrase that says it may
+  spend money, which no key pressed out of habit does; the answer is kept with
+  the grant, and pairing again changes it. An agent that may applies
+  the plan it was shown and no other, by the plan's id, and never
+  removes for good. Each apply is not asked at the terminal: a person
+  who works through an agent is not at it, and the agent asks them
+  where they are.
 
 ## Identities
 

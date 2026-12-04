@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -44,7 +47,37 @@ type applyCommand struct {
 
 	yes    bool
 	delete bool
+
+	// expect is the id of the plan that is to be applied, as `ad plan`
+	// said it or an agent was shown it (planID): a plan that is
+	// another by now is not applied.
+	//
+	// Zero means whatever the plan is.
+	expect string
 }
+
+// planID names a plan by what it prints: two plans that read the same
+// have one id. A person or an agent is given it with a plan and gives
+// it back to have that plan applied, and no other.
+func planID(printed string) string {
+	sum := sha256.Sum256([]byte(printed))
+	return hex.EncodeToString(sum[:8])
+}
+
+// id is the plan's id: that of what it prints, with delete as print
+// has it.
+func (p *plan) id(delete bool) string {
+	var printed bytes.Buffer
+	p.print(&printed, delete)
+	return planID(printed.String())
+}
+
+// errPlanChanged is the error of applying a plan that is not the one
+// that was shown.
+var errPlanChanged = errors.New(
+	"the plan is not the one that id is of: the configuration or the" +
+		" accounts changed since. Nothing is applied: see the plan again",
+)
 
 func (c *applyCommand) Summary() string {
 	return "Make the accounts what the configuration says"
@@ -69,6 +102,11 @@ func (c *applyCommand) DefineFlags(fs *flag.FlagSet) {
 			" platform does not give back; without it such an object is"+
 			" paused and stays in the account",
 	)
+	fs.StringVar(&c.expect,
+		"plan-id", "",
+		"apply the plan of this `id`, as 'ad plan' said it, and nothing"+
+			" where the plan is another by now",
+	)
 }
 
 func (c *applyCommand) Run(ctx context.Context, args []string) error {
@@ -84,6 +122,9 @@ func (c *applyCommand) Run(ctx context.Context, args []string) error {
 	})
 	if err != nil {
 		return err
+	}
+	if c.expect != "" && plan.id(c.delete) != c.expect {
+		return errPlanChanged
 	}
 	plan.print(cfg.stdout, c.delete)
 	if len(plan.changes) == 0 {

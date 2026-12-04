@@ -296,6 +296,12 @@ func TestPlan(t *testing.T) {
 		expStdout string
 		expStderr string
 		expExit   int
+
+		// expApply is the command the plan says applies it, less the
+		// plan's id, which is of what the plan printed.
+		//
+		// Zero means it says none.
+		expApply string
 	}{
 		{
 			name: "what import wrote is what the account has",
@@ -315,6 +321,37 @@ func TestPlan(t *testing.T) {
 			scenario: scenario{
 				args: []string{
 					"plan",
+				},
+				project: map[string]string{
+					"adfile.yaml": edited,
+					"adfile.lock": lock,
+				},
+			},
+			expStdout: "golden:plan-edited.txt",
+			expApply:  "ad apply",
+		},
+		{
+			name: "the plan of removing for good is applied as one",
+			scenario: scenario{
+				args: []string{
+					"plan", "--delete",
+				},
+				project: map[string]string{
+					"adfile.yaml": edited,
+					"adfile.lock": lock,
+				},
+			},
+			expStdout: strings.NewReplacer(
+				" (paused and left in the account)", "",
+				"1 to pause", "1 to remove",
+			).Replace(readGolden(t, "shared", "plan-edited.txt")),
+			expApply: "ad apply --delete",
+		},
+		{
+			name: "the plan of some platforms is not one to apply",
+			scenario: scenario{
+				args: []string{
+					"plan", "--platform", "google",
 				},
 				project: map[string]string{
 					"adfile.yaml": edited,
@@ -358,6 +395,7 @@ func TestPlan(t *testing.T) {
 				"&utm_campaign=retarget-search-us&utm_content=pricing+v2\n" +
 				"\n" +
 				"Plan: 0 to create, 3 to change, 0 to pause.\n",
+			expApply: "ad apply",
 		},
 		{
 			name: "a link says what a group has otherwise in a campaign",
@@ -379,6 +417,7 @@ func TestPlan(t *testing.T) {
 				"      ~ paused: (not set) → true\n" +
 				"\n" +
 				"Plan: 0 to create, 1 to change, 0 to pause.\n",
+			expApply: "ad apply",
 		},
 		{
 			name: "a variable there is not",
@@ -420,6 +459,7 @@ func TestPlan(t *testing.T) {
 				},
 			},
 			expStdout: "golden:plan-campaign-removed.txt",
+			expApply:  "ad apply",
 		},
 		{
 			// The lock has the campaign that is taken out under a name
@@ -453,6 +493,7 @@ func TestPlan(t *testing.T) {
 				},
 			},
 			expStdout: "golden:plan-campaign-removed.txt",
+			expApply:  "ad apply",
 		},
 		{
 			name: "without a lock nothing is known to be there",
@@ -465,6 +506,7 @@ func TestPlan(t *testing.T) {
 				},
 			},
 			expStdout: "golden:plan-everything.txt",
+			expApply:  "ad apply",
 		},
 		{
 			name: "a field a platform does not change says so",
@@ -486,6 +528,7 @@ func TestPlan(t *testing.T) {
 				"      ~ type: search → display (cannot be changed in place: takes a new campaign)\n" +
 				"\n" +
 				"Plan: 0 to create, 1 to change, 0 to pause.\n",
+			expApply: "ad apply",
 		},
 		{
 			name: "a field that is not the platform's",
@@ -580,16 +623,21 @@ func TestPlan(t *testing.T) {
 			if act.exit != test.expExit {
 				t.Errorf("exit: %d; want %d", act.exit, test.expExit)
 			}
-			if exp := expected(t, test.expStdout, act.stdout); act.stdout != exp {
+			exp := expected(t, test.expStdout, act.stdout)
+			if act.stdout != exp {
 				t.Errorf(
 					"stdout: %s",
 					cmp.Diff(exp, act.stdout),
 				)
 			}
-			if act.stderr != test.expStderr {
+			expStderr := test.expStderr
+			if test.expApply != "" {
+				expStderr += applies(test.expApply, exp)
+			}
+			if act.stderr != expStderr {
 				t.Errorf(
 					"stderr: %s",
-					cmp.Diff(test.expStderr, act.stderr),
+					cmp.Diff(expStderr, act.stderr),
 				)
 			}
 		})
@@ -630,6 +678,7 @@ func TestMv(t *testing.T) {
 				},
 			},
 			expStdout: "golden:plan-renamed.txt",
+			expStderr: applies("ad apply", readGolden(t, "shared", "plan-renamed.txt")),
 			expLock:   lock,
 		},
 		{
@@ -959,6 +1008,22 @@ func TestApply(t *testing.T) {
 			expForgotten: []string{
 				"retarget-search-us/brand/ship-faster-2",
 			},
+		},
+		{
+			name: "a plan that is not the one named is not applied",
+			scenario: scenario{
+				args: []string{
+					"apply", "--yes", "--plan-id", "0000000000000000",
+				},
+				project: map[string]string{
+					"adfile.yaml": edited,
+					"adfile.lock": lock,
+				},
+				noTerminal: true,
+			},
+			expStderr: "the plan is not the one that id is of: the configuration or the" +
+				" accounts changed since. Nothing is applied: see the plan again\n",
+			expExit: 1,
 		},
 		{
 			name: "a campaign is created with what is under it",
@@ -1954,6 +2019,15 @@ func expected(t *testing.T, exp, act string) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+// applies is what plan says of applying the plan it printed: the
+// command, with the plan's id.
+func applies(command, plan string) string {
+	return "\n" +
+		"To apply this plan and no other:\n" +
+		"\n" +
+		"  " + command + " --plan-id " + planID(plan) + "\n"
 }
 
 func readGolden(t *testing.T, account, name string) string {

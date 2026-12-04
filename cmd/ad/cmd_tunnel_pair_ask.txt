@@ -7,5 +7,5 @@ An agent asks to reach this project:
   Returns to: {{.Agent.RedirectHost}}
 
 {{grey "It will read and write the project's configuration, and see its"}}
-{{grey "plan and statistics. It changes no account."}}
+{{grey "plan and statistics. Changing the accounts is asked next, of its own."}}
 

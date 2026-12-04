@@ -189,12 +189,22 @@ func TestTunnelPair(t *testing.T) {
 		"  Returns to: agent.example\n" +
 		"\n" +
 		"It will read and write the project's configuration, and see its\n" +
-		"plan and statistics. It changes no account.\n" +
+		"plan and statistics. Changing the accounts is asked next, of its own.\n" +
 		"\n" +
 		"Let it in? [y/N]: "
-	const paired = "\n" +
-		"✓ Paired with Agent. The grant is stored in <dir>/.adfile/tunnel.yaml. \n" +
-		"\n" +
+	const (
+		apply = "\n" +
+			"It can also be let to apply the plan: to change the accounts, with\n" +
+			"no confirmations here again. What it changes can spend money.\n" +
+			"On any other answer it changes nothing, so you run `ad apply` yourself.\n" +
+			"\n" +
+			"Allow the agent to apply plans? Type \"it may spend my money\" to confirm: "
+		applies  = "It may apply the plan to the accounts.\n"
+		appliesN = "It may not change the accounts: you run `ad apply`.\n"
+		stored   = "\n" +
+			"✓ Paired with Agent. The grant is stored in <dir>/.adfile/tunnel.yaml.\n"
+	)
+	const next = "\n" +
 		"The agent is answered only while this runs:\n" +
 		"\n" +
 		"  ad -C <dir> tunnel serve --relay http://<relay>\n" +
@@ -203,6 +213,7 @@ func TestTunnelPair(t *testing.T) {
 		"\n" +
 		"  ad -C <dir> tunnel forget agent.example\n" +
 		"\n"
+	const paired = stored + appliesN + next
 	for _, test := range []struct {
 		name string
 
@@ -225,11 +236,36 @@ func TestTunnelPair(t *testing.T) {
 		// back to begins with, empty where they are not sent yet.
 		expGrant    bool
 		expLocation string
+
+		// expApply says that the grant may apply.
+		expApply bool
 	}{
 		{
-			name:        "the person says yes",
-			answers:     []string{"y"},
-			expStderr:   question + "y\n" + paired,
+			name:        "the person says yes, and no to changing the accounts",
+			answers:     []string{"y", "n"},
+			expStderr:   question + "y\n" + apply + "n\n" + paired,
+			expGrant:    true,
+			expLocation: "https://agent.example/callback?code=",
+		},
+		{
+			name:        "the person types that it may change the accounts",
+			answers:     []string{"y", "it may spend my money"},
+			expStderr:   question + "y\n" + apply + "it may spend my money\n" + stored + applies + next,
+			expGrant:    true,
+			expLocation: "https://agent.example/callback?code=",
+			expApply:    true,
+		},
+		{
+			name:        "a yes is not the phrase",
+			answers:     []string{"y", "y"},
+			expStderr:   question + "y\n" + apply + "y\n" + paired,
+			expGrant:    true,
+			expLocation: "https://agent.example/callback?code=",
+		},
+		{
+			name:        "nothing said of the accounts is no",
+			answers:     []string{"y", ""},
+			expStderr:   question + "y\n" + apply + "\n" + paired,
 			expGrant:    true,
 			expLocation: "https://agent.example/callback?code=",
 		},
@@ -238,18 +274,17 @@ func TestTunnelPair(t *testing.T) {
 			code: func(code string) []string {
 				return []string{"--code", strings.ToLower(code[:4]) + " " + code[4:]}
 			},
-			answers:     []string{"yes"},
-			expStderr:   question + "yes\n" + paired,
+			answers:     []string{"yes", "no"},
+			expStderr:   question + "yes\n" + apply + "no\n" + paired,
 			expGrant:    true,
 			expLocation: "https://agent.example/callback?code=",
 		},
 		{
 			name:    "in the project's directory the commands to run next name none",
 			here:    true,
-			answers: []string{"y"},
-			expStderr: question + "y\n" +
-				"\n" +
-				"✓ Paired with Agent. The grant is stored in <dir>/.adfile/tunnel.yaml. \n" +
+			answers: []string{"y", "n"},
+			expStderr: question + "y\n" + apply + "n\n" +
+				stored + appliesN +
 				"\n" +
 				"The agent is answered only while this runs in the project's directory:\n" +
 				"\n" +
@@ -371,6 +406,9 @@ func TestTunnelPair(t *testing.T) {
 				if act, exp := string(ignore), "*\n"; err != nil || act != exp {
 					t.Errorf(".gitignore: %q, %v; want %q", act, err, exp)
 				}
+			}
+			if test.expApply {
+				expGrant += mayApply
 			}
 			_, grant, _ := strings.Cut(grantsOf(t, dir), "=")
 			if grant != expGrant {
@@ -575,7 +613,12 @@ func newProjectDir(t *testing.T) string {
 // grantsDoc is a project's file of grants, as the documentation has it.
 type grantsDoc struct {
 	Grants map[string]string `yaml:"grants"`
+	Apply  []string          `yaml:"apply,omitempty"`
 }
+
+// mayApply is what follows the client id of a grant that may apply,
+// where a test writes grants or reads them.
+const mayApply = "+apply"
 
 // writeGrants writes a project's file of grants: each an id and a
 // client id with = between, and a space between two.
@@ -586,7 +629,11 @@ func writeGrants(t *testing.T, dir, grants string) {
 	}
 	for s := range strings.FieldsSeq(grants) {
 		id, clientID, _ := strings.Cut(s, "=")
+		clientID, apply := strings.CutSuffix(clientID, mayApply)
 		doc.Grants[id] = clientID
+		if apply {
+			doc.Apply = append(doc.Apply, id)
+		}
 	}
 	data, err := yaml.Dump(doc)
 	if err != nil {
@@ -618,7 +665,11 @@ func grantsOf(t *testing.T, dir string) string {
 	}
 	var grants []string
 	for _, id := range slices.Sorted(maps.Keys(doc.Grants)) {
-		grants = append(grants, id+"="+doc.Grants[id])
+		grant := id + "=" + doc.Grants[id]
+		if slices.Contains(doc.Apply, id) {
+			grant += mayApply
+		}
+		grants = append(grants, grant)
 	}
 	return strings.Join(grants, " ")
 }

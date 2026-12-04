@@ -4,6 +4,12 @@ code. Run this with --code in the project's directory, and answer
 whether the agent it names may reach that project. The page then sends
 you back to the agent.
 
+An agent that is let in is then let to apply the plan, to change the
+accounts with nobody asked here again, only if you type the phrase the
+command shows, which says that it may spend your money. With any other
+answer it edits the files and shows the plan, and you run `ad apply`.
+To change that, pair the agent again.
+
 The answer is of the one project, and is kept in its .adfile directory,
 which is not committed, until `ad tunnel forget` takes it back. The
 agent is answered while `ad tunnel serve` runs in the same directory,

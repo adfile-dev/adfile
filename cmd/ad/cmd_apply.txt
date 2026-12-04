@@ -9,3 +9,7 @@ configuration it pauses, leaves in the account and forgets; with
 lists and leaves as it is.
 
 Without a terminal it asks nothing and needs --yes.
+
+With --plan-id it applies the plan `ad plan` printed that id for, and
+nothing where the plan reads otherwise by now, as when the
+configuration or an account changed since.

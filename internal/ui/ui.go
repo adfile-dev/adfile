@@ -118,12 +118,22 @@ type ConfirmRequest struct {
 	//
 	// Zero means y or yes.
 	Phrase string
+
+	// To is what typing the phrase does, as the question says it after
+	// the phrase: "confirm". It is optional.
+	//
+	// Zero means "go on".
+	To string
 }
 
 // Confirm asks a question and reports whether the answer was yes.
 func (u *UI) Confirm(ctx context.Context, req ConfirmRequest) (bool, error) {
 	if req.Phrase != "" {
-		label := fmt.Sprintf("%s Type %q to go on", req.Question, req.Phrase)
+		to := req.To
+		if to == "" {
+			to = "go on"
+		}
+		label := fmt.Sprintf("%s Type %q to %s", req.Question, req.Phrase, to)
 		answer, err := u.ask(ctx, label, "", false)
 		return answer == req.Phrase, err
 	}

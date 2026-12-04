@@ -49,6 +49,12 @@ func TestDo(t *testing.T) {
 			exp:     `"text":"echo: hello"`,
 		},
 		{
+			name:    "a tool is told whose request it is",
+			grant:   "g1",
+			message: call(1, "grant", ""),
+			exp:     `"text":"grant: g1"`,
+		},
+		{
 			name:    "an id that is a string",
 			grant:   "g1",
 			message: call(`"a"`, "echo", "hello"),
@@ -534,6 +540,21 @@ func newServer(waiting, cancelled chan struct{}) *mcp.Server {
 				Content: []mcp.Content{
 					&mcp.TextContent{
 						Text: "echo: " + args.Text,
+					},
+				},
+			}
+			return res, nil, nil
+		},
+	)
+	mcp.AddTool(s,
+		&mcp.Tool{
+			Name: "grant",
+		},
+		func(ctx context.Context, _ *mcp.CallToolRequest, _ arguments) (*mcp.CallToolResult, any, error) {
+			res := &mcp.CallToolResult{
+				Content: []mcp.Content{
+					&mcp.TextContent{
+						Text: "grant: " + tunnel.Grant(ctx),
 					},
 				},
 			}

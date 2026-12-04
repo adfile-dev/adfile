@@ -239,7 +239,10 @@ It reports on stderr what it saw and left out. It does not run `fix`.
 or one the platform no longer has: create. A written field with another
 value on the platform: change. Lists compare whole and in any order,
 decimals as numbers. What is created or removed is shown in full, including
-everything under a removed object.
+everything under a removed object. After a plan with changes it says,
+on stderr, the command that applies that plan and no other:
+`ad apply --plan-id <id>`, the id being of what the plan printed. A
+plan of some platforms has none.
 
 `plan` and `stats` take `--platform`, the names of the platforms to read
 with commas between: no other is asked anything, so its credentials are
@@ -320,8 +323,27 @@ says that none are kept and the second fails: the past is
 `internal/history`, whose `History` says nothing of git (an id is
 opaque, and only the project's files are named), and git is the one way
 below it, `internal/history/git`, with `github.com/go-git/go-git`, so
-that no `git` need be on the machine. It only reads: no tool commits. No
-tool changes an account. Nobody is asked anything where standard input is not
+that no `git` need be on the machine.
+
+One tool changes an account, `apply`, and only for an agent a person
+allowed to: at the pairing, where it is asked of its own and takes a
+phrase to type that says what it may cost (`applyPhrase`), kept with
+the grant, or with `ad mcp --allow-apply` for an agent on this
+machine. It is a tool everywhere
+and says so where it is not allowed. It makes the plan whose id it is
+given and no other: `plan`, called with no arguments, says the id after
+the plan (`planID`, of what the plan prints), and a plan that reads
+otherwise by then is not applied; that is `ad apply --plan-id`, which
+a person has too. It never removes for good, and runs
+alone. With `commit` it saves the project's files, with the assets
+they name, as a revision afterwards (`History.Save`): one commit on
+the branch that is checked out, by the name git has, with the plan for
+its message; nothing is pushed, no hook is run and it is not signed.
+Whether a revision can be saved is asked first (`History.CanSave`), so
+that where it cannot, as outside a repository or with something else
+staged, nothing is applied. `ad apply` commits nothing.
+
+Nobody is asked anything where standard input is not
 a terminal: it is the agent's, so an encrypted settings file needs
 `ADFILE_PASSPHRASE`. A person who runs it by hand is asked.
 

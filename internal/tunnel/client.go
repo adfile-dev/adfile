@@ -38,6 +38,18 @@ type Client struct {
 	Ready func()
 }
 
+// grantKey is the key of a request's grant in the context its tool is
+// called with.
+type grantKey struct{}
+
+// Grant returns the grant a request came with, as the tool that answers
+// it has it in its context: the id the machine gave at the pairing.
+// Empty means the request came through no tunnel.
+func Grant(ctx context.Context) string {
+	grant, _ := ctx.Value(grantKey{}).(string)
+	return grant
+}
+
 // Serve proves the key on a connection and answers requests until the
 // connection ends or ctx is done. It closes the connection. The error is
 // a [*ByeError] where the relay ended it.
@@ -217,7 +229,10 @@ func (s *session) answer(ctx context.Context, m *Message) {
 	// The session is told that nobody waits as it is over any connection,
 	// by a notification, which is what ends what a tool does. Ending the
 	// session's own context would leave the tool running.
-	ss, err := s.client.Server.Connect(context.WithoutCancel(ctx), c, &mcp.ServerSessionOptions{
+	// The tools are told whose request it is: what a grant may do is
+	// theirs to know.
+	sctx := context.WithValue(context.WithoutCancel(ctx), grantKey{}, m.Grant)
+	ss, err := s.client.Server.Connect(sctx, c, &mcp.ServerSessionOptions{
 		State: sessionState(m.Protocol, req.Method),
 	})
 	if err != nil {

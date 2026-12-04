@@ -1,12 +1,16 @@
 // Package git is the history of a project that is kept in a git
-// repository: a revision is a commit. It reads the repository and never
-// writes it, and needs no git on the machine.
+// repository: a revision is a commit. It reads the repository, and
+// writes it only to save a revision, which is one commit of the
+// project's files on the branch that is checked out: nothing is pushed,
+// no hook is run and no commit is signed. It needs no git on the
+// machine.
 package git
 
 import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -16,6 +20,7 @@ import (
 	"sync"
 
 	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 
@@ -253,6 +258,129 @@ func (h *History) Unsaved(ctx context.Context) ([]string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
+	return h.unsaved(ctx)
+}
+
+// CanSave implements [history.History]. A commit is of the whole index,
+// so one of the project's files alone cannot be made while something
+// else is staged, and it is made in the name git has for whoever
+// commits.
+func (h *History) CanSave(ctx context.Context, req history.SaveRequest) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	return h.canSave(req)
+}
+
+func (h *History) canSave(req history.SaveRequest) error {
+	cfg, err := h.repo.ConfigScoped(config.SystemScope)
+	if err != nil {
+		return err
+	}
+	named := cfg.User.Name != "" && cfg.User.Email != ""
+	if cfg.Author.Name != "" && cfg.Author.Email != "" {
+		named = true
+	}
+	if !named {
+		return errors.New(
+			"git has no name and email to commit with:" +
+				" set user.name and user.email",
+		)
+	}
+	wt, err := h.repo.Worktree()
+	if err != nil {
+		return err
+	}
+	status, err := wt.Status()
+	if err != nil {
+		return err
+	}
+	var staged []string
+	for p, s := range status {
+		if s.Staging == gogit.Unmodified || s.Staging == gogit.Untracked {
+			continue
+		}
+		if _, ours := h.name(p); ours || h.also(req, p) {
+			continue
+		}
+		staged = append(staged, p)
+	}
+	if len(staged) > 0 {
+		slices.Sort(staged)
+		return fmt.Errorf(
+			"other changes are staged in the repository, which a commit"+
+				" would take with it: %s",
+			strings.Join(staged, ", "),
+		)
+	}
+	return nil
+}
+
+// also reports whether a path in the repository is one of the files a
+// request names beside the project's own.
+func (h *History) also(req history.SaveRequest, p string) bool {
+	for _, name := range req.Also {
+		if path.Join(h.prefix, name) == p {
+			return true
+		}
+	}
+	return false
+}
+
+// Save implements [history.History]: the project's files that are not
+// as the latest commit has them are staged, with those the request
+// names, and committed. No hook is run and the commit is not signed.
+func (h *History) Save(ctx context.Context, req history.SaveRequest) (history.Revision, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if err := h.canSave(req); err != nil {
+		return history.Revision{}, err
+	}
+	names, err := h.unsaved(ctx)
+	if err != nil {
+		return history.Revision{}, err
+	}
+	wt, err := h.repo.Worktree()
+	if err != nil {
+		return history.Revision{}, err
+	}
+	// A file that is gone is staged as gone.
+	for _, name := range slices.Concat(names, req.Also) {
+		if _, err := wt.Add(path.Join(h.prefix, name)); err != nil {
+			return history.Revision{}, fmt.Errorf(
+				"%s: %w",
+				name, err,
+			)
+		}
+	}
+	hash, err := wt.Commit(req.Message, &gogit.CommitOptions{})
+	if errors.Is(err, gogit.ErrEmptyCommit) {
+		return history.Revision{}, history.ErrUnchanged
+	}
+	if err != nil {
+		return history.Revision{}, err
+	}
+	c, err := h.repo.CommitObject(hash)
+	if err != nil {
+		return history.Revision{}, err
+	}
+	files, err := h.changed(ctx, c)
+	if err != nil {
+		return history.Revision{}, err
+	}
+	return history.Revision{
+		ID:      c.Hash.String(),
+		Time:    c.Committer.When.UTC(),
+		Author:  c.Author.Name,
+		Message: strings.TrimSpace(c.Message),
+		Files:   files,
+	}, nil
+}
+
+// unsaved returns the files of the project that are not as the latest
+// commit has them. It is called with the lock held.
+func (h *History) unsaved(ctx context.Context) ([]string, error) {
 	// What the latest commit has, by name.
 	saved := make(map[string]plumbing.Hash)
 	head, err := h.head()

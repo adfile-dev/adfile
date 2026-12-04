@@ -19,6 +19,10 @@ var (
 
 	// ErrNoFile is the error of a file a revision does not have.
 	ErrNoFile = errors.New("history: the revision has no such file")
+
+	// ErrUnchanged is the error of saving files that are as the latest
+	// revision has them.
+	ErrUnchanged = errors.New("history: the files are as the latest revision has them")
 )
 
 // Revision is the files of a project as they were saved at a time.
@@ -55,6 +59,19 @@ type ReadRequest struct {
 	Name     string
 }
 
+// SaveRequest says what a new revision is of.
+type SaveRequest struct {
+	// Message is what is said of the revision.
+	Message string
+
+	// Also are files beside the project's own that the revision is to
+	// have as they are now, by name: what the project's files name, as
+	// an image. It is optional.
+	//
+	// Zero means the project's files alone.
+	Also []string
+}
+
 // History is the revisions of a project's files. A file is named by its
 // path in the project, with slashes. The files of now are not in it: they
 // may say what no revision does yet, and Unsaved says which do.
@@ -70,4 +87,13 @@ type History interface {
 	// Unsaved returns the files of the project that are not as the
 	// latest revision has them: changed, new or gone.
 	Unsaved(ctx context.Context) ([]string, error)
+
+	// CanSave reports why a revision cannot be saved now, nil where one
+	// can: it is asked before what the revision is to record is done.
+	CanSave(ctx context.Context, req SaveRequest) error
+
+	// Save saves the files of the project as they are now as a new
+	// revision, and nothing else of where they are kept. The error is
+	// [ErrUnchanged] where none of them differs from the latest one.
+	Save(ctx context.Context, req SaveRequest) (Revision, error)
 }
