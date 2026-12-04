@@ -484,6 +484,16 @@ Spec: `https://ads-api.reddit.com/api/v3/openapi.json`
 - `connect`: Reddit redirects only to the registered URL, so the command
   listens there when it is on this machine and otherwise asks for the
   address the browser ended at.
+- Stats: a report by ad group was seen to have no row of an ad group
+  that was deleted, though the campaign's row counts what it did; the
+  docs say nothing of it. So by ad group or by ad a second report is
+  asked for, with a `filter` of the statuses of what was removed
+  (`statsRemoved`), and a row of it is added where the first has none
+  of the same object, and is said to be removed (`StatsRow.Removed`,
+  the `removed` of a row as it is printed, which is no column of the
+  table unless asked for). The listing of an account leaves out what
+  was removed, also when asked for it by id, so such a row has the id
+  for its name.
 
 ### OpenAI Ads
 

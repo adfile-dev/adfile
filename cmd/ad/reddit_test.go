@@ -752,6 +752,7 @@ func (f *fakeAPI) serveReddit(w http.ResponseWriter, r *http.Request, path strin
 			var body struct {
 				Data struct {
 					Breakdowns []string `json:"breakdowns"`
+					Filter     string   `json:"filter"`
 				} `json:"data"`
 			}
 			if err := json.Unmarshal(data, &body); err != nil {
@@ -761,6 +762,11 @@ func (f *fakeAPI) serveReddit(w http.ResponseWriter, r *http.Request, path strin
 			f.reports = append(f.reports, "reddit a2_main "+string(data))
 			f.mu.Unlock()
 			of := []string{"campaign", "group", "ad"}[min(len(body.Data.Breakdowns), 3)-1]
+			// A report that is filtered is of what was removed: the
+			// one this fake knows a filter of.
+			if body.Data.Filter != "" {
+				of += "_removed"
+			}
 			report, err := os.ReadFile(filepath.Join(dir, "reports_"+of+".json"))
 			if err != nil {
 				f.t.Errorf("unexpected report: %s", data)

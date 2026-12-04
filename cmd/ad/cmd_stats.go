@@ -46,6 +46,10 @@ type statsOutput struct {
 	// lock has it. One that is not is named as the platform names it.
 	Managed bool `json:"managed"`
 
+	// Removed says that the object was removed on the platform: the
+	// numbers are of what it did before.
+	Removed bool `json:"removed,omitempty"`
+
 	Impressions int64 `json:"impressions"`
 	Clicks      int64 `json:"clicks"`
 
@@ -386,6 +390,7 @@ func statsRows(p *project, platform, account, kind string, res adfile.StatsResul
 		row := statsOutput{
 			Platform: platform,
 			Account:  account,
+			Removed:  r.Removed,
 		}
 		row.Campaign, row.Managed = name(1, r.CampaignID, r.CampaignName)
 		seen[r.CampaignID] = true

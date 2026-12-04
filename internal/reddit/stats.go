@@ -31,6 +31,20 @@ var statsBreakdowns = map[string][]string{
 	adfile.KindAd:       {"CAMPAIGN_ID", "AD_GROUP_ID", "AD_ID"},
 }
 
+// statsRemoved is the filter of a report of what was removed, for each
+// kind of object that has one: a report by ad group has no row of an
+// ad group that was deleted, though the campaign's row counts what it
+// did, so those are asked for of their own. A filter is of an object,
+// a field, == and a value, and several are any of them.
+var statsRemoved = map[string]string{
+	adfile.KindGroup: "ad_group:effective_status==DELETED," +
+		"ad_group:effective_status==ARCHIVED",
+	adfile.KindAd: "ad_group:effective_status==DELETED," +
+		"ad_group:effective_status==ARCHIVED," +
+		"ad:effective_status==DELETED," +
+		"ad:effective_status==ARCHIVED",
+}
+
 // metric is a row of a report: the ids it was asked to be of, and the
 // numbers. What was spent is in millionths.
 type metric struct {
@@ -70,14 +84,31 @@ func (p *Platform) Stats(ctx context.Context, req adfile.StatsRequest) (res adfi
 
 	var (
 		wg   sync.WaitGroup
-		errs = make([]error, 4)
+		errs = make([]error, 5)
 
 		metrics []metric
+		removed []metric
 		names   = make([]map[string]string, 3)
 	)
 	wg.Go(func() {
-		metrics, errs[0] = p.report(ctx, base, breakdowns, req.Since, req.Until)
+		metrics, errs[0] = p.report(ctx, reportRequest{
+			Base:       base,
+			Breakdowns: breakdowns,
+			Since:      req.Since,
+			Until:      req.Until,
+		})
 	})
+	if filter, has := statsRemoved[req.Kind]; has {
+		wg.Go(func() {
+			removed, errs[4] = p.report(ctx, reportRequest{
+				Base:       base,
+				Breakdowns: breakdowns,
+				Since:      req.Since,
+				Until:      req.Until,
+				Filter:     filter,
+			})
+		})
+	}
 	for i, of := range []string{"campaigns", "ad_groups", "ads"} {
 		if i >= len(breakdowns) {
 			break
@@ -97,10 +128,32 @@ func (p *Platform) Stats(ctx context.Context, req adfile.StatsRequest) (res adfi
 	if err := errors.Join(errs...); err != nil {
 		return res, err
 	}
+	// A row of what was removed is added where the report has none of
+	// the same object: nothing is counted twice, whatever a report
+	// leaves out.
+	type key struct {
+		campaign, group, ad string
+	}
+	seen := make(map[key]bool, len(metrics))
+	for _, m := range metrics {
+		seen[key{m.CampaignID, m.AdGroupID, m.AdID}] = true
+	}
+	gone := make(map[key]bool, len(removed))
+	for _, m := range removed {
+		k := key{m.CampaignID, m.AdGroupID, m.AdID}
+		gone[k] = true
+		if !seen[k] {
+			seen[k] = true
+			metrics = append(metrics, m)
+		}
+	}
+	// What was removed is in no listing of the account, asked for by
+	// its id or not, so its row has the id for a name.
 	for _, m := range metrics {
 		row := adfile.StatsRow{
 			CampaignID:   m.CampaignID,
 			CampaignName: names[0][m.CampaignID],
+			Removed:      gone[key{m.CampaignID, m.AdGroupID, m.AdID}],
 			Stats: adfile.Stats{
 				Impressions: m.Impressions,
 				Clicks:      m.Clicks,
@@ -122,22 +175,39 @@ func (p *Platform) Stats(ctx context.Context, req adfile.StatsRequest) (res adfi
 	return res, nil
 }
 
-// report reads a report of an account, page after page: the numbers from
-// since up to until, by the breakdowns.
-func (p *Platform) report(ctx context.Context, base string, breakdowns []string, since, until time.Time) (metrics []metric, err error) {
+// reportRequest is a report to read: of the account at Base, the
+// numbers from Since up to Until, by the breakdowns.
+type reportRequest struct {
+	Base       string
+	Breakdowns []string
+	Since      time.Time
+	Until      time.Time
+
+	// Filter is which objects the rows are of. It is optional.
+	//
+	// Zero means the platform's default.
+	Filter string
+}
+
+// report reads a report of an account, page after page.
+func (p *Platform) report(ctx context.Context, req reportRequest) (metrics []metric, err error) {
 	// A report is of whole hours of UTC, from one up to another.
 	hour := func(t time.Time) string {
 		return t.UTC().Truncate(time.Hour).Format("2006-01-02T15:04:05Z")
 	}
-	body := map[string]any{
-		"data": map[string]any{
-			"starts_at":  hour(since),
-			"ends_at":    hour(until),
-			"fields":     statsFields,
-			"breakdowns": breakdowns,
-		},
+	data := map[string]any{
+		"starts_at":  hour(req.Since),
+		"ends_at":    hour(req.Until),
+		"fields":     statsFields,
+		"breakdowns": req.Breakdowns,
 	}
-	next := p.endpoint() + "/api/" + version + "/" + base + "/reports?page.size=" + reportPageSize
+	if req.Filter != "" {
+		data["filter"] = req.Filter
+	}
+	body := map[string]any{
+		"data": data,
+	}
+	next := p.endpoint() + "/api/" + version + "/" + req.Base + "/reports?page.size=" + reportPageSize
 	for next != "" {
 		var page struct {
 			Data struct {

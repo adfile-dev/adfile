@@ -71,6 +71,11 @@ type StatsRow struct {
 	GroupName    string
 	AdName       string
 
+	// Removed says that the object, or one above it, was removed on the
+	// platform: what it did in the period is counted, and it does
+	// nothing more.
+	Removed bool
+
 	Stats Stats
 }
 
