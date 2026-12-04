@@ -35,20 +35,21 @@ func (r *Relay) Handler(ctx context.Context, req HandlerRequest) http.Handler {
 	}
 	mux := http.NewServeMux()
 	tunnels := http.HandlerFunc(func(w http.ResponseWriter, hr *http.Request) {
+		remote := r.clientAddr(hr)
 		conn, err := ws.Upgrade(w, hr)
 		if err != nil {
 			log.LogAttrs(ctx, slog.LevelDebug, "tunnel",
-				slog.String("remote", hr.RemoteAddr),
+				slog.String("remote", remote),
 				slog.String("error", err.Error()),
 			)
 			return
 		}
 		log.LogAttrs(ctx, slog.LevelInfo, "tunnel connected",
-			slog.String("remote", hr.RemoteAddr),
+			slog.String("remote", remote),
 		)
 		err = r.ServeTunnel(ctx, conn)
 		log.LogAttrs(ctx, slog.LevelInfo, "tunnel gone",
-			slog.String("remote", hr.RemoteAddr),
+			slog.String("remote", remote),
 			slog.String("error", err.Error()),
 		)
 	})
@@ -65,7 +66,7 @@ func (r *Relay) Handler(ctx context.Context, req HandlerRequest) http.Handler {
 	// has no answer to as well: that is how an agent which looks for what
 	// is not here is seen.
 	logged := func(h http.Handler) http.Handler {
-		return logRequests(log, h)
+		return r.logRequests(log, h)
 	}
 	mux.Handle("GET "+ResourceMetadataPath, logged(open(r.serveResourceMetadata)))
 	mux.Handle("GET "+ResourceMetadataPath+MCPPath, logged(open(r.serveResourceMetadata)))
@@ -101,8 +102,10 @@ func serveHealth(w http.ResponseWriter, _ *http.Request) {
 // logRequests logs each request a handler answers, at the debug level:
 // its method, path and status, and the client id where it names one,
 // which is an address anybody may read. No header is logged, nor what
-// else a request has.
-func logRequests(log *slog.Logger, h http.Handler) http.Handler {
+// else a request has. Where a request came from is the address it is
+// counted for ([Relay.clientAddr]), which behind a proxy is the
+// client's and not the proxy's for all.
+func (r *Relay) logRequests(log *slog.Logger, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, hr *http.Request) {
 		rec := &statusRecorder{
 			ResponseWriter: w,
@@ -113,7 +116,7 @@ func logRequests(log *slog.Logger, h http.Handler) http.Handler {
 			slog.String("method", hr.Method),
 			slog.String("path", hr.URL.Path),
 			slog.Int("status", rec.status),
-			slog.String("remote", hr.RemoteAddr),
+			slog.String("remote", r.clientAddr(hr)),
 		}
 		// The token's endpoint has it in the form, which is parsed by
 		// then.

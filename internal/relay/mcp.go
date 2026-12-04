@@ -61,7 +61,7 @@ func (r *Relay) serveMCP(w http.ResponseWriter, hr *http.Request, log *slog.Logg
 		slog.Int("status", status),
 		slog.Int64("duration_ms", time.Since(start).Milliseconds()),
 		slog.String("protocol", hr.Header.Get("MCP-Protocol-Version")),
-		slog.String("remote", hr.RemoteAddr),
+		slog.String("remote", r.clientAddr(hr)),
 	)
 }
 
