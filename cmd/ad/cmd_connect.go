@@ -165,7 +165,7 @@ func (c *connectCommand) Run(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Fprintf(cfg.stderr, "Wrote %s, %s.\n", cfg.path, how)
-	return nil
+	return cfg.rememberProfile()
 }
 
 // google asks for the Google Ads credentials, signs in where there is no

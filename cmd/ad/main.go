@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"io"
@@ -43,6 +44,9 @@ func app(config *config) (*cli.Runner, cli.Command) {
 			"connect": &connectCommand{
 				config: config,
 			},
+			"init": &initCommand{
+				config: config,
+			},
 			"import": cli.Commands{
 				"google": &importGoogleCommand{
 					config: config,
@@ -77,9 +81,13 @@ func app(config *config) (*cli.Runner, cli.Command) {
 		},
 		DoDefineFlags: func(fs *flag.FlagSet) {
 			config.flags = fs
-			fs.StringVar(&config.path,
-				"config", defaultConfigPath(),
-				"`path` of the configuration file, which connect writes",
+			fs.StringVar(&config.profile,
+				"profile", "",
+				"`name` of the settings to work with, which connect writes:"+
+					" each profile has its own credentials. Without the"+
+					" option it is the one the project remembers, which"+
+					" connect and init have it do when they are given"+
+					" one, or else "+defaultProfile,
 			)
 			defineProjectFlag(&config.file, fs)
 			fs.StringVar(&config.passphrase,
@@ -108,8 +116,7 @@ func app(config *config) (*cli.Runner, cli.Command) {
 			flagutil.Subset(fs, "tunnel", func(fs *flag.FlagSet) {
 				fs.StringVar(&config.tunnel.key,
 					"key", "",
-					"key a relay knows this machine by, which `ad tunnel`"+
-						" makes",
+					"key a relay knows this machine by, which 'ad tunnel' makes",
 				)
 			})
 		},
@@ -122,6 +129,11 @@ func app(config *config) (*cli.Runner, cli.Command) {
 		DoParseFlags: func(ctx context.Context, fs *flag.FlagSet, args []string) ([]string, error) {
 			opts, rest := flagParseOptions(args)
 			if err := flagutil.Parse(ctx, fs, opts...); err != nil {
+				return nil, err
+			}
+			// The root's flags are read first, and have the project
+			// and the profile.
+			if err := config.resolveProfile(); err != nil {
 				return nil, err
 			}
 			return rest(), nil
@@ -201,6 +213,45 @@ func flagParseOptions(args []string) (
 			}),
 		),
 		flagutil.WithCustomUsage(),
+		flagutil.WithUsageOrder(func(n0, n1 string) int {
+			return cmp.Compare(flagRank[n0], flagRank[n1])
+		}),
 	}
 	return opts, p.NonOptionArgs
+}
+
+// flagRank is the order of the root's flags in help, by what they are
+// about and not by the alphabet. A command's own flags have no rank, and
+// are in the order of the alphabet.
+var flagRank = map[string]int{
+	// Where the project is, and whose settings it is worked on with.
+	"dir":     1,
+	"profile": 2,
+
+	// What opens the settings.
+	"identity":   3,
+	"passphrase": 4,
+
+	// The platforms, in the order they are named everywhere: what a
+	// person has of each, and then where it is, which is seldom said.
+	"google.client-id":      10,
+	"google.client-secret":  11,
+	"google.refresh-token":  12,
+	"google.endpoint":       13,
+	"google.auth-endpoint":  14,
+	"google.token-endpoint": 15,
+
+	"reddit.client-id":      20,
+	"reddit.client-secret":  21,
+	"reddit.refresh-token":  22,
+	"reddit.redirect-uri":   23,
+	"reddit.endpoint":       24,
+	"reddit.auth-endpoint":  25,
+	"reddit.token-endpoint": 26,
+
+	"openai.api-key":  30,
+	"openai.endpoint": 31,
+
+	// What `ad tunnel` keeps.
+	"tunnel.key": 40,
 }

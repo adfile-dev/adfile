@@ -245,14 +245,8 @@ func (g *grants) save(list []grant) error {
 		return err
 	}
 	dir := filepath.Dir(g.path)
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := makeStateDir(dir); err != nil {
 		return err
-	}
-	ignore := filepath.Join(dir, ".gitignore")
-	if _, err := os.Stat(ignore); errors.Is(err, fs.ErrNotExist) {
-		if err := os.WriteFile(ignore, []byte("*\n"), 0600); err != nil {
-			return err
-		}
 	}
 	tmp, err := os.CreateTemp(dir, ".tunnel-*")
 	if err != nil {

@@ -154,7 +154,8 @@ the first as the asset's, the rest as copies (`adfile.AssetCopyPath`).
 - `.adfile/` in a project is what `ad` keeps of it on this machine: no
   configuration, no credential, and nothing committed, as the directory
   has a `.gitignore` of `*` written with it. Today that is
-  `tunnel.yaml`, the agents let in to the project. No tool of an
+  `tunnel.yaml`, the agents let in to the project, and `profile`, the
+  name of the settings it is worked on with. No tool of an
   agent's reaches it.
 - The configuration is `adfile.yaml`, which may be absent, plus every
   `*.yaml` in `adfile.d` beside it, read as one. A name lives in one file
@@ -173,7 +174,17 @@ the first as the asset's, the rest as copies (`adfile.AssetCopyPath`).
 - The lock may hold one id under several paths, as an import over a file
   leaves it. The plan removes such an object once, and not at all while the
   configuration still has it under another path.
-- The user's settings are in `~/.config/adfile/config.yaml`: the platforms'
+- The user's settings are a profile's, and each profile has its own
+  credentials: `~/.config/adfile/profiles/<name>/settings.yaml`, with
+  what is beside the file, as its key file, the profile's too. Which
+  profile a command works with is what `--profile` names, a flag of
+  the root, or else what the project remembers, or else `default`,
+  which is a profile as any other. There is no flag for a path. A
+  project remembers a name in its `.adfile/profile`, on this machine
+  alone; `connect` and `init` write it where they are given
+  `--profile`, and no other command does. A remembered profile is said
+  on stderr when the settings are read, as nobody typed it.
+- A profile's settings are the platforms'
   flags as YAML, encrypted whole with a passphrase (age, armored) unless
   `--plain`. Commands that need them call `config.load`, which fills the
   flags that neither the command line nor the environment set; the root
@@ -202,8 +213,17 @@ only a person decides, with `ad mv`.
 **`ad connect [platform...]`** saves the platforms' credentials in the
 user's settings. With no name it covers the platforms that have credentials
 and those a person agrees to. It fetches what a person would otherwise
-fetch by hand, such as an OAuth refresh token. `init` is kept free for
-setting up a directory.
+fetch by hand, such as an OAuth refresh token.
+
+**`ad init`** starts a project: it writes an `adfile.yaml` that says
+nothing yet, comments alone, and makes an empty `adfile.d`, in the
+current directory or in the one `-C` names, which it makes. `.adfile` is
+not its to make: that is made when there is something to keep in it. It
+asks nothing, reads no settings and reaches no
+platform, and where a configuration is there already it writes nothing
+and says so. What it writes is a file beside the command
+(`cmd_init_adfile.yaml`). A project with nothing in it is one: the plan of
+it is no changes, and an agent can be let in to it.
 
 **`ad import <platform>`** reads an account into an `adfile.Tree`, and
 `adfile.Fold` turns the tree into configuration, merging groups and ads

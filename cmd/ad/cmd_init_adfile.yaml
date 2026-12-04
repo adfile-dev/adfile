@@ -1,0 +1,21 @@
+# Ad campaigns as code: https://adfile.dev
+#
+# This file and every *.yaml in adfile.d beside it are read as one
+# configuration. `ad plan` shows how it differs from the live accounts,
+# and `ad apply` makes the difference.
+#
+# To start from an account you have, save its credentials and read it:
+#
+#   ad connect
+#   ad import google
+#
+# That writes adfile.d/google.yaml, and adfile.lock, which is to be
+# committed with the rest.
+#
+# What every campaign has unless it says otherwise goes here:
+#
+# defaults:
+#   geo:
+#     - US
+#   languages:
+#     - en

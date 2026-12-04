@@ -247,9 +247,9 @@ func readProject(file string, schemas map[string]adfile.PlatformSchema) (p proje
 	}
 	if len(files) == 0 {
 		return p, cli.Exitf(1,
-			"no %s here, and no %s: `ad import` writes"+
-				" a configuration from an account, and -C names the"+
-				" directory of one elsewhere",
+			"no %s here, and no %s: `ad init` starts a project,"+
+				" `ad import` writes a configuration from an account,"+
+				" and -C names the directory of one elsewhere",
 			file, filepath.Join(dropInDir(file), "*.yaml"),
 		)
 	}

@@ -45,10 +45,12 @@ accounts:
 
 campaigns:
   launch:
-    geo: [US]
+    geo:
+      - US
     groups:
       - use: brand
-        ads: [ship-faster]
+        ads:
+          - ship-faster
     google:
       account: main
       type: search
@@ -65,8 +67,13 @@ ads:
     url: https://example.com
     google:
       type: responsive_search_ad
-      headlines: [Ship Faster, Ads as Code, Review Every Change]
-      descriptions: [Declare campaigns in YAML., Plan before you apply.]
+      headlines:
+        - Ship Faster
+        - Ads as Code
+        - Review Every Change
+      descriptions:
+        - Declare campaigns in YAML.
+        - Plan before you apply.
 ```
 
 The plan:

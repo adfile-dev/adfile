@@ -43,7 +43,7 @@ func (c *planCommand) Description() string {
 func (c *planCommand) DefineFlags(fs *flag.FlagSet) {
 	fs.BoolVar(&c.delete,
 		"delete", false,
-		"show the plan of `ad apply --delete`, which removes for"+
+		"show the plan of 'ad apply --delete', which removes for"+
 			" good what was taken out of the configuration; without it"+
 			" such an object is paused and stays in the account",
 	)

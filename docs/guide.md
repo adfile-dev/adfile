@@ -26,20 +26,37 @@ directory. Or, with Go:
 
 It asks for a Google OAuth client, signs you in to Google in the browser,
 checks that the credentials work, and saves them in
-`~/.config/adfile/config.yaml`, encrypted with a passphrase you choose.
+`~/.config/adfile/profiles/default/settings.yaml`, encrypted with a
+passphrase you choose.
 Every command that talks to Google then asks for the passphrase.
 
 In place of a passphrase the file can be encrypted to an age key file,
 which asks nothing:
 
-    age-keygen -o ~/.config/adfile/key.txt
-    ad --identity ~/.config/adfile/key.txt connect
+    mkdir -p ~/.config/adfile/profiles/default
+    age-keygen -o ~/.config/adfile/profiles/default/key.txt
+    ad --identity ~/.config/adfile/profiles/default/key.txt connect
 
 A file written so is opened with `key.txt` beside it, or with the file
 `--identity` (`-i`) names if you keep the key elsewhere. Anything that reads
 the key file reads your credentials, so keep it as you would a private
 SSH key. `ad connect --identity` on a file that has a passphrase asks
 for the passphrase once and writes the file to the key.
+
+Credentials are kept by profile, and `default` is the one a command
+works with unless told another. To work on a project with other
+credentials, name a profile before the command, in the project's
+directory:
+
+    ad --profile client-a connect
+
+That saves them in `~/.config/adfile/profiles/client-a/settings.yaml`,
+with a passphrase or a key of their own, and has the project remember
+the name, on this machine, so that every command there uses that
+profile without the option. `ad --profile client-a init` does the same
+for a new project. A command says so when it works with a profile the
+project remembered, and `--profile` on a command is for that run
+alone.
 
 The OAuth client is one you create in the Google Cloud Console, of the type
 "Desktop app". Its project needs the Google Ads API enabled and, to read an
@@ -228,6 +245,7 @@ name that is not there is an error, with its line.
 | Command | What it does |
 |---|---|
 | `ad connect [google\|reddit\|openai]` | Asks for the credentials, signs in, saves them. `--plain` saves them unencrypted. |
+| `ad init` | Starts a project: writes an `adfile.yaml` that says nothing yet and an empty `adfile.d`, here or in the directory `-C` names. Leaves one that is there as it is. |
 | `ad import google` | Writes an account as `adfile.d/google.yaml`, `adfile.lock` and `assets/`. `--customer-id` names the account, `--account` its name in the file, `--into` another file name than `google`, `--assets` the directory for images, `--overwrite` replaces that one file. |
 | `ad import reddit` | The same for a Reddit Ads ad account, which `--ad-account-id` names, as `adfile.d/reddit.yaml`. |
 | `ad import openai` | The same for the OpenAI Ads ad account the API key is of, as `adfile.d/openai.yaml`. |

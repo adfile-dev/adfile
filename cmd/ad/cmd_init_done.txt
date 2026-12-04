@@ -1,0 +1,10 @@
+{{green "✓"}} Started a project: wrote {{.File}}.
+
+To read an account into it:
+
+  ad{{if .Dir}} -C {{.Dir}}{{end}} connect
+  ad{{if .Dir}} -C {{.Dir}}{{end}} import google
+
+To let an agent work on it:
+
+  ad{{if .Dir}} -C {{.Dir}}{{end}} tunnel serve

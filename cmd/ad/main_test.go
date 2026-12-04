@@ -537,6 +537,7 @@ func TestPlan(t *testing.T) {
 				},
 			},
 			expStderr: "no adfile.yaml here, and no adfile.d/*.yaml:" +
+				" `ad init` starts a project," +
 				" `ad import` writes a configuration from an" +
 				" account, and -C names the directory of one elsewhere\n",
 			expExit: 1,
@@ -549,6 +550,7 @@ func TestPlan(t *testing.T) {
 				},
 			},
 			expStderr: "no elsewhere/adfile.yaml here, and no elsewhere/adfile.d/*.yaml:" +
+				" `ad init` starts a project," +
 				" `ad import` writes a configuration from an" +
 				" account, and -C names the directory of one elsewhere\n",
 			expExit: 1,
@@ -561,6 +563,7 @@ func TestPlan(t *testing.T) {
 				},
 			},
 			expStderr: "no elsewhere/adfile.yaml here, and no elsewhere/adfile.d/*.yaml:" +
+				" `ad init` starts a project," +
 				" `ad import` writes a configuration from an" +
 				" account, and -C names the directory of one elsewhere\n",
 			expExit: 1,
@@ -1859,8 +1862,8 @@ var update = flag.Bool("update", false, "rewrite the golden files")
 // scenario is a run of adfile: what it is given, and the world it runs
 // in.
 type scenario struct {
-	// args follow --config, which names a file in a directory of the
-	// test's.
+	// args are the command's. The settings are under a directory of
+	// the test's, which XDG_CONFIG_HOME names.
 	args []string
 	env  map[string]string
 
@@ -2023,7 +2026,11 @@ func run(t *testing.T, s scenario) outcome {
 			os.Unsetenv(name)
 		}
 	}
-	path := filepath.Join(t.TempDir(), "adfile", "config.yaml")
+	// The settings are the default profile's, under a directory of the
+	// test's.
+	settings := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", settings)
+	path := filepath.Join(settings, "adfile", "profiles", "default", "settings.yaml")
 	if s.file != nil {
 		data, err := yamlv4.Dump(s.file)
 		if err != nil {
@@ -2100,8 +2107,7 @@ func run(t *testing.T, s scenario) outcome {
 	r.Stdout = &stdout
 	r.Stderr = &stderr
 
-	args := append([]string{"--config", path}, s.args...)
-	exit := r.Run(t.Context(), cmd, "ad", args)
+	exit := r.Run(t.Context(), cmd, "ad", s.args)
 
 	if term, ok := config.term.(*fakeTerminal); ok && len(term.answers) > 0 {
 		t.Errorf("answers nobody asked for: %q", term.answers)

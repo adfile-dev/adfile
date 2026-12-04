@@ -41,8 +41,17 @@ type config struct {
 	// project's other files are found from it.
 	file string
 
-	// path is the configuration file: the platforms' flags, by platform and
-	// name, as plain YAML or encrypted with a passphrase.
+	// profile is the name of the settings a command works with: what
+	// --profile named, and once the flags are read the one that was
+	// settled on (resolveProfile). profileGiven says it was named on the
+	// command line, and profileRemembered that the project had it.
+	profile           string
+	profileGiven      bool
+	profileRemembered bool
+	profileSaid       bool
+
+	// path is the configuration file, the profile's: the platforms' flags,
+	// by platform and name, as plain YAML or encrypted with a passphrase.
 	path string
 
 	// passphrase is the configuration file's, when the environment gave it
@@ -119,6 +128,15 @@ const passphraseAttempts = 3
 // A command calls it when it needs the settings, not the root before every
 // command, so that help and a command that needs none ask for no passphrase.
 func (c *config) load(ctx context.Context) (exists bool, err error) {
+	// A profile nobody typed is said, once: the credentials are not
+	// the ones a person has by default.
+	if c.profileRemembered && !c.profileSaid {
+		c.profileSaid = true
+		fmt.Fprintf(c.stderr,
+			"Profile: %s (%s)\n",
+			c.profile, profilePath(c.file),
+		)
+	}
 	data, err := os.ReadFile(c.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
@@ -322,18 +340,4 @@ func (c *config) save() error {
 		return err
 	}
 	return os.Rename(tmp.Name(), c.path)
-}
-
-// defaultConfigPath is the configuration file of the user: under
-// XDG_CONFIG_HOME, or .config in the home directory.
-func defaultConfigPath() string {
-	dir := os.Getenv("XDG_CONFIG_HOME")
-	if dir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return ""
-		}
-		dir = filepath.Join(home, ".config")
-	}
-	return filepath.Join(dir, "adfile", "config.yaml")
 }

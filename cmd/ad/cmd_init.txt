@@ -1,0 +1,11 @@
+Starts a project: writes an adfile.yaml that says nothing yet and makes
+an empty adfile.d beside it, in the current directory or in the one -C
+names, which is made where it is not there. It asks nothing, reads no
+settings and reaches no platform.
+
+A directory that has a configuration already, in adfile.yaml or in
+adfile.d, is left as it is, and nothing is written.
+
+A project with nothing in it is a project: `ad plan` says there is
+nothing to change, an agent can be let in to it, and `ad import` adds
+an account's campaigns to it, each platform in a file of its own.
