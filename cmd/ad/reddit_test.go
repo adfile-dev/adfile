@@ -526,14 +526,14 @@ func TestApplyReddit(t *testing.T) {
 	// The plans are long, and kept under testdata/reddit.
 	const (
 		plan       = "golden:../reddit/apply.txt"
-		planDelete = "golden:../reddit/apply-delete.txt"
 		notApplied = "\n" +
 			"Not applied by this version of adfile:\n" +
 			"  ad launch/devs/ship-faster: headline (of the ad's post, which is" +
 			" not changed)\n"
 		left = "\n" +
-			"1 object taken out of the configuration will be paused and left in" +
-			" the account, no longer managed here; --delete removes it for good.\n" +
+			"1 object taken out of the configuration will be removed for good," +
+			" with what is under it. This cannot be undone: to stop one and" +
+			" keep it, leave it in the configuration with `paused: true`.\n" +
 			"\n"
 	)
 	for _, test := range []struct {
@@ -597,18 +597,6 @@ func TestApplyReddit(t *testing.T) {
 			expStderr:   "golden:../reddit/apply-create-stderr.txt",
 			expRequests: "golden:../reddit/apply-create-requests.txt",
 			expLock:     "golden:../reddit/apply-create.lock",
-		},
-		{
-			name: "what is taken out is removed for good when asked",
-			scenario: scenario{
-				args: []string{
-					"--reddit.client-id", "app",
-					"apply", "--yes", "--delete",
-				},
-			},
-			expStdout:   planDelete,
-			expStderr:   "golden:../reddit/apply-delete-stderr.txt",
-			expRequests: "golden:../reddit/apply-delete-requests.txt",
 		},
 		{
 			name: "a change that is refused stops the rest",
@@ -752,7 +740,6 @@ func (f *fakeAPI) serveReddit(w http.ResponseWriter, r *http.Request, path strin
 			var body struct {
 				Data struct {
 					Breakdowns []string `json:"breakdowns"`
-					Filter     string   `json:"filter"`
 				} `json:"data"`
 			}
 			if err := json.Unmarshal(data, &body); err != nil {
@@ -762,11 +749,6 @@ func (f *fakeAPI) serveReddit(w http.ResponseWriter, r *http.Request, path strin
 			f.reports = append(f.reports, "reddit a2_main "+string(data))
 			f.mu.Unlock()
 			of := []string{"campaign", "group", "ad"}[min(len(body.Data.Breakdowns), 3)-1]
-			// A report that is filtered is of what was removed: the
-			// one this fake knows a filter of.
-			if body.Data.Filter != "" {
-				of += "_removed"
-			}
 			report, err := os.ReadFile(filepath.Join(dir, "reports_"+of+".json"))
 			if err != nil {
 				f.t.Errorf("unexpected report: %s", data)

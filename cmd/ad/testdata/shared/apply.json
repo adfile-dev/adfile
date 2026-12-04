@@ -374,11 +374,7 @@
   },
   {
     "adGroupAdOperation": {
-      "update": {
-        "resourceName": "customers/1234567890/adGroupAds/203~9004",
-        "status": "PAUSED"
-      },
-      "updateMask": "status"
+      "remove": "customers/1234567890/adGroupAds/203~9004"
     }
   }
 ]

@@ -331,23 +331,6 @@ func TestPlan(t *testing.T) {
 			expApply:  "ad apply",
 		},
 		{
-			name: "the plan of removing for good is applied as one",
-			scenario: scenario{
-				args: []string{
-					"plan", "--delete",
-				},
-				project: map[string]string{
-					"adfile.yaml": edited,
-					"adfile.lock": lock,
-				},
-			},
-			expStdout: strings.NewReplacer(
-				" (paused and left in the account)", "",
-				"1 to pause", "1 to remove",
-			).Replace(readGolden(t, "shared", "plan-edited.txt")),
-			expApply: "ad apply --delete",
-		},
-		{
 			name: "the plan of some platforms is not one to apply",
 			scenario: scenario{
 				args: []string{
@@ -394,7 +377,7 @@ func TestPlan(t *testing.T) {
 				"      ~ url_suffix: (not set) → utm_source=google&utm_medium=cpc" +
 				"&utm_campaign=retarget-search-us&utm_content=pricing+v2\n" +
 				"\n" +
-				"Plan: 0 to create, 3 to change, 0 to pause.\n",
+				"Plan: 0 to create, 3 to change, 0 to remove.\n",
 			expApply: "ad apply",
 		},
 		{
@@ -416,7 +399,7 @@ func TestPlan(t *testing.T) {
 				"  ~ group retarget-search-us/brand\n" +
 				"      ~ paused: (not set) → true\n" +
 				"\n" +
-				"Plan: 0 to create, 1 to change, 0 to pause.\n",
+				"Plan: 0 to create, 1 to change, 0 to remove.\n",
 			expApply: "ad apply",
 		},
 		{
@@ -527,7 +510,7 @@ func TestPlan(t *testing.T) {
 				"  ~ campaign manual\n" +
 				"      ~ type: search → display (cannot be changed in place: takes a new campaign)\n" +
 				"\n" +
-				"Plan: 0 to create, 1 to change, 0 to pause.\n",
+				"Plan: 0 to create, 1 to change, 0 to remove.\n",
 			expApply: "ad apply",
 		},
 		{
@@ -871,8 +854,9 @@ func TestApply(t *testing.T) {
 	)
 
 	const editedLeft = "\n" +
-		"1 object taken out of the configuration will be paused and left in" +
-		" the account, no longer managed here; --delete removes it for good.\n" +
+		"1 object taken out of the configuration will be removed for good," +
+		" with what is under it. This cannot be undone: to stop one and" +
+		" keep it, leave it in the configuration with `paused: true`.\n" +
 		"\n"
 
 	// A campaign that is not in the account, with a group and an ad the
@@ -927,12 +911,12 @@ func TestApply(t *testing.T) {
 					"adfile.lock": lock,
 				},
 				answers: []string{
-					"y",
+					"delete",
 				},
 			},
 			expStdout: editedPlan,
 			expStderr: editedLeft +
-				"Apply 11 changes to the accounts? [y/N]: y\n" +
+				"Apply 11 changes to the accounts? Type \"delete\" to go on: delete\n" +
 				"Checking account \"main\" on Google Ads... ok\n" +
 				"Applying to account \"main\" on Google Ads... ok\n" +
 				"Created paused: ad manual/generic/ship-faster. Write `paused: false` on it to let it run.\n" +
@@ -962,7 +946,7 @@ func TestApply(t *testing.T) {
 			},
 			expStdout: editedPlan,
 			expStderr: editedLeft +
-				"Apply 11 changes to the accounts? [y/N]: \n" +
+				"Apply 11 changes to the accounts? Type \"delete\" to go on: \n" +
 				"Nothing is applied.\n",
 		},
 		{
@@ -1079,10 +1063,10 @@ func TestApply(t *testing.T) {
 				"Nothing to apply.\n",
 		},
 		{
-			name: "what was taken out is removed for good when asked",
+			name: "what was taken out is removed for good",
 			scenario: scenario{
 				args: []string{
-					"apply", "--yes", "--delete",
+					"apply", "--yes",
 				},
 				project: map[string]string{
 					"adfile.yaml": strings.Replace(config, "      ads:\n      - ship-faster-2\n", "", 1),
@@ -1091,10 +1075,7 @@ func TestApply(t *testing.T) {
 				noTerminal: true,
 			},
 			expStdout: "golden:apply-ad-removed.txt",
-			expStderr: "\n" +
-				"1 object taken out of the configuration will be removed for good," +
-				" with what is under it. This cannot be undone.\n" +
-				"\n" +
+			expStderr: editedLeft +
 				"Checking account \"main\" on Google Ads... ok\n" +
 				"Applying to account \"main\" on Google Ads... ok\n" +
 				"Applied 1 change. `ad plan` shows what is left.\n",
@@ -1124,7 +1105,7 @@ func TestApply(t *testing.T) {
 			name: "removing for good takes more than a y",
 			scenario: scenario{
 				args: []string{
-					"apply", "--delete",
+					"apply",
 				},
 				project: map[string]string{
 					"adfile.yaml": strings.Replace(config, "      ads:\n      - ship-faster-2\n", "", 1),
@@ -1135,10 +1116,7 @@ func TestApply(t *testing.T) {
 				},
 			},
 			expStdout: "golden:apply-ad-removed.txt",
-			expStderr: "\n" +
-				"1 object taken out of the configuration will be removed for good," +
-				" with what is under it. This cannot be undone.\n" +
-				"\n" +
+			expStderr: editedLeft +
 				"Apply 1 change to the accounts? Type \"delete\" to go on: y\n" +
 				"Nothing is applied.\n",
 		},
@@ -1146,7 +1124,7 @@ func TestApply(t *testing.T) {
 			name: "removing for good takes the word for it",
 			scenario: scenario{
 				args: []string{
-					"apply", "--delete",
+					"apply",
 				},
 				project: map[string]string{
 					"adfile.yaml": strings.Replace(config, "      ads:\n      - ship-faster-2\n", "", 1),
@@ -1157,10 +1135,7 @@ func TestApply(t *testing.T) {
 				},
 			},
 			expStdout: "golden:apply-ad-removed.txt",
-			expStderr: "\n" +
-				"1 object taken out of the configuration will be removed for good," +
-				" with what is under it. This cannot be undone.\n" +
-				"\n" +
+			expStderr: editedLeft +
 				"Apply 1 change to the accounts? Type \"delete\" to go on: delete\n" +
 				"Checking account \"main\" on Google Ads... ok\n" +
 				"Applying to account \"main\" on Google Ads... ok\n" +

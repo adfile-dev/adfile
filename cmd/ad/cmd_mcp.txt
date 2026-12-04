@@ -7,9 +7,10 @@ is refused unless this command was given --allow-apply: without it the
 agent changes nothing, and `ad apply` is a person's to run.
 
 With --allow-apply the agent makes the plan it was shown, and no other,
-without anybody being asked here. It never removes for good what was
-taken out of the configuration. Asked to, it saves what it applied as a
-commit, where the project is in a git repository.
+without anybody being asked here: what `ad apply` would make of that
+plan, with removing for good what was taken out of the configuration.
+Asked to, it saves what it applied as a commit, where the project is in
+a git repository.
 
 Started by an agent it asks nothing, as standard input is the agent's: a
 configuration file that is encrypted is opened with ADFILE_PASSPHRASE.

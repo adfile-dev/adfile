@@ -188,7 +188,6 @@ func TestImport(t *testing.T) {
 func TestApply(t *testing.T) {
 	for _, test := range []struct {
 		name    string
-		delete  bool
 		changes []adfile.Change
 		assets  map[string]adfile.ApplyAsset
 
@@ -377,7 +376,7 @@ func TestApply(t *testing.T) {
 			},
 		},
 		{
-			name: "what is taken out is paused",
+			name: "what goes with a campaign is not asked for",
 			changes: []adfile.Change{
 				{
 					Action: adfile.ActionRemove,
@@ -394,12 +393,11 @@ func TestApply(t *testing.T) {
 				},
 			},
 			exp: []string{
-				`POST /v1/campaigns/cmpn_1 {"status":"paused"}`,
+				`POST /v1/campaigns/cmpn_1/archive `,
 			},
 		},
 		{
-			name:   "what is removed for good is archived",
-			delete: true,
+			name: "what is removed is archived",
 			changes: []adfile.Change{
 				{
 					Action: adfile.ActionRemove,
@@ -450,7 +448,6 @@ func TestApply(t *testing.T) {
 				},
 				Changes: test.changes,
 				Assets:  test.assets,
-				Delete:  test.delete,
 			})
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)

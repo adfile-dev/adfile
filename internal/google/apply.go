@@ -205,17 +205,11 @@ func (p *Platform) Apply(ctx context.Context, req adfile.ApplyRequest) (res adfi
 					c.Kind, c.Path,
 				)
 			}
-			if req.Delete {
-				ops = append(ops, operation{
-					kind: operation{
-						"remove": resource,
-					},
-				})
-				continue
-			}
-			var u update
-			u.set("status", "PAUSED")
-			ops = append(ops, u.op(kind, resource)...)
+			ops = append(ops, operation{
+				kind: operation{
+					"remove": resource,
+				},
+			})
 			continue
 		}
 		if c.Action == adfile.ActionCreate {

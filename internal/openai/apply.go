@@ -89,7 +89,6 @@ func (p *Platform) Apply(ctx context.Context, req adfile.ApplyRequest) (res adfi
 	a := applier{
 		platform: p,
 		assets:   req.Assets,
-		delete:   req.Delete,
 		files:    make(map[string]string),
 		res: adfile.ApplyResult{
 			IDs:    make(map[string]string),
@@ -118,7 +117,6 @@ func (p *Platform) Apply(ctx context.Context, req adfile.ApplyRequest) (res adfi
 type applier struct {
 	platform *Platform
 	assets   map[string]adfile.ApplyAsset
-	delete   bool
 
 	// res is what the apply has created so far, and files the id of the
 	// file of each asset it was given or had, by the asset's reference.
@@ -147,13 +145,7 @@ func (a *applier) apply(ctx context.Context, c adfile.Change) error {
 		// To archive is as far as the API removes: an archived object
 		// runs nothing, is not brought back, and is read as one that is
 		// not there.
-		if a.delete {
-			_, err := post[map[string]any](ctx, a.platform, "archive "+c.Kind, at+"/archive", nil)
-			return err
-		}
-		_, err := post[map[string]any](ctx, a.platform, "pause "+c.Kind, at, map[string]any{
-			"status": "paused",
-		})
+		_, err := post[map[string]any](ctx, a.platform, "archive "+c.Kind, at+"/archive", nil)
 		return err
 	}
 	var (

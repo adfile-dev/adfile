@@ -45,8 +45,7 @@ var titles = map[string]string{
 type applyCommand struct {
 	config *config
 
-	yes    bool
-	delete bool
+	yes bool
 
 	// expect is the id of the plan that is to be applied, as `ad plan`
 	// said it or an agent was shown it (planID): a plan that is
@@ -64,11 +63,10 @@ func planID(printed string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// id is the plan's id: that of what it prints, with delete as print
-// has it.
-func (p *plan) id(delete bool) string {
+// id is the plan's id: that of what it prints.
+func (p *plan) id() string {
 	var printed bytes.Buffer
-	p.print(&printed, delete)
+	p.print(&printed)
 	return planID(printed.String())
 }
 
@@ -96,12 +94,6 @@ func (c *applyCommand) DefineFlags(fs *flag.FlagSet) {
 		"yes", false,
 		"make the changes without asking",
 	)
-	fs.BoolVar(&c.delete,
-		"delete", false,
-		"remove for good what was taken out of the configuration, which a"+
-			" platform does not give back; without it such an object is"+
-			" paused and stays in the account",
-	)
 	fs.StringVar(&c.expect,
 		"plan-id", "",
 		"apply the plan of this `id`, as 'ad plan' said it, and nothing"+
@@ -123,10 +115,10 @@ func (c *applyCommand) Run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if c.expect != "" && plan.id(c.delete) != c.expect {
+	if c.expect != "" && plan.id() != c.expect {
 		return errPlanChanged
 	}
-	plan.print(cfg.stdout, c.delete)
+	plan.print(cfg.stdout)
 	if len(plan.changes) == 0 {
 		return nil
 	}
@@ -213,15 +205,10 @@ func (c *applyCommand) Run(ctx context.Context, args []string) error {
 	if removed == 1 {
 		them = "it"
 	}
-	switch {
-	case removed > 0 && c.delete:
+	if removed > 0 {
 		fmt.Fprintf(cfg.stderr,
-			"%s taken out of the configuration will be removed for good, with what is under %s. This cannot be undone.\n\n",
-			count(removed, "object"), them,
-		)
-	case removed > 0:
-		fmt.Fprintf(cfg.stderr,
-			"%s taken out of the configuration will be paused and left in the account, no longer managed here; --delete removes %s for good.\n\n",
+			"%s taken out of the configuration will be removed for good, with what is under %s. This cannot be undone:"+
+				" to stop one and keep it, leave it in the configuration with `paused: true`.\n\n",
 			count(removed, "object"), them,
 		)
 	}
@@ -234,7 +221,7 @@ func (c *applyCommand) Run(ctx context.Context, args []string) error {
 		confirm := ui.ConfirmRequest{
 			Question: fmt.Sprintf("Apply %s to the accounts?", count(total, "change")),
 		}
-		if removed > 0 && c.delete {
+		if removed > 0 {
 			confirm.Phrase = "delete"
 		}
 		agreed, err := cfg.ui().Confirm(ctx, confirm)
@@ -260,7 +247,6 @@ func (c *applyCommand) Run(ctx context.Context, args []string) error {
 				Changes:      b.changes,
 				Assets:       plan.project.applyAssets(b.platform),
 				ValidateOnly: validate,
-				Delete:       c.delete,
 			})
 			if err != nil {
 				fmt.Fprintln(cfg.stderr, "failed")

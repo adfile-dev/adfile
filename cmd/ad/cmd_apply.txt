@@ -4,8 +4,10 @@ making them, then makes all of them or none.
 
 What it creates is paused unless the configuration says `paused: false`,
 and has its id kept in the lock file. What was taken out of the
-configuration it pauses, leaves in the account and forgets; with
---delete it removes it for good. What of the plan it cannot make, it
+configuration it removes for good, with what is under it, which no
+platform gives back: to go on with such a plan the word is typed, and
+not a key pressed. To stop an object and keep it, leave it in the
+configuration with `paused: true`. What of the plan it cannot make, it
 lists and leaves as it is.
 
 Without a terminal it asks nothing and needs --yes.

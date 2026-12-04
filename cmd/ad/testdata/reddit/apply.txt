@@ -26,7 +26,7 @@ reddit
       ~ url: https://example.com/pricing → https://example.com/pricing-2
       ~ paused: true → false
       ~ url_parameters: utm_source=reddit&utm_medium=cpc&utm_campaign=launch → utm_source=reddit&utm_medium=cpc&utm_campaign=launch-2
-  - ad brand/brand/brand-promo (paused and left in the account) {
+  - ad brand/brand/brand-promo {
       url: https://example.com/pricing?from=brand#plans
       type: image
       name: Brand promo
@@ -38,4 +38,4 @@ reddit
       url_parameters: utm_source=reddit&ref=ad
   }
 
-Plan: 1 to create, 4 to change, 1 to pause.
+Plan: 1 to create, 4 to change, 1 to remove.

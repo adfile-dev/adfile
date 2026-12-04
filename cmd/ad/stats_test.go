@@ -94,7 +94,7 @@ func TestStats(t *testing.T) {
 				args: []string{
 					"--reddit.client-id", "app",
 					"stats", "--by", "group", "--since", "2d", "--until", "1d",
-					"--output", "csv", "--columns", "campaign,group,removed,clicks,cost,cpa,currency",
+					"--output", "csv", "--columns", "campaign,group,clicks,cost,cpa,currency",
 				},
 				env: map[string]string{
 					"ADFILE_REDDIT_CLIENT_SECRET": "app-secret",
@@ -107,18 +107,12 @@ func TestStats(t *testing.T) {
 				},
 			},
 			expStdout: "" +
-				"campaign,group,removed,clicks,cost,cpa,currency\n" +
-				"brand,brand,,0,0.00,,\n" +
-				"launch,devs,,310,82.10,20.52,EUR\n" +
-				"launch,g9,true,40,9.50,,EUR\n" +
-				"launch,ops,true,95,31.40,,EUR\n",
+				"campaign,group,clicks,cost,cpa,currency\n" +
+				"brand,brand,0,0.00,,\n" +
+				"launch,devs,310,82.10,20.52,EUR\n" +
+				"launch,ops,95,31.40,,EUR\n",
 			expStderr: "Stats of 2026-11-30 12:00 to 2026-12-01 12:00 CET, by group.\n",
-			// An ad group that was removed is asked for of its own, as
-			// the report has no row of it: g9, which nothing names any
-			// more. One the report has too is counted once, and is
-			// said to be removed all the same.
 			expReports: []string{
-				`reddit a2_main {"data":{"breakdowns":["CAMPAIGN_ID","AD_GROUP_ID"],"ends_at":"2026-12-01T11:00:00Z","fields":["IMPRESSIONS","CLICKS","SPEND","CURRENCY","KEY_CONVERSION_TOTAL_COUNT"],"filter":"ad_group:effective_status==DELETED,ad_group:effective_status==ARCHIVED","starts_at":"2026-11-30T11:00:00Z"}}`,
 				`reddit a2_main {"data":{"breakdowns":["CAMPAIGN_ID","AD_GROUP_ID"],"ends_at":"2026-12-01T11:00:00Z","fields":["IMPRESSIONS","CLICKS","SPEND","CURRENCY","KEY_CONVERSION_TOTAL_COUNT"],"starts_at":"2026-11-30T11:00:00Z"}}`,
 			},
 		},

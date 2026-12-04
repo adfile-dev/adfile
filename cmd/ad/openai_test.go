@@ -103,7 +103,7 @@ func TestOpenAI(t *testing.T) {
 			"  ~ ad launch/builders/focus\n" +
 			"      ~ title: Stay focused → Keep your focus\n" +
 			"\n" +
-			"Plan: 0 to create, 3 to change, 0 to pause.\n"
+			"Plan: 0 to create, 3 to change, 0 to remove.\n"
 		if act.stdout != expStdout {
 			t.Errorf(
 				"stdout: %s",

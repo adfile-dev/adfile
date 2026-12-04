@@ -5,14 +5,14 @@ google
       url_suffix: utm_content=exact
       paused: true (created paused; `paused: false` lets it run)
   }
-  - group manual/exact (paused and left in the account) {
+  - group manual/exact {
       name: Exact
       cpc: 0.75
       url_suffix: utm_content=exact
   }
 
-Plan: 1 to create, 0 to change, 1 to pause.
+Plan: 1 to create, 0 to change, 1 to remove.
 
 Some of this looks like renaming: what is to create is as what was taken out.
-If it is the same object under another name, keep it, and nothing is paused or created:
+If it is the same object under another name, keep it, and nothing is removed or created:
   ad mv group exact precise

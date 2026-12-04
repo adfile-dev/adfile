@@ -192,12 +192,6 @@ type ApplyRequest struct {
 	// ValidateOnly is an optional request to have the platform check the
 	// changes and make none.
 	ValidateOnly bool
-
-	// Delete is an optional request to remove for good what a change
-	// removes. A platform does not give a removed object back.
-	//
-	// Zero pauses it, and leaves it on the platform.
-	Delete bool
 }
 
 // PlatformAccount is an account on a platform that its credentials reach.

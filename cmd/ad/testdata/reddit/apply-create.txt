@@ -53,4 +53,4 @@ reddit
       interests: [technology]
   }
 
-Plan: 5 to create, 0 to change, 0 to pause.
+Plan: 5 to create, 0 to change, 0 to remove.

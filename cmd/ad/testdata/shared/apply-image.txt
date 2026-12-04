@@ -8,4 +8,4 @@ google
           - hero@ca4f1b69bb06
           + hero@8640718677be
 
-Plan: 0 to create, 0 to change, 0 to pause.
+Plan: 0 to create, 0 to change, 0 to remove.

@@ -1,5 +1,5 @@
 google
-  - campaign manual (paused and left in the account) {
+  - campaign manual {
       account: main
       name: Manual
       type: search
@@ -7,10 +7,10 @@ google
       bidding.strategy: manual_cpc
       tracking_template: https://track.example.com/?url={lpurl}
   }
-  - group manual/exact (paused and left in the account) {
+  - group manual/exact {
       name: Exact
       cpc: 0.75
       url_suffix: utm_content=exact
   }
 
-Plan: 0 to create, 0 to change, 2 to pause.
+Plan: 0 to create, 0 to change, 2 to remove.

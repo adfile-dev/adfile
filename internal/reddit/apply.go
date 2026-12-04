@@ -108,7 +108,6 @@ func (p *Platform) Apply(ctx context.Context, req adfile.ApplyRequest) (res adfi
 		account:  accountID,
 		settings: req.Settings,
 		assets:   req.Assets,
-		delete:   req.Delete,
 		geo:      make(map[string]places),
 		res: adfile.ApplyResult{
 			IDs:    make(map[string]string),
@@ -139,7 +138,6 @@ type applier struct {
 	account  string
 	settings adfile.Block
 	assets   map[string]adfile.ApplyAsset
-	delete   bool
 
 	// res is what the apply has created so far.
 	res adfile.ApplyResult
@@ -212,6 +210,31 @@ func (a *applier) ad(ctx context.Context, id string) (ad, error) {
 	return found, nil
 }
 
+// paused reports whether the ad or the ad group of a change is paused
+// in the account, and whether that is known: it is not where the
+// account could not be read or has no such object.
+func (a *applier) paused(ctx context.Context, c adfile.Change) (paused, known bool) {
+	switch c.Kind {
+	case adfile.KindAd:
+		found, err := a.ad(ctx, c.ID)
+		if err != nil {
+			return false, false
+		}
+		return found.ConfiguredStatus == "PAUSED", true
+	case adfile.KindGroup:
+		groups, err := a.adGroups(ctx)
+		if err != nil {
+			return false, false
+		}
+		for _, g := range groups {
+			if g.ID == c.ID {
+				return g.ConfiguredStatus == "PAUSED", true
+			}
+		}
+	}
+	return false, false
+}
+
 // apply makes a change.
 func (a *applier) apply(ctx context.Context, c adfile.Change) error {
 	var resource string
@@ -232,21 +255,41 @@ func (a *applier) apply(ctx context.Context, c adfile.Change) error {
 		if c.Implied {
 			return nil
 		}
-		status := "PAUSED"
-		if a.delete {
-			status = "DELETED"
-		}
+		status := "DELETED"
 		// A campaign is archived, which is as far as Reddit lets one be
 		// removed at once: "A campaign must be archived before it can
 		// be deleted", it says of one that is not, and of one that was
 		// archived the moment before. An archived campaign runs nothing
 		// and is read as one that is not there, as a deleted one is.
-		if a.delete && c.Kind == adfile.KindCampaign {
+		if c.Kind == adfile.KindCampaign {
 			status = "ARCHIVED"
 		}
-		return a.platform.patch(ctx, "remove "+c.Kind, resource, map[string]any{
+		err := a.platform.patch(ctx, "remove "+c.Kind, resource, map[string]any{
 			"configured_status": status,
 		})
+		if err == nil || status != "DELETED" {
+			return err
+		}
+		// Reddit deletes neither what runs ("Cannot delete an ad that
+		// is running") nor what was changed lately ("Cannot delete an
+		// ad that has been modified in the last 3 hours"), and to pause
+		// is to change. So what was refused is paused where it is not
+		// paused yet, once: it runs no more, the lock keeps it, and the
+		// same apply removes it when Reddit lets it be.
+		if paused, known := a.paused(ctx, c); !known || paused {
+			return err
+		}
+		perr := a.platform.patch(ctx, "pause "+c.Kind, resource, map[string]any{
+			"configured_status": "PAUSED",
+		})
+		if perr != nil {
+			return errors.Join(err, perr)
+		}
+		return fmt.Errorf(
+			"%w; it is paused now, and the same apply removes it"+
+				" when Reddit lets it be removed",
+			err,
+		)
 	case adfile.ActionCreate:
 		return a.create(ctx, c)
 	}

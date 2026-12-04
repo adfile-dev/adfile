@@ -257,10 +257,11 @@ terminal it needs `--yes`. A platform says what of a change it can make
 Where the platform allows, every account is checked without changing
 anything before any is changed, and each account's changes are made whole
 or not at all. Created objects are paused unless the configuration says
-otherwise. An object taken out of the configuration is paused; `--delete`
-removes it for good and is confirmed by typing the word. Either way the
-lock forgets it and what is under it. Ids of created objects are written to
-the lock as each is made.
+otherwise. An object taken out of the configuration is removed for good,
+as far as its platform removes, and a plan that removes is confirmed by
+typing the word: a removal is a removal, and to stop an object and keep
+it is its `paused` field. The lock forgets it and what is under it. Ids
+of created objects are written to the lock as each is made.
 
 **`ad mv <kind> <old> <new>`** tells the lock a new name after it was
 changed in the configuration. It rewrites paths and touches no platform.
@@ -349,8 +350,8 @@ and says so where it is not allowed. It makes the plan whose id it is
 given and no other: `plan`, called with no arguments, says the id after
 the plan (`planID`, of what the plan prints), and a plan that reads
 otherwise by then is not applied; that is `ad apply --plan-id`, which
-a person has too. It never removes for good, and runs
-alone. With `commit` it saves the project's files, with the assets
+a person has too. An agent that may apply makes what `ad apply` would,
+what the plan removes too, and the tool runs alone. With `commit` it saves the project's files, with the assets
 they name, as a revision afterwards (`History.Save`): one commit on
 the branch that is checked out, by the name git has, with the plan for
 its message; nothing is pushed, no hook is run and it is not signed.
@@ -465,6 +466,12 @@ Spec: `https://ads-api.reddit.com/api/v3/openapi.json`
   campaign shares are the campaign's `geo` and `languages`; an ad group
   keeps its own only where they differ or a place is not a country. The API
   sets targeting whole, so it is read first and sent back changed.
+- A campaign that is removed is archived; an ad or an ad group is
+  deleted. Reddit deletes neither what runs ("Cannot delete an ad that
+  is running") nor what was changed in the last three hours, and to
+  pause is to change. So what it refuses to delete is paused where it
+  is not paused yet, the error says so, the lock keeps it, and the same
+  apply removes it later.
 - The API cannot validate without doing, and has no atomic request. A check
   is answered locally; apply makes one change at a time in the plan's order
   and stops at the first failure, whose error says how many were made. The
@@ -486,14 +493,9 @@ Spec: `https://ads-api.reddit.com/api/v3/openapi.json`
   address the browser ended at.
 - Stats: a report by ad group was seen to have no row of an ad group
   that was deleted, though the campaign's row counts what it did; the
-  docs say nothing of it. So by ad group or by ad a second report is
-  asked for, with a `filter` of the statuses of what was removed
-  (`statsRemoved`), and a row of it is added where the first has none
-  of the same object, and is said to be removed (`StatsRow.Removed`,
-  the `removed` of a row as it is printed, which is no column of the
-  table unless asked for). The listing of an account leaves out what
-  was removed, also when asked for it by id, so such a row has the id
-  for its name.
+  docs say nothing of it. The rows are what the report has and no
+  more, as on every platform: those of a campaign's ad groups or ads
+  may add up to less than the campaign's own, which is the whole.
 
 ### OpenAI Ads
 
@@ -514,8 +516,8 @@ Docs: `https://developers.openai.com/ads/llms-full.txt`
   not have; the lock keeps the file's id.
 - Targeting, bidding and an ad's card are each set whole, so each is read
   first. Apply makes one change at a time and checks only the account.
-- Removal is a pause; `--delete` archives, which cannot be undone, and an
-  archived object reads as absent.
+- Removal archives, which cannot be undone, and an archived object
+  reads as absent.
 - Product-feed campaigns and multi-image ads are reported as not imported.
 - Stats are by whole days of the account's time zone.
 

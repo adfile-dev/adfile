@@ -352,7 +352,6 @@ func (r *responseRecorder) Unwrap() http.ResponseWriter {
 var logged = map[string]bool{
 	"by":        true,
 	"commit":    true,
-	"delete":    true,
 	"limit":     true,
 	"name":      true,
 	"plan":      true,
@@ -486,8 +485,9 @@ const instructions = "adfile manages ad campaigns declared in YAML: the" +
 // accounts.
 const notAllowed = "This agent is not allowed to change the accounts," +
 	" and nothing is applied. A person allows it when the agent is" +
-	" paired, with `ad tunnel pair`, or with `ad mcp --allow-apply` for" +
-	" an agent on the same machine; otherwise they run `ad apply`" +
+	" paired, with `ad tunnel pair` or `ad tunnel serve --pair-code`," +
+	" or with `ad mcp --allow-apply` for an agent on the same machine;" +
+	" otherwise they run `ad apply`" +
 	" themselves, which makes the plan as it is shown."
 
 // server returns the tools as a server of the protocol.
@@ -657,11 +657,14 @@ func (t *tools) server() *mcp.Server {
 			Name:  "apply",
 			Title: "Apply",
 			Description: "Applies a plan to the live ad accounts: creates," +
-				" changes and pauses exactly what the plan showed. It" +
+				" changes and removes exactly what the plan showed. It" +
 				" takes the plan id that plan returns when called with" +
 				" no arguments, and applies nothing if the plan has" +
-				" changed since. It never deletes: objects removed" +
-				" from the configuration are paused. New objects are" +
+				" changed since. Objects removed from the" +
+				" configuration are permanently deleted from the" +
+				" accounts, which cannot be undone; an object that" +
+				" stays in the configuration with paused: true is" +
+				" paused and kept. New objects are" +
 				" created paused unless the configuration says" +
 				" otherwise. It is refused unless the user has allowed" +
 				" this agent to change the accounts. With commit, the" +
@@ -701,7 +704,6 @@ func (t *tools) openHistory() history.History {
 // told of it.
 type (
 	planArguments struct {
-		Delete    bool     `json:"delete,omitempty" jsonschema:"show the plan of ad apply --delete, which permanently deletes objects removed from the configuration; by default such objects are paused"`
 		Platforms []string `json:"platforms,omitempty" jsonschema:"read only these platforms: google, reddit or openai; by default every platform in the configuration"`
 	}
 
@@ -841,9 +843,7 @@ func (t *tools) runCommand(ctx context.Context, cmd func(*config) command, flags
 }
 
 func (t *tools) plan(ctx context.Context, _ *mcp.CallToolRequest, args planArguments) (*mcp.CallToolResult, any, error) {
-	flags := []string{
-		"delete", fmt.Sprint(args.Delete),
-	}
+	var flags []string
 	if len(args.Platforms) > 0 {
 		flags = append(flags, "platform", strings.Join(args.Platforms, ","))
 	}
@@ -864,9 +864,8 @@ func (t *tools) plan(ctx context.Context, _ *mcp.CallToolRequest, args planArgum
 	}
 	res := ran.result()
 	// The whole plan, as `ad apply` would make it, has an id to apply
-	// it by. A plan of some platforms, or one of removing for good, is
-	// to read and is not applied by a tool.
-	if ran.err == nil && !args.Delete && len(args.Platforms) == 0 {
+	// it by. A plan of some platforms is to read and is not applied.
+	if ran.err == nil && len(args.Platforms) == 0 {
 		res.Content = append(res.Content, &mcp.TextContent{
 			Text: planLine + planID(ran.stdout),
 		})

@@ -5,26 +5,30 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"adfile.dev/adfile"
 	"github.com/google/go-cmp/cmp"
 )
 
-// TestRemove holds that what is removed for good is asked for as Reddit
-// takes it: a campaign archived, and what goes with it not asked for at
-// all.
+// TestRemove holds that what is removed is asked for as Reddit takes
+// it: a campaign archived, what goes with it not asked for at all, and
+// an ad paused before it is deleted.
 func TestRemove(t *testing.T) {
 	for _, test := range []struct {
 		name    string
-		delete  bool
 		changes []adfile.Change
+
+		// refused says that Reddit deletes nothing, and ads is the ads
+		// it lists then, as JSON.
+		refused bool
+		ads     string
 
 		exp []string
 	}{
 		{
-			name:   "a campaign, with its ad group",
-			delete: true,
+			name: "a campaign, with its ad group",
 			changes: []adfile.Change{
 				{
 					Action: adfile.ActionRemove,
@@ -45,8 +49,7 @@ func TestRemove(t *testing.T) {
 			},
 		},
 		{
-			name:   "an ad",
-			delete: true,
+			name: "an ad",
 			changes: []adfile.Change{
 				{
 					Action: adfile.ActionRemove,
@@ -60,17 +63,40 @@ func TestRemove(t *testing.T) {
 			},
 		},
 		{
-			name: "a campaign that is paused and left",
+			// Reddit deletes no ad that runs, so one it refuses is
+			// paused, to be removed by an apply after.
+			name:    "an ad that runs, which is refused",
+			refused: true,
+			ads:     `[{"id": "a1", "configured_status": "ACTIVE"}]`,
 			changes: []adfile.Change{
 				{
 					Action: adfile.ActionRemove,
-					Kind:   adfile.KindCampaign,
-					Path:   "old",
-					ID:     "c1",
+					Kind:   adfile.KindAd,
+					Path:   "launch/devs/promo",
+					ID:     "a1",
 				},
 			},
 			exp: []string{
-				`PATCH /api/v3/campaigns/c1 {"data":{"configured_status":"PAUSED"}}`,
+				`PATCH /api/v3/ads/a1 {"data":{"configured_status":"DELETED"}}`,
+				`PATCH /api/v3/ads/a1 {"data":{"configured_status":"PAUSED"}}`,
+			},
+		},
+		{
+			// To pause is to change, and what was changed lately is
+			// not deleted: one that is paused is not paused again.
+			name:    "an ad that is paused, which is refused",
+			refused: true,
+			ads:     `[{"id": "a1", "configured_status": "PAUSED"}]`,
+			changes: []adfile.Change{
+				{
+					Action: adfile.ActionRemove,
+					Kind:   adfile.KindAd,
+					Path:   "launch/devs/promo",
+					ID:     "a1",
+				},
+			},
+			exp: []string{
+				`PATCH /api/v3/ads/a1 {"data":{"configured_status":"DELETED"}}`,
 			},
 		},
 	} {
@@ -85,8 +111,15 @@ func TestRemove(t *testing.T) {
 				if err != nil {
 					t.Errorf("unexpected error: %v", err)
 				}
-				if r.Method != http.MethodGet {
-					act = append(act, r.Method+" "+r.URL.Path+" "+string(body))
+				if r.Method == http.MethodGet {
+					fmt.Fprintf(w, `{"data": %s}`, test.ads)
+					return
+				}
+				act = append(act, r.Method+" "+r.URL.Path+" "+string(body))
+				if test.refused && strings.Contains(string(body), "DELETED") {
+					w.WriteHeader(http.StatusBadRequest)
+					fmt.Fprint(w, `{"error": {"message": "Bad request"}}`)
+					return
 				}
 				fmt.Fprint(w, `{"data": {}}`)
 			}))
@@ -105,10 +138,9 @@ func TestRemove(t *testing.T) {
 					"ad_account_id": "a2_main",
 				},
 				Changes: test.changes,
-				Delete:  test.delete,
 			})
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
+			if (err != nil) != test.refused {
+				t.Fatalf("error: %v; want one: %t", err, test.refused)
 			}
 			if diff := cmp.Diff(test.exp, act); diff != "" {
 				t.Errorf("requests (-want +got):\n%s", diff)

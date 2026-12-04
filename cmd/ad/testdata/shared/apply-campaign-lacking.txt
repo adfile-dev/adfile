@@ -28,4 +28,4 @@ google
       paused: true (created paused; `paused: false` lets it run)
   }
 
-Plan: 3 to create, 0 to change, 0 to pause.
+Plan: 3 to create, 0 to change, 0 to remove.

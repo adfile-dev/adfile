@@ -143,7 +143,7 @@ Edit the configuration, then:
           paused: true (created paused; `paused: false` lets it run)
       }
 
-    Plan: 1 to create, 1 to change, 0 to pause.
+    Plan: 1 to create, 1 to change, 0 to remove.
 
 `plan` changes nothing. When it reads right:
 
@@ -231,9 +231,9 @@ name that is not there is an error, with its line.
 - **Objects are found by the lock file, never by name.** Commit
   `adfile.lock` with the configuration. If it is lost, import again.
 - **What is created starts paused**, unless the file says `paused: false`.
-- **What is taken out of the file is paused**, left in the account and no
-  longer managed. `ad apply --delete` removes it for good instead, and
-  asks you to type the word.
+- **What is taken out of the file is removed for good**, with what is
+  under it, and `ad apply` asks you to type the word first. To stop
+  something and keep it, leave it in the file with `paused: true`.
 - **Renaming** a campaign, group or ad in the file looks like one taken out
   and one created. Rename it in the file, then
   `ad mv group <old-name> <new-name>`, and it is kept.
@@ -249,13 +249,13 @@ name that is not there is an error, with its line.
 | `ad import google` | Writes an account as `adfile.d/google.yaml`, `adfile.lock` and `assets/`. `--customer-id` names the account, `--account` its name in the file, `--into` another file name than `google`, `--assets` the directory for images, `--overwrite` replaces that one file. |
 | `ad import reddit` | The same for a Reddit Ads ad account, which `--ad-account-id` names, as `adfile.d/reddit.yaml`. |
 | `ad import openai` | The same for the OpenAI Ads ad account the API key is of, as `adfile.d/openai.yaml`. |
-| `ad plan` | Shows what differs. `--delete` shows the plan of `apply --delete`. `--platform google,reddit` reads those platforms and no other. |
-| `ad apply` | Makes the changes. `--yes` does not ask; `--delete` removes what was taken out; `--plan-id` applies the plan `ad plan` gave that id for, and nothing if the plan differs by now. |
+| `ad plan` | Shows what differs. `--platform google,reddit` reads those platforms and no other. |
+| `ad apply` | Makes the changes. `--yes` does not ask; `--plan-id` applies the plan `ad plan` gave that id for, and nothing if the plan differs by now. |
 | `ad mv <kind> <old> <new>` | Tells the lock a campaign, group or ad was renamed. |
 | `ad fix` | Rewrites the configuration to say the same in fewer words: countries and languages that every campaign has are written once in `defaults`, a UTM parameter that all the ads of a campaign or a group share is written there once, and ads or groups that are the same become one, with the lock told the new name. It shows what it changes and asks; `--yes` does not ask. No platform is read, and no other line of a file is changed. |
 | `ad stats` | Shows impressions, clicks, cost and conversions of every platform, a row for each campaign; `--by group` or `--by ad` for those. The last 30 days, or from `--since` up to `--until`: each a time ago (`2d`, `36h`), a day (`2026-11-01`), a day and a time, or `now`, `today`, `yesterday`, in your time zone unless `--utc`. `--since yesterday --until today` is the day before this one. `--platform reddit` asks that platform and no other. `-o table\|text\|json\|csv`, `--columns`, `--template`. |
 | `ad accounts` | Lists the accounts your credentials reach on every platform that has credentials: the id and name of each, and its name in the configuration where it has one. It needs no configuration and changes nothing. `--platform`, `-o table\|text\|json\|csv`, `--columns`, `--template`. |
-| `ad mcp` | Serves an agent on this machine over the Model Context Protocol, on standard input and output: tools to read and write the configuration's files, show the plan and show the statistics, and, where the project is kept in git, to list the commits that changed those files and read a file as one had it. One more, `apply`, makes the plan the agent was shown in the accounts, and is refused unless you start the command with `--allow-apply`; it never removes for good, and on request saves what it applied as a commit. Started by an agent it asks nothing, so an encrypted settings file needs `ADFILE_PASSPHRASE`; run by hand at a terminal it asks for the passphrase. With `--listen 127.0.0.1:7777` (`-l`) you start it yourself, type the passphrase once, and agents on this machine connect to `http://127.0.0.1:7777/mcp` with the header it prints, `Authorization: Bearer <token>`; set `ADFILE_MCP_TOKEN` for a token that stays the same between runs. |
+| `ad mcp` | Serves an agent on this machine over the Model Context Protocol, on standard input and output: tools to read and write the configuration's files, show the plan and show the statistics, and, where the project is kept in git, to list the commits that changed those files and read a file as one had it. One more, `apply`, makes the plan the agent was shown in the accounts, and is refused unless you start the command with `--allow-apply`; it removes what the plan removes, as `ad apply` does, and on request saves what it applied as a commit. Started by an agent it asks nothing, so an encrypted settings file needs `ADFILE_PASSPHRASE`; run by hand at a terminal it asks for the passphrase. With `--listen 127.0.0.1:7777` (`-l`) you start it yourself, type the passphrase once, and agents on this machine connect to `http://127.0.0.1:7777/mcp` with the header it prints, `Authorization: Bearer <token>`; set `ADFILE_MCP_TOKEN` for a token that stays the same between runs. |
 
 Every command works in the project of the current directory, or in the
 one `-C <directory>` (`--dir`) names before the command:

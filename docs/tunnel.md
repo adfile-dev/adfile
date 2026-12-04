@@ -57,8 +57,9 @@ the `ad` at the other end.
   apply, and it may not unless they type a phrase that says it may
   spend money, which no key pressed out of habit does; the answer is kept with
   the grant, and pairing again changes it. An agent that may applies
-  the plan it was shown and no other, by the plan's id, and never
-  removes for good. Each apply is not asked at the terminal: a person
+  the plan it was shown and no other, by the plan's id, as `ad apply`
+  would: what the plan removes is removed for good. Each apply is not
+  asked at the terminal: a person
   who works through an agent is not at it, and the agent asks them
   where they are.
 

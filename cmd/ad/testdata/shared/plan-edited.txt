@@ -30,7 +30,7 @@ google
       path1: launch
       paused: true (created paused; `paused: false` lets it run)
   }
-  - ad retarget-search-us/brand/ship-faster-2 (paused and left in the account) {
+  - ad retarget-search-us/brand/ship-faster-2 {
       url: https://example.com/pricing
       type: responsive_search_ad
       paused: true
@@ -38,4 +38,4 @@ google
       descriptions: [No contract: cancel any time.]
   }
 
-Plan: 2 to create, 3 to change, 1 to pause.
+Plan: 2 to create, 3 to change, 1 to remove.

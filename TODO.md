@@ -16,8 +16,8 @@ Each of these passes its tests and has never been sent to Google.
 - Changing a budget, bidding targets, networks, keywords, negative keywords,
   locations, languages, callouts, snippets, and an ad's text, URL and paths.
   A sitelink has been changed for real.
-- Pausing what is taken out of the configuration. Removing with `--delete`
-  has been done for real.
+- Removing what is taken out of the configuration has been done for
+  real, when it took `--delete`.
 
 ## Gaps
 
@@ -124,11 +124,11 @@ whole as it was read, nulls and all, which Reddit took.
 A campaign's `geo` has been set on its ad group, and read back the same.
 
 - **The rest of apply is tried only against the fake**: a campaign's
-  fields, its `languages` set on each ad group, an ad's fields, pausing
-  what is taken out. `--delete` has removed two ads for real, by the
+  fields, its `languages` set on each ad group, an ad's fields. Removing
+  has removed three ads for real, by the
   status `DELETED`. Reddit refused it of a campaign, "A campaign must be
   archived before it can be deleted", and said the same of one it had just taken `ARCHIVED`
-  for. So `--delete` archives a campaign and no more: Reddit took that,
+  for. So removing archives a campaign and no more: Reddit took that,
   and adfile reads an archived object as one that is not there. Not
   known: whether an archived campaign is deleted later, and how; whether
   it can be brought back; and removing an ad group on its own. Reddit
@@ -136,6 +136,9 @@ A campaign's `geo` has been set on its ad group, and read back the same.
   ad that was made or changed in the last three hours: "Cannot delete an
   ad that has been modified in the last 3 hours." adfile says so as
   Reddit does, and the lock keeps the ad, so the same apply does it later.
+  It refuses it of an ad that runs too, "Cannot delete an ad that is
+  running": such an ad is paused then, once. Not tried for real: that
+  pause, and whether an ad paused so is deleted three hours after.
 - **Creating has met Reddit**: a campaign with an objective and no more, an
   ad group with a daily budget, a bid without an amount, a community, a
   device and its campaign's countries, a text ad, and an ad that shows an

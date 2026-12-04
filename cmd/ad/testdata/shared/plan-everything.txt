@@ -97,4 +97,4 @@ google
       descriptions: [No contract: cancel any time.]
   }
 
-Plan: 10 to create, 0 to change, 0 to pause.
+Plan: 10 to create, 0 to change, 0 to remove.

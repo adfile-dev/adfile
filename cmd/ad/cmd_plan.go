@@ -25,7 +25,6 @@ import (
 type planCommand struct {
 	config *config
 
-	delete    bool
 	platforms []string
 
 	// quiet says not to tell how the plan is applied: a tool sets it,
@@ -42,9 +41,6 @@ type planSaid struct {
 	//
 	// Zero means the current one.
 	Dir string
-
-	// Delete says the plan is of removing for good.
-	Delete bool
 }
 
 func (c *planCommand) Summary() string {
@@ -60,12 +56,6 @@ func (c *planCommand) Description() string {
 }
 
 func (c *planCommand) DefineFlags(fs *flag.FlagSet) {
-	fs.BoolVar(&c.delete,
-		"delete", false,
-		"show the plan of 'ad apply --delete', which removes for"+
-			" good what was taken out of the configuration; without it"+
-			" such an object is paused and stays in the account",
-	)
 	definePlatformFlag(&c.platforms, fs)
 }
 
@@ -98,15 +88,14 @@ func (c *planCommand) Run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	plan.print(c.config.stdout, c.delete)
+	plan.print(c.config.stdout)
 	// A plan of some platforms is not what apply makes, and one with
 	// no changes has nothing to apply.
 	if c.quiet || len(c.platforms) > 0 || len(plan.changes) == 0 {
 		return nil
 	}
 	said := planSaid{
-		ID:     plan.id(c.delete),
-		Delete: c.delete,
+		ID: plan.id(),
 	}
 	if c.config.file != defaultFile {
 		said.Dir = filepath.Dir(c.config.file)
@@ -376,12 +365,9 @@ func last(path string) string {
 }
 
 // print prints the plan: the changes on each platform and how many there
-// are, or that there are none.
-//
-// What was taken out of the configuration is paused and left in its
-// account, and the plan says so; with delete it is removed for good, and
-// the plan says that.
-func (p *plan) print(w io.Writer, delete bool) {
+// are, or that there are none. What was taken out of the configuration
+// is to remove, for good.
+func (p *plan) print(w io.Writer) {
 	var (
 		total    [adfile.ActionRemove + 1]int
 		uploaded int
@@ -403,7 +389,7 @@ func (p *plan) print(w io.Writer, delete bool) {
 			uploaded++
 		}
 		for _, change := range p.changes[name] {
-			printChange(w, change, delete)
+			printChange(w, change)
 			// A change that is all read-only is seen and not counted,
 			// as nothing is made of it.
 			if _, ok := change.Writable(); ok {
@@ -421,13 +407,9 @@ func (p *plan) print(w io.Writer, delete bool) {
 		fmt.Fprintf(w, "No changes: the accounts%s are as %s says.\n", of, p.project.source())
 		return
 	}
-	taken := "pause"
-	if delete {
-		taken = "remove"
-	}
 	fmt.Fprintf(w,
-		"Plan: %d to create, %d to change, %d to %s",
-		total[adfile.ActionCreate], total[adfile.ActionUpdate], total[adfile.ActionRemove], taken,
+		"Plan: %d to create, %d to change, %d to remove",
+		total[adfile.ActionCreate], total[adfile.ActionUpdate], total[adfile.ActionRemove],
 	)
 	if uploaded > 0 {
 		fmt.Fprintf(w, ", %d to upload", uploaded)
@@ -435,7 +417,7 @@ func (p *plan) print(w io.Writer, delete bool) {
 	fmt.Fprintln(w, ".")
 	if commands := p.renames(); len(commands) > 0 {
 		fmt.Fprintln(w, "\nSome of this looks like renaming: what is to create is as what was taken out.")
-		fmt.Fprintln(w, "If it is the same object under another name, keep it, and nothing is paused or created:")
+		fmt.Fprintln(w, "If it is the same object under another name, keep it, and nothing is removed or created:")
 		for _, command := range commands {
 			fmt.Fprintf(w, "  %s\n", command)
 		}
@@ -444,16 +426,12 @@ func (p *plan) print(w io.Writer, delete bool) {
 
 // printChange prints a change: a line for the object and, under an update,
 // a line for each field, with the elements a list gains and loses.
-func printChange(w io.Writer, c adfile.Change, delete bool) {
+func printChange(w io.Writer, c adfile.Change) {
 	switch c.Action {
 	case adfile.ActionCreate:
-		printObject(w, c, added, "")
+		printObject(w, c, added)
 	case adfile.ActionRemove:
-		note := "paused and left in the account"
-		if delete {
-			note = ""
-		}
-		printObject(w, c, removed, note)
+		printObject(w, c, removed)
 	case adfile.ActionUpdate:
 		headed(w, changed, "%s %s\n", c.Kind, c.Path)
 	}
@@ -506,7 +484,7 @@ func printChange(w io.Writer, c adfile.Change, delete bool) {
 // create they say that it starts paused, where the configuration does not
 // say whether it is. A note, where there is one, follows the object on its
 // line: what the mark alone does not say of what happens to it.
-func printObject(w io.Writer, c adfile.Change, m mark, note string) {
+func printObject(w io.Writer, c adfile.Change, m mark) {
 	strings := &adfile.Schema{
 		Type: adfile.TypeList,
 		Elem: &adfile.Schema{Type: adfile.TypeString},
@@ -528,9 +506,6 @@ func printObject(w io.Writer, c adfile.Change, m mark, note string) {
 		lines = append(lines, "paused: true (created paused; `paused: false` lets it run)")
 	}
 	headed(w, m, "%s %s", c.Kind, c.Path)
-	if note != "" {
-		color.Fprintf(w, color.Grey, " (%s)", note)
-	}
 	if len(lines) == 0 {
 		fmt.Fprintln(w)
 		return

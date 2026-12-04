@@ -83,7 +83,7 @@ google
   ~ campaign launch
       ~ budget: 100/day → 120/day
 
-Plan: 0 to create, 1 to change, 0 to pause.
+Plan: 0 to create, 1 to change, 0 to remove.
 ```
 
 ## What it leaves alone
@@ -91,8 +91,8 @@ Plan: 0 to create, 1 to change, 0 to pause.
 - A field the file does not write is never compared and never reset.
 - An object adfile did not import or create is never touched.
 - What is created starts paused.
-- What is taken out of the file is paused, and removed only with
-  `--delete`.
+- What is taken out of the file is removed for good, after you type the
+  word. To stop it and keep it, write `paused: true`.
 
 ## More
 
