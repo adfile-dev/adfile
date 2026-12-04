@@ -290,9 +290,13 @@ told. `plan` and `stats` run the command a person has, with its
 flags and no terminal, and return what it printed; `list_files`,
 `read_file` and `write_file` reach the configuration file, the YAML files
 of its drop-in directory and the lock, which is not written. Tools that
-only read run together; `write_file` runs alone. Where the project is
+only read run together; `write_file` runs alone. The tools are the same
+on every machine, and each has a title and every hint of its
+annotations, as those that list an agent's tools once for all its users
+ask. Where the project is
 kept in a git repository, `list_revisions` lists the commits that changed
-those files and `read_file` takes a revision's id: the past is
+those files and `read_file` takes a revision's id; elsewhere the first
+says that none are kept and the second fails: the past is
 `internal/history`, whose `History` says nothing of git (an id is
 opaque, and only the project's files are named), and git is the one way
 below it, `internal/history/git`, with `github.com/go-git/go-git`, so

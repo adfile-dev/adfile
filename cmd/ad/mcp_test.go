@@ -555,14 +555,13 @@ func TestMCPRevisions(t *testing.T) {
 			expError: true,
 		},
 		{
-			name:      "no tool where none are kept",
+			name:      "the tool where none are kept",
 			plain:     true,
 			tool:      "list_revisions",
 			arguments: `{}`,
 			exp: []string{
-				`unknown tool "list_revisions"`,
+				"No revisions of this project are kept: it is in no git repository.",
 			},
-			expError: true,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -626,6 +625,101 @@ func TestMCPRevisions(t *testing.T) {
 			}
 			if isError != test.expError {
 				t.Errorf("isError: %t; want %t", isError, test.expError)
+			}
+		})
+	}
+}
+
+// TestMCPTools holds what those that list an agent's tools once, for all
+// who use it, ask of them: the same tools whether or not the project
+// keeps revisions, and of each a title and every hint said.
+func TestMCPTools(t *testing.T) {
+	type tool struct {
+		Name        string `json:"name"`
+		Title       string `json:"title"`
+		Annotations struct {
+			ReadOnlyHint    bool  `json:"readOnlyHint"`
+			DestructiveHint *bool `json:"destructiveHint"`
+			OpenWorldHint   *bool `json:"openWorldHint"`
+		} `json:"annotations"`
+	}
+	exp := []string{
+		"list_files",
+		"list_revisions",
+		"plan",
+		"read_file",
+		"stats",
+		"write_file",
+	}
+	for _, test := range []struct {
+		name string
+
+		// plain is a project in no git repository.
+		plain bool
+	}{
+		{
+			name: "a project that keeps revisions",
+		},
+		{
+			name:  "a project that keeps none",
+			plain: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			agent := newAgent(
+				`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{` +
+					`"io.modelcontextprotocol/protocolVersion":"2026-07-28",` +
+					`"io.modelcontextprotocol/clientCapabilities":{}}}}` + "\n",
+			)
+			s := scenario{
+				args: []string{
+					"mcp",
+				},
+				noTerminal: true,
+				stdin:      agent,
+				stdout:     agent,
+				setup: func(dir string) {
+					commitProject(t, dir)
+				},
+			}
+			if test.plain {
+				s.setup = nil
+				s.project = map[string]string{
+					"adfile.yaml": "# two\n",
+				}
+			}
+			out := run(t, s)
+			if exp := 0; out.exit != exp {
+				t.Fatalf("exit: %d; want %d; stderr: %s", out.exit, exp, out.stderr)
+			}
+			var res struct {
+				Result struct {
+					Tools []tool `json:"tools"`
+				} `json:"result"`
+			}
+			if err := json.Unmarshal([]byte(out.stdout), &res); err != nil {
+				t.Fatalf("stdout: %v: %q", err, out.stdout)
+			}
+			var act []string
+			for _, tool := range res.Result.Tools {
+				act = append(act, tool.Name)
+				if tool.Title == "" {
+					t.Errorf("%s: no title", tool.Name)
+				}
+				if tool.Annotations.OpenWorldHint == nil {
+					t.Errorf("%s: openWorldHint is not said", tool.Name)
+				}
+				said := tool.Annotations.DestructiveHint != nil
+				if !tool.Annotations.ReadOnlyHint && !said {
+					t.Errorf("%s: neither read-only nor destructiveHint said", tool.Name)
+				}
+			}
+			slices.Sort(act)
+			if !cmp.Equal(exp, act) {
+				t.Errorf(
+					"tools: %s",
+					cmp.Diff(exp, act),
+				)
 			}
 		})
 	}

@@ -468,8 +468,24 @@ func (t *tools) server() *mcp.Server {
 		},
 	)
 	s.AddReceivingMiddleware(t.logMCP)
-	readOnly := &mcp.ToolAnnotations{
-		ReadOnlyHint: true,
+	// Every tool says all of what it is, as those that list agents' tools
+	// ask: whether it only reads, and whether it reaches anything beyond
+	// this machine, which the accounts are and the files are not.
+	yes, no := true, false
+	readAccounts := &mcp.ToolAnnotations{
+		ReadOnlyHint:  true,
+		OpenWorldHint: &yes,
+	}
+	readFiles := &mcp.ToolAnnotations{
+		ReadOnlyHint:  true,
+		OpenWorldHint: &no,
+	}
+	// A file is replaced whole, so what it said is gone, and written
+	// again with the same content it is the same file.
+	writeFiles := &mcp.ToolAnnotations{
+		DestructiveHint: &yes,
+		IdempotentHint:  true,
+		OpenWorldHint:   &no,
 	}
 	mcp.AddTool(s,
 		&mcp.Tool{
@@ -479,7 +495,7 @@ func (t *tools) server() *mcp.Server {
 				" the live ad accounts: objects to create, fields to" +
 				" change and objects to remove, as `ad apply` would make" +
 				" them. It reads the accounts and changes nothing.",
-			Annotations: readOnly,
+			Annotations: readAccounts,
 		},
 		t.plan,
 	)
@@ -491,7 +507,7 @@ func (t *tools) server() *mcp.Server {
 				" impressions, clicks, cost and conversions, a JSON" +
 				" document for each campaign, ad group or ad. It reads" +
 				" the accounts and changes nothing.",
-			Annotations: readOnly,
+			Annotations: readAccounts,
 		},
 		t.stats,
 	)
@@ -502,7 +518,7 @@ func (t *tools) server() *mcp.Server {
 			Description: "Lists the files of the configuration, a name on" +
 				" each line: the configuration file, the files of its" +
 				" drop-in directory and the lock file.",
-			Annotations: readOnly,
+			Annotations: readFiles,
 		},
 		t.listFiles,
 	)
@@ -511,7 +527,7 @@ func (t *tools) server() *mcp.Server {
 			Name:        "read_file",
 			Title:       "Read a file",
 			Description: "Returns a file of the configuration, as list_files names it.",
-			Annotations: readOnly,
+			Annotations: readFiles,
 		},
 		t.readFile,
 	)
@@ -524,28 +540,31 @@ func (t *tools) server() *mcp.Server {
 				" directory. The lock file is not written. The" +
 				" configuration is read again afterwards, and what does" +
 				" not read is said. No account is changed.",
+			Annotations: writeFiles,
 		},
 		t.writeFile,
 	)
-	// The past of the files is a tool only where it is kept.
+	// The past of the files is a tool wherever the project is, also
+	// where none is kept, and says so there when it is called: the tools
+	// are the same on every machine, which those that list an agent's
+	// tools once, for all who use it, take them to be.
 	t.history = t.openHistory()
-	if t.history != nil {
-		mcp.AddTool(s,
-			&mcp.Tool{
-				Name:  "list_revisions",
-				Title: "List revisions",
-				Description: "Lists the revisions the configuration's" +
-					" files were saved as, the latest first, a JSON" +
-					" document for each: its id, when and by whom it was" +
-					" saved, what was said of it and the files it" +
-					" changed. read_file with a revision's id returns a" +
-					" file as it was then. Files that say now what no" +
-					" revision holds are named after the list.",
-				Annotations: readOnly,
-			},
-			t.listRevisions,
-		)
-	}
+	mcp.AddTool(s,
+		&mcp.Tool{
+			Name:  "list_revisions",
+			Title: "List revisions",
+			Description: "Lists the revisions the configuration's" +
+				" files were saved as, the latest first, a JSON" +
+				" document for each: its id, when and by whom it was" +
+				" saved, what was said of it and the files it" +
+				" changed. read_file with a revision's id returns a" +
+				" file as it was then. Files that say now what no" +
+				" revision holds are named after the list. Revisions" +
+				" are kept where the project is in a git repository.",
+			Annotations: readFiles,
+		},
+		t.listRevisions,
+	)
 	return s
 }
 
@@ -807,6 +826,10 @@ const (
 	defaultRevisions = 20
 )
 
+// noRevisions is what list_revisions says where no history is kept.
+const noRevisions = "No revisions of this project are kept: it is in no" +
+	" git repository."
+
 func (t *tools) listRevisions(ctx context.Context, _ *mcp.CallToolRequest, args listRevisionsArguments) (*mcp.CallToolResult, any, error) {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
@@ -816,6 +839,11 @@ func (t *tools) listRevisions(ctx context.Context, _ *mcp.CallToolRequest, args 
 			"%q is not a file of the configuration",
 			args.Name,
 		)
+	}
+	// None kept is an answer and no failure: there is no revision to
+	// list, and the files are as list_files and read_file have them.
+	if t.history == nil {
+		return result(noRevisions), nil, nil
 	}
 	limit := args.Limit
 	if limit <= 0 {
