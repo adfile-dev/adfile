@@ -114,8 +114,8 @@ func TestStats(t *testing.T) {
 				"launch,ops,true,95,31.40,,EUR\n",
 			expStderr: "Stats of 2026-11-30 12:00 to 2026-12-01 12:00 CET, by group.\n",
 			// An ad group that was removed is asked for of its own, as
-			// the report has no row of it: g9, which no listing names
-			// any more. One the report has too is counted once, and is
+			// the report has no row of it: g9, which nothing names any
+			// more. One the report has too is counted once, and is
 			// said to be removed all the same.
 			expReports: []string{
 				`reddit a2_main {"data":{"breakdowns":["CAMPAIGN_ID","AD_GROUP_ID"],"ends_at":"2026-12-01T11:00:00Z","fields":["IMPRESSIONS","CLICKS","SPEND","CURRENCY","KEY_CONVERSION_TOTAL_COUNT"],"filter":"ad_group:effective_status==DELETED,ad_group:effective_status==ARCHIVED","starts_at":"2026-11-30T11:00:00Z"}}`,

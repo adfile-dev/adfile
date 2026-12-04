@@ -147,8 +147,9 @@ func (p *Platform) Stats(ctx context.Context, req adfile.StatsRequest) (res adfi
 			metrics = append(metrics, m)
 		}
 	}
-	// What was removed is in no listing of the account, asked for by
-	// its id or not, so its row has the id for a name.
+	// What was removed has no name anywhere: it is in no listing of the
+	// account, asked for by its id or not, and is not answered for
+	// when asked for of its own. Its row has the id for a name.
 	for _, m := range metrics {
 		row := adfile.StatsRow{
 			CampaignID:   m.CampaignID,
