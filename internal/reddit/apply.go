@@ -271,11 +271,13 @@ func (a *applier) apply(ctx context.Context, c adfile.Change) error {
 			return err
 		}
 		// Reddit deletes neither what runs ("Cannot delete an ad that
-		// is running") nor what was changed lately ("Cannot delete an
-		// ad that has been modified in the last 3 hours"), and to pause
-		// is to change. So what was refused is paused where it is not
-		// paused yet, once: it runs no more, the lock keeps it, and the
-		// same apply removes it when Reddit lets it be.
+		// is running") nor, of ads, what was changed lately ("Cannot
+		// delete an ad that has been modified in the last 3 hours").
+		// So what was refused is paused where it is not paused yet,
+		// once, and asked for again: ad groups paused the moment
+		// before were seen to be deleted. Where that is refused too,
+		// it runs no more, the lock keeps it, and the same apply
+		// removes it when Reddit lets it be.
 		if paused, known := a.paused(ctx, c); !known || paused {
 			return err
 		}
@@ -284,6 +286,12 @@ func (a *applier) apply(ctx context.Context, c adfile.Change) error {
 		})
 		if perr != nil {
 			return errors.Join(err, perr)
+		}
+		err = a.platform.patch(ctx, "remove "+c.Kind, resource, map[string]any{
+			"configured_status": status,
+		})
+		if err == nil {
+			return nil
 		}
 		return fmt.Errorf(
 			"%w; it is paused now, and the same apply removes it"+

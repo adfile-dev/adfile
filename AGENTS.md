@@ -468,10 +468,10 @@ Spec: `https://ads-api.reddit.com/api/v3/openapi.json`
   sets targeting whole, so it is read first and sent back changed.
 - A campaign that is removed is archived; an ad or an ad group is
   deleted. Reddit deletes neither what runs ("Cannot delete an ad that
-  is running") nor what was changed in the last three hours, and to
-  pause is to change. So what it refuses to delete is paused where it
-  is not paused yet, the error says so, the lock keeps it, and the same
-  apply removes it later.
+  is running") nor, of ads, what was changed in the last three hours.
+  So what it refuses to delete is paused where it is not paused yet,
+  once, and asked for again. Where that is refused too, the error says
+  it is paused, the lock keeps it, and the same apply removes it later.
 - The API cannot validate without doing, and has no atomic request. A check
   is answered locally; apply makes one change at a time in the plan's order
   and stops at the first failure, whose error says how many were made. The

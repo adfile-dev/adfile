@@ -64,7 +64,8 @@ func TestRemove(t *testing.T) {
 		},
 		{
 			// Reddit deletes no ad that runs, so one it refuses is
-			// paused, to be removed by an apply after.
+			// paused and asked for again, and is left to an apply
+			// after where that is refused too.
 			name:    "an ad that runs, which is refused",
 			refused: true,
 			ads:     `[{"id": "a1", "configured_status": "ACTIVE"}]`,
@@ -79,6 +80,7 @@ func TestRemove(t *testing.T) {
 			exp: []string{
 				`PATCH /api/v3/ads/a1 {"data":{"configured_status":"DELETED"}}`,
 				`PATCH /api/v3/ads/a1 {"data":{"configured_status":"PAUSED"}}`,
+				`PATCH /api/v3/ads/a1 {"data":{"configured_status":"DELETED"}}`,
 			},
 		},
 		{
