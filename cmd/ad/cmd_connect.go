@@ -425,29 +425,50 @@ func (c *connectCommand) passphrase(ctx context.Context) error {
 				" write the file unencrypted",
 		)
 	}
-	fmt.Fprintln(cfg.stderr, "The file is encrypted with a passphrase, asked for when a command reads it.")
+	return cfg.newPassphrase(ctx, newPassphraseRequest{
+		Empty: "--plain writes the file unencrypted",
+	})
+}
+
+// newPassphraseRequest is what a new passphrase is asked for with.
+type newPassphraseRequest struct {
+	// Empty is what a person who gave no passphrase is told to do in
+	// place of that. It is optional.
+	//
+	// Zero means nothing is said.
+	Empty string
+}
+
+// newPassphrase asks a person at the terminal for the passphrase a new
+// settings file is encrypted with, twice, and keeps it.
+func (c *config) newPassphrase(ctx context.Context, req newPassphraseRequest) error {
+	fmt.Fprintln(c.stderr, "The file is encrypted with a passphrase, asked for when a command reads it.")
 	for range passphraseAttempts {
-		first, err := cfg.ui().Secret(ctx, ui.SecretRequest{
+		first, err := c.ui().Secret(ctx, ui.SecretRequest{
 			Label: "New passphrase",
 		})
 		if err != nil {
 			return err
 		}
 		if first == "" {
-			fmt.Fprintln(cfg.stderr, "A passphrase cannot be empty; --plain writes the file unencrypted.")
+			said := "A passphrase cannot be empty"
+			if req.Empty != "" {
+				said += "; " + req.Empty
+			}
+			fmt.Fprintln(c.stderr, said+".")
 			continue
 		}
-		second, err := cfg.ui().Secret(ctx, ui.SecretRequest{
+		second, err := c.ui().Secret(ctx, ui.SecretRequest{
 			Label: "Repeat passphrase",
 		})
 		if err != nil {
 			return err
 		}
 		if first != second {
-			fmt.Fprintln(cfg.stderr, "The passphrases differ.")
+			fmt.Fprintln(c.stderr, "The passphrases differ.")
 			continue
 		}
-		cfg.passphrase = first
+		c.passphrase = first
 		return nil
 	}
 	return cli.Exitf(1, "no passphrase was set; nothing is written")

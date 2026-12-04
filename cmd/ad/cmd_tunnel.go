@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
+	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"strings"
 
@@ -51,13 +53,44 @@ func (c *config) tunnelSettings(ctx context.Context) (*config, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !exists {
-		// The key is a secret, and whether the file it is kept in is
-		// encrypted is for `ad connect` to ask.
+	if exists {
+		return &cfg, nil
+	}
+	// The key is a secret, and there are no settings to keep it in
+	// yet: a project no account was connected to is let an agent in
+	// to all the same. The file is made as `ad connect` makes one,
+	// encrypted to the key file that was named or with a passphrase,
+	// and is written when the key is.
+	switch {
+	case cfg.identity != "":
+		err := cfg.loadKey()
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, cli.Exitf(2,
+				"no key file %s: make one with `age-keygen -o %s`",
+				cfg.identityPath(), cfg.identityPath(),
+			)
+		}
+		if err != nil {
+			return nil, err
+		}
+	case cfg.passphrase != "":
+	case cfg.term == nil:
 		return nil, cli.Exitf(2,
-			"there is no %s to keep the tunnel's key in: run `ad connect`",
+			"there is no %s to keep the tunnel's key in, and nobody to"+
+				" ask for a passphrase to encrypt it with: set"+
+				" ADFILE_PASSPHRASE, or pass --identity",
 			cfg.path,
 		)
+	default:
+		fmt.Fprintf(cfg.stderr,
+			"There are no settings yet: %s is made, to keep this"+
+				" machine's tunnel key in.\n",
+			cfg.path,
+		)
+		err := cfg.newPassphrase(ctx, newPassphraseRequest{})
+		if err != nil {
+			return nil, err
+		}
 	}
 	return &cfg, nil
 }

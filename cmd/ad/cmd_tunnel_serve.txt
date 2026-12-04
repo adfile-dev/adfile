@@ -4,8 +4,10 @@ does not run. The credentials stay here; the relay sees what the tools
 are asked and what they answer.
 
 The relay knows this machine by a key, which is made the first time and
-kept in the configuration file `ad connect` writes. The connection is
-made again by itself when it breaks.
+kept in the settings file `ad connect` writes. Where there is none yet,
+it is made here, encrypted with a passphrase that is asked for, or to
+the key file --identity names. The connection is made again by itself
+when it breaks.
 
 It asks nothing once it runs, and needs no terminal then. An agent is
 let in to a project with `ad tunnel pair`, run in the same directory in

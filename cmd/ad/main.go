@@ -67,7 +67,8 @@ func app(config *config) (*cli.Runner, cli.Command) {
 			"fix": &fixCommand{
 				config: config,
 			},
-			"stats": newStatsCommand(config),
+			"stats":    newStatsCommand(config),
+			"accounts": newAccountsCommand(config),
 			"mv": &mvCommand{
 				config: config,
 			},

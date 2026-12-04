@@ -137,7 +137,7 @@ func TestMCP(t *testing.T) {
 			tool:      "write_file",
 			arguments: `{"name":"adfile.d/more.yaml","content":"accounts:\n  other:\n    google:\n      customer_id: \"5550001111\"\n"}`,
 			exp: []string{
-				"Wrote adfile.d/more.yaml. The configuration reads.",
+				"Wrote adfile.d/more.yaml. The configuration is valid.",
 			},
 			expFiles: map[string]string{
 				"adfile.d/more.yaml": "accounts:\n  other:\n    google:\n      customer_id: \"5550001111\"\n",
@@ -152,7 +152,7 @@ func TestMCP(t *testing.T) {
 			tool:      "write_file",
 			arguments: `{"name":"adfile.d/more.yaml","content":"campains: {}\n"}`,
 			exp: []string{
-				"Wrote adfile.d/more.yaml, and the configuration does not read now:",
+				"Wrote adfile.d/more.yaml, but the configuration is not valid now:",
 				"adfile.d/more.yaml: line 1: campains: unknown section",
 			},
 			expError: true,
@@ -215,6 +215,38 @@ func TestMCP(t *testing.T) {
 					`{"platform":"google","account":"main","campaign":"manual","managed":true,"impressions":0,"clicks":0,"cost":0,"conversions":0}` + "\n" +
 					`{"platform":"google","account":"main","campaign":"retarget-search-us","managed":true,"impressions":4000,"clicks":0,"cost":0,"conversions":0,"currency":"USD"}` + "\n",
 				"Stats of 2026-11-01 00:00 to 2026-12-01 00:00 UTC, by campaign.\n",
+			},
+		},
+		{
+			// The account the configuration has is under its name
+			// there, and the platforms nobody connected are said to
+			// be so, with the others listed all the same.
+			name: "the accounts the credentials reach",
+			project: map[string]string{
+				"adfile.yaml": config,
+				"adfile.lock": lock,
+			},
+			env:       credentials,
+			tool:      "list_accounts",
+			arguments: `{}`,
+			exp: []string{
+				`{"platform":"google","id":"123-456-7890","name":"Acme EU","via":"Acme MCC (111-222-3333)","account":"main"}` + "\n" +
+					`{"platform":"google","id":"555-000-1111","name":"Side Project"}` + "\n" +
+					`{"platform":"google","id":"777-000-2222","problem":"The caller does not have permission: The account is not enabled."}` + "\n",
+				"Not connected: no OpenAI Ads credentials: run `ad connect openai`, or set ADFILE_OPENAI_API_KEY\n" +
+					"Not connected: no Reddit Ads credentials: run `ad connect`, or pass --reddit.client-id" +
+					" and set ADFILE_REDDIT_CLIENT_SECRET and ADFILE_REDDIT_REFRESH_TOKEN\n",
+			},
+		},
+		{
+			name:      "the accounts of a project that says nothing yet",
+			env:       credentials,
+			tool:      "list_accounts",
+			arguments: `{"platforms":["google"]}`,
+			exp: []string{
+				`{"platform":"google","id":"123-456-7890","name":"Acme EU","via":"Acme MCC (111-222-3333)"}` + "\n" +
+					`{"platform":"google","id":"555-000-1111","name":"Side Project"}` + "\n" +
+					`{"platform":"google","id":"777-000-2222","problem":"The caller does not have permission: The account is not enabled."}` + "\n",
 			},
 		},
 		{
@@ -654,6 +686,7 @@ func TestMCPTools(t *testing.T) {
 	}
 	exp := []string{
 		"apply",
+		"list_accounts",
 		"list_files",
 		"list_revisions",
 		"plan",

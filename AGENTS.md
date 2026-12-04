@@ -302,6 +302,15 @@ and time, `now`, `today` or `yesterday`, in local time or `--utc`, as
 whose reports are coarser widens the period and says so
 (`StatsResult.Since`), and the command prints it.
 
+**`ad accounts`** lists the accounts the credentials reach and changes
+nothing: every platform that has credentials is asked at once
+(`Platform.Accounts`), and a row is an account, with its name in the
+configuration where the configuration has it (`adfile.Same` of the two
+blocks). It needs no configuration. A platform with no credentials is
+said on stderr to be not connected and is no failure; one that fails is
+said there, the others are listed, and the exit code is 1. It takes
+`--platform` as `plan` does.
+
 **`ad mcp`** serves an agent on this machine over the Model Context
 Protocol, on standard input and output. The protocol is the official
 library's, `github.com/modelcontextprotocol/go-sdk`, and no code of ours:
@@ -309,7 +318,7 @@ which revisions are spoken is the library's to say, and whatever else is
 to carry the messages is one of its transports or implements its
 `Transport`. The tools are in `cmd/ad` (`tools.server` registers them);
 their arguments are structs whose `jsonschema` tags are what a model is
-told. `plan` and `stats` run the command a person has, with its
+told. `plan`, `stats` and `list_accounts` (`ad accounts`) run the command a person has, with its
 flags and no terminal, and return what it printed; `list_files`,
 `read_file` and `write_file` reach the configuration file, the YAML files
 of its drop-in directory and the lock, which is not written. Tools that
@@ -384,8 +393,10 @@ protocol's, one for each way: `internal/tunnel/ws` is the WebSocket, with
 (`wsutil.Reader`, with the limit of a message set on it and no setting of
 the package's), and a frame is written here, in one write. The machine is
 known by an Ed25519 key, made the first time and kept in the settings as
-`tunnel.key`, a secret; with no settings file the command says to run
-`ad connect`, so that whether the file is encrypted is asked there. An
+`tunnel.key`, a secret; with no settings file the command makes one,
+as a project no account was connected to is let an agent in to all the
+same: encrypted with a passphrase it asks for, or to the key file
+`--identity` names, and never in the clear. An
 agent is let in by pairing: the relay, which is the agent's OAuth
 authorization server, shows a code on its page, and a person runs
 `ad tunnel pair --code <code>` and says yes to the agent it names. That is two

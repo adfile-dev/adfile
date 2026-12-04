@@ -524,10 +524,12 @@ func (t *tools) server() *mcp.Server {
 		&mcp.Tool{
 			Name:  "plan",
 			Title: "Plan",
-			Description: "Shows what differs between the configuration and" +
-				" the live ad accounts: objects to create, fields to" +
-				" change and objects to remove, as `ad apply` would make" +
-				" them. It reads the accounts and changes nothing.",
+			Description: "Shows the difference between the configuration" +
+				" files and the live ad accounts: what would be created," +
+				" changed or removed if the plan were applied. It reads" +
+				" the accounts and changes nothing. When called with no" +
+				" arguments, the result ends with the plan's id, which" +
+				" apply takes.",
 			Annotations: readAccounts,
 		},
 		t.plan,
@@ -536,20 +538,34 @@ func (t *tools) server() *mcp.Server {
 		&mcp.Tool{
 			Name:  "stats",
 			Title: "Statistics",
-			Description: "Shows what the campaigns did over a period:" +
-				" impressions, clicks, cost and conversions, a JSON" +
-				" document for each campaign, ad group or ad. It reads" +
-				" the accounts and changes nothing.",
+			Description: "Returns performance statistics for a period:" +
+				" impressions, clicks, cost and conversions, one JSON" +
+				" object per campaign, ad group or ad. It reads the" +
+				" accounts and changes nothing.",
 			Annotations: readAccounts,
 		},
 		t.stats,
 	)
 	mcp.AddTool(s,
 		&mcp.Tool{
+			Name:  "list_accounts",
+			Title: "List accounts",
+			Description: "Lists the ad accounts that the credentials on" +
+				" the user's machine can access, one JSON object per" +
+				" account: its platform, id and name, and its name in" +
+				" the configuration if it is configured there. Platforms" +
+				" with no credentials are reported after the list. It" +
+				" reads the platforms and changes nothing.",
+			Annotations: readAccounts,
+		},
+		t.listAccounts,
+	)
+	mcp.AddTool(s,
+		&mcp.Tool{
 			Name:  "list_files",
 			Title: "List files",
-			Description: "Lists the files of the configuration, a name on" +
-				" each line: the configuration file, the files of its" +
+			Description: "Lists the configuration's files, one name per" +
+				" line: the main configuration file, the files in its" +
 				" drop-in directory and the lock file.",
 			Annotations: readFiles,
 		},
@@ -557,9 +573,10 @@ func (t *tools) server() *mcp.Server {
 	)
 	mcp.AddTool(s,
 		&mcp.Tool{
-			Name:        "read_file",
-			Title:       "Read a file",
-			Description: "Returns a file of the configuration, as list_files names it.",
+			Name:  "read_file",
+			Title: "Read a file",
+			Description: "Returns the content of a configuration file, by" +
+				" its name as list_files returns it.",
 			Annotations: readFiles,
 		},
 		t.readFile,
@@ -568,11 +585,11 @@ func (t *tools) server() *mcp.Server {
 		&mcp.Tool{
 			Name:  "write_file",
 			Title: "Write a file",
-			Description: "Replaces a file of the configuration with the" +
-				" content given, whole, or makes a new one in the drop-in" +
-				" directory. The lock file is not written. The" +
-				" configuration is read again afterwards, and what does" +
-				" not read is said. No account is changed.",
+			Description: "Replaces the whole content of a configuration" +
+				" file, or creates a new .yaml file in the drop-in" +
+				" directory. The lock file cannot be written. After" +
+				" writing, the configuration is validated and any errors" +
+				" are returned. It changes no ad account.",
 			Annotations: writeFiles,
 		},
 		t.writeFile,
@@ -586,14 +603,14 @@ func (t *tools) server() *mcp.Server {
 		&mcp.Tool{
 			Name:  "list_revisions",
 			Title: "List revisions",
-			Description: "Lists the revisions the configuration's" +
-				" files were saved as, the latest first, a JSON" +
-				" document for each: its id, when and by whom it was" +
-				" saved, what was said of it and the files it" +
+			Description: "Lists past revisions of the configuration's" +
+				" files, newest first, one JSON object per revision:" +
+				" its id, date, author, message and the files it" +
 				" changed. read_file with a revision's id returns a" +
-				" file as it was then. Files that say now what no" +
-				" revision holds are named after the list. Revisions" +
-				" are kept where the project is in a git repository.",
+				" file as it was in that revision. Files with changes" +
+				" not saved in any revision are listed after the" +
+				" revisions. Revisions exist only where the project is" +
+				" in a git repository.",
 			Annotations: readFiles,
 		},
 		t.listRevisions,
@@ -604,17 +621,17 @@ func (t *tools) server() *mcp.Server {
 		&mcp.Tool{
 			Name:  "apply",
 			Title: "Apply",
-			Description: "Makes a plan in the live ad accounts: creates," +
-				" changes and pauses what the plan said, and nothing" +
-				" else. It takes the id a call of plan with no" +
-				" arguments gave, and applies nothing if the plan" +
-				" would be another by now. It never removes for good:" +
-				" what was taken out of the configuration is paused." +
-				" What it creates is paused unless the configuration" +
-				" says otherwise. It is refused unless a person" +
-				" allowed this agent to change the accounts. With" +
-				" commit, the configuration as it was applied and its" +
-				" lock are saved as a revision afterwards.",
+			Description: "Applies a plan to the live ad accounts: creates," +
+				" changes and pauses exactly what the plan showed. It" +
+				" takes the plan id that plan returns when called with" +
+				" no arguments, and applies nothing if the plan has" +
+				" changed since. It never deletes: objects removed" +
+				" from the configuration are paused. New objects are" +
+				" created paused unless the configuration says" +
+				" otherwise. It is refused unless the user has allowed" +
+				" this agent to change the accounts. With commit, the" +
+				" applied configuration and its lock file are then" +
+				" saved as a revision.",
 			Annotations: &mcp.ToolAnnotations{
 				DestructiveHint: &yes,
 				OpenWorldHint:   &yes,
@@ -649,40 +666,44 @@ func (t *tools) openHistory() history.History {
 // told of it.
 type (
 	planArguments struct {
-		Delete    bool     `json:"delete,omitempty" jsonschema:"show the plan of ad apply --delete, which removes for good what was taken out of the configuration; without it such an object is paused"`
-		Platforms []string `json:"platforms,omitempty" jsonschema:"the platforms to read, and no other: google, reddit or openai; every platform the configuration has unless given"`
+		Delete    bool     `json:"delete,omitempty" jsonschema:"show the plan of ad apply --delete, which permanently deletes objects removed from the configuration; by default such objects are paused"`
+		Platforms []string `json:"platforms,omitempty" jsonschema:"read only these platforms: google, reddit or openai; by default every platform in the configuration"`
 	}
 
 	statsArguments struct {
-		By    string `json:"by,omitempty" jsonschema:"what a row is of: campaign, group or ad; campaign unless given"`
-		Since string `json:"since,omitempty" jsonschema:"the time the period starts at: 2d, 2026-11-01, 2026-11-01 15:00, yesterday; 30 days before until unless given"`
-		Until string `json:"until,omitempty" jsonschema:"the time the period ends before, written as since; now unless given"`
-		UTC   bool   `json:"utc,omitempty" jsonschema:"read since and until as times of UTC, and not of the machine's time zone"`
+		By    string `json:"by,omitempty" jsonschema:"the level of each row: campaign, group or ad; by default campaign"`
+		Since string `json:"since,omitempty" jsonschema:"the start of the period: a time ago (2d), a date (2026-11-01), a date and time (2026-11-01 15:00), or yesterday; by default 30 days before until"`
+		Until string `json:"until,omitempty" jsonschema:"the end of the period, not included, in the same formats as since; by default now"`
+		UTC   bool   `json:"utc,omitempty" jsonschema:"interpret since and until in UTC instead of the machine's time zone"`
 
-		Platforms []string `json:"platforms,omitempty" jsonschema:"the platforms to read, and no other: google, reddit or openai; every platform the configuration has unless given"`
+		Platforms []string `json:"platforms,omitempty" jsonschema:"read only these platforms: google, reddit or openai; by default every platform in the configuration"`
+	}
+
+	listAccountsArguments struct {
+		Platforms []string `json:"platforms,omitempty" jsonschema:"ask only these platforms: google, reddit or openai; by default every platform"`
 	}
 
 	listFilesArguments struct{}
 
 	readFileArguments struct {
-		Name     string `json:"name" jsonschema:"the file, as list_files names it: adfile.d/google.yaml"`
-		Revision string `json:"revision,omitempty" jsonschema:"the id of a revision, as list_revisions gives it, to read the file as it was then; as it is now unless given"`
+		Name     string `json:"name" jsonschema:"the file's name as list_files returns it, for example adfile.d/google.yaml"`
+		Revision string `json:"revision,omitempty" jsonschema:"a revision id from list_revisions, to read the file as it was in that revision; by default the current file"`
 	}
 
 	listRevisionsArguments struct {
-		Name  string `json:"name,omitempty" jsonschema:"a file, as list_files names it, for the revisions that changed it; those of any file unless given"`
-		Limit int    `json:"limit,omitempty" jsonschema:"the most revisions to list, up to 100; 20 unless given"`
+		Name  string `json:"name,omitempty" jsonschema:"list only the revisions that changed this file, named as list_files returns it; by default those of any file"`
+		Limit int    `json:"limit,omitempty" jsonschema:"the maximum number of revisions to list, up to 100; by default 20"`
 	}
 
 	writeFileArguments struct {
-		Name    string `json:"name" jsonschema:"the file, as list_files names it, or a new .yaml file of the drop-in directory"`
-		Content string `json:"content" jsonschema:"the whole of the file"`
+		Name    string `json:"name" jsonschema:"the file's name as list_files returns it, or the name of a new .yaml file in the drop-in directory"`
+		Content string `json:"content" jsonschema:"the complete new content of the file"`
 	}
 
 	applyArguments struct {
-		Plan    string `json:"plan" jsonschema:"the id of the plan to apply, as the last line of what plan returned gives it when plan is called with no arguments"`
-		Commit  bool   `json:"commit,omitempty" jsonschema:"save the configuration and its lock as a revision once it is applied, where the project is in a git repository; nothing is applied if a revision cannot be saved there"`
-		Message string `json:"message,omitempty" jsonschema:"with commit, a line that says why the change was made, for the revision; what was applied is said unless given"`
+		Plan    string `json:"plan" jsonschema:"the id of the plan to apply, which the result of plan ends with when plan is called with no arguments"`
+		Commit  bool   `json:"commit,omitempty" jsonschema:"after applying, save the configuration and its lock file as a revision, a git commit; it needs the project to be in a git repository, and nothing is applied if a revision cannot be saved"`
+		Message string `json:"message,omitempty" jsonschema:"with commit, one line saying why the change was made, used as the first line of the revision's message; by default a line that names the plan"`
 	}
 )
 
@@ -958,6 +979,22 @@ func (t *tools) stats(ctx context.Context, _ *mcp.CallToolRequest, args statsArg
 	)
 }
 
+func (t *tools) listAccounts(ctx context.Context, _ *mcp.CallToolRequest, args listAccountsArguments) (*mcp.CallToolResult, any, error) {
+	flags := []string{
+		"output", "json",
+		"compact", "true",
+	}
+	if len(args.Platforms) > 0 {
+		flags = append(flags, "platform", strings.Join(args.Platforms, ","))
+	}
+	return t.run(ctx,
+		func(c *config) command {
+			return newAccountsCommand(c)
+		},
+		flags...,
+	)
+}
+
 // resolve returns the path of a file of the configuration by the name a
 // model has for it, which is the path from where the configuration file
 // is, with slashes. Only the configuration file, the YAML files of its
@@ -1177,11 +1214,11 @@ func (t *tools) writeFile(ctx context.Context, _ *mcp.CallToolRequest, args writ
 	_, schemas := t.config.platforms()
 	if _, err := readProject(t.file, schemas); err != nil {
 		res := result(
-			fmt.Sprintf("Wrote %s, and the configuration does not read now:", args.Name),
+			fmt.Sprintf("Wrote %s, but the configuration is not valid now:", args.Name),
 			err.Error(),
 		)
 		res.IsError = true
 		return res, nil, nil
 	}
-	return result(fmt.Sprintf("Wrote %s. The configuration reads.", args.Name)), nil, nil
+	return result(fmt.Sprintf("Wrote %s. The configuration is valid.", args.Name)), nil, nil
 }

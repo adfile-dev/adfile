@@ -35,9 +35,11 @@ func TestTunnelServe(t *testing.T) {
 		expStderr string
 	}{
 		{
-			name:      "no settings to keep the key in",
-			relay:     "https://relay.example",
-			expStderr: "there is no <config> to keep the tunnel's key in: run `ad connect`\n",
+			name:  "no settings to keep the key in, and nobody to ask",
+			relay: "https://relay.example",
+			expStderr: "there is no <config> to keep the tunnel's key in, and nobody to" +
+				" ask for a passphrase to encrypt it with: set" +
+				" ADFILE_PASSPHRASE, or pass --identity\n",
 		},
 		{
 			name:      "a host and no URL",
@@ -65,7 +67,8 @@ func TestTunnelServe(t *testing.T) {
 				args: []string{
 					"tunnel", "serve", "--relay", test.relay,
 				},
-				file: test.file,
+				file:       test.file,
+				noTerminal: true,
 			})
 			if exp := 2; out.exit != exp {
 				t.Errorf("exit: %d; want %d", out.exit, exp)
@@ -228,6 +231,10 @@ func TestTunnelPair(t *testing.T) {
 		answers    []string
 		noTerminal bool
 
+		// noSettings says there is no settings file yet, as on a
+		// machine no account was connected on.
+		noSettings bool
+
 		expExit   int
 		expStderr string
 
@@ -294,6 +301,19 @@ func TestTunnelPair(t *testing.T) {
 				"\n" +
 				"  ad tunnel forget agent.example\n" +
 				"\n",
+			expGrant:    true,
+			expLocation: "https://agent.example/callback?code=",
+		},
+		{
+			name:       "the settings are made where there are none",
+			noSettings: true,
+			answers:    []string{"pass", "pass", "y", ""},
+			expStderr: "There are no settings yet: <config> is made, to keep this machine's tunnel key in.\n" +
+				"The file is encrypted with a passphrase, asked for when a command reads it.\n" +
+				"New passphrase: \n" +
+				"Repeat passphrase: \n" +
+				"Made this machine's tunnel key and saved it in <config>.\n" +
+				question + "y\n" + apply + "\n" + paired,
 			expGrant:    true,
 			expLocation: "https://agent.example/callback?code=",
 		},
@@ -370,6 +390,14 @@ func TestTunnelPair(t *testing.T) {
 			if !test.here {
 				args = append([]string{"-C", dir}, args...)
 			}
+			settings := map[string]map[string]string{
+				"tunnel": {
+					"key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+				},
+			}
+			if test.noSettings {
+				settings = nil
+			}
 			out := run(t, scenario{
 				args: args,
 				setup: func(cwd string) {
@@ -382,11 +410,7 @@ func TestTunnelPair(t *testing.T) {
 						t.Fatal(err)
 					}
 				},
-				file: map[string]map[string]string{
-					"tunnel": {
-						"key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-					},
-				},
+				file:       settings,
 				answers:    test.answers,
 				noTerminal: test.noTerminal,
 			})
