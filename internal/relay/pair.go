@@ -17,10 +17,11 @@ const maxPairMessage = 16 << 10
 // answered with the agent the code is of. From then the code is of the
 // machine's key alone, and the machine answers at [tunnel.PairAnswerPath].
 func (r *Relay) servePair(w http.ResponseWriter, hr *http.Request) {
-	m, key, ok := r.pairMessage(w, hr, tunnel.PairPath)
+	m, from, ok := r.pairMessage(w, hr, tunnel.PairPath)
 	if !ok {
 		return
 	}
+	key := from.key
 	now := r.now()
 	a := &r.auth
 	a.mu.Lock()
@@ -35,8 +36,24 @@ func (r *Relay) servePair(w http.ResponseWriter, hr *http.Request) {
 		reason = tunnel.ReasonCode
 		a.guess(key, now)
 
+	// The agent asked at the address of another endpoint: the code is
+	// a real one, typed at a machine the connector is not of, and is
+	// left for the one it is of.
+	case p.endpoint != "" && p.endpoint != from.endpoint:
+		reason = tunnel.ReasonEndpoint
+
 	default:
 		p.key = key
+		p.endpoint = from.endpoint
+		// One nonce for a pairing: the code said again is answered
+		// with the same, and changes nothing.
+		if p.nonce == "" {
+			p.nonce = rand.Text()
+		}
+	}
+	var nonce string
+	if reason == "" {
+		nonce = p.nonce
 	}
 	a.mu.Unlock()
 
@@ -44,6 +61,9 @@ func (r *Relay) servePair(w http.ResponseWriter, hr *http.Request) {
 	case "":
 	case tunnel.ReasonCodes:
 		writePairError(w, http.StatusTooManyRequests, reason)
+		return
+	case tunnel.ReasonEndpoint:
+		writePairError(w, http.StatusConflict, reason)
 		return
 	default:
 		writePairError(w, http.StatusNotFound, reason)
@@ -57,6 +77,7 @@ func (r *Relay) servePair(w http.ResponseWriter, hr *http.Request) {
 		ClientID:     p.client.ID,
 		ClientName:   p.client.Name,
 		RedirectHost: host,
+		Nonce:        nonce,
 	})
 }
 
@@ -64,7 +85,7 @@ func (r *Relay) servePair(w http.ResponseWriter, hr *http.Request) {
 // it claimed is given, or none. The person at the page is sent back to
 // the agent with it, and the code is good no longer.
 func (r *Relay) servePairAnswer(w http.ResponseWriter, hr *http.Request) {
-	m, key, ok := r.pairMessage(w, hr, tunnel.PairAnswerPath)
+	m, from, ok := r.pairMessage(w, hr, tunnel.PairAnswerPath)
 	if !ok {
 		return
 	}
@@ -72,7 +93,10 @@ func (r *Relay) servePairAnswer(w http.ResponseWriter, hr *http.Request) {
 	a := &r.auth
 	a.mu.Lock()
 	p := a.byCode[m.Code]
-	if p == nil || !now.Before(p.expires) || p.key != key {
+	// The answer is signed with the nonce of this pairing: one that
+	// was made for an earlier pairing, of the same code, is of none.
+	claimed := p != nil && p.key == from.key && p.endpoint == from.endpoint && m.Nonce == p.nonce
+	if !claimed || !now.Before(p.expires) {
 		a.mu.Unlock()
 		writePairError(w, http.StatusNotFound, tunnel.ReasonCode)
 		return
@@ -87,7 +111,7 @@ func (r *Relay) servePairAnswer(w http.ResponseWriter, hr *http.Request) {
 			clientID:    p.client.ID,
 			redirectURI: p.redirectURI,
 			challenge:   p.challenge,
-			key:         key,
+			endpoint:    p.endpoint,
 			grant:       m.Grant,
 		}
 		p.location = r.back(p.redirectURI, p.state, "code", code)
@@ -96,27 +120,57 @@ func (r *Relay) servePairAnswer(w http.ResponseWriter, hr *http.Request) {
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
+// pairer is the machine a pairing message is from.
+type pairer struct {
+	// key is the machine's key, as the relay writes one, and endpoint
+	// the id of the endpoint of it the message names.
+	key      string
+	endpoint string
+}
+
 // pairMessage reads what a machine posted to a path and returns it with
-// the machine's key, as the relay writes one, where the signature is the
-// key's. Otherwise the machine is answered and ok is false.
-func (r *Relay) pairMessage(w http.ResponseWriter, hr *http.Request, path string) (m *tunnel.PairMessage, key string, ok bool) {
+// who it is from, where the signature is the key's. Otherwise the
+// machine is answered and ok is false.
+func (r *Relay) pairMessage(w http.ResponseWriter, hr *http.Request, path string) (m *tunnel.PairMessage, from pairer, ok bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	m = new(tunnel.PairMessage)
 	body := http.MaxBytesReader(w, hr.Body, maxPairMessage)
 	if err := json.NewDecoder(body).Decode(m); err != nil {
 		http.Error(w, "the body is not a pairing message", http.StatusBadRequest)
-		return nil, "", false
+		return nil, pairer{}, false
 	}
 	if m.Algorithm != tunnel.AlgorithmEd25519 {
 		writePairError(w, http.StatusBadRequest, tunnel.ReasonAlgorithm)
-		return nil, "", false
+		return nil, pairer{}, false
 	}
 	pub, err := tunnel.DecodeKey(m.Key)
-	if err != nil || !tunnel.VerifyPair(pub, r.Host, path, m.Code, m.Grant, m.Signature) {
+	if err != nil {
 		writePairError(w, http.StatusUnauthorized, tunnel.ReasonProof)
-		return nil, "", false
+		return nil, pairer{}, false
 	}
-	return m, tunnel.EncodeKey(pub), true
+	// The id is made here, of the key that signed.
+	endpoint, err := tunnel.EndpointID(pub, m.Endpoint)
+	if err != nil {
+		writePairError(w, http.StatusBadRequest, tunnel.ReasonEndpoint)
+		return nil, pairer{}, false
+	}
+	signed := tunnel.ProvePairRequest{
+		Host:     r.Host,
+		Path:     path,
+		Endpoint: endpoint,
+		Code:     m.Code,
+		Grant:    m.Grant,
+		Nonce:    m.Nonce,
+	}
+	if !tunnel.VerifyPair(pub, signed, m.Signature) {
+		writePairError(w, http.StatusUnauthorized, tunnel.ReasonProof)
+		return nil, pairer{}, false
+	}
+	from = pairer{
+		key:      tunnel.EncodeKey(pub),
+		endpoint: endpoint,
+	}
+	return m, from, true
 }
 
 func writePairError(w http.ResponseWriter, status int, reason string) {

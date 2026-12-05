@@ -2,9 +2,16 @@ Answers an agent that speaks the Model Context Protocol on standard
 input and output: an agent on this machine starts it and gives its model
 the tools. They read, write and edit the files of the configuration,
 show the plan and the statistics, list the accounts the credentials
-reach and say which project it is. One, apply, changes an account, and
+reach and list the projects. One, apply, changes an account, and
 is refused unless this command was given --allow-apply: without it the
 agent changes nothing, and `ad apply` is a person's to run.
+
+It serves the project of the current directory, or those of the
+directories --projects names, each a path or a pattern of paths, as
+'clients/*', which is read here: of what a pattern matches, the
+directories that are projects. Every tool takes the name of a project's
+directory, which may be left out where there is one project. No two
+projects may share a name, and all are worked on with one profile.
 
 With --allow-apply the agent makes the plan it was shown, and no other,
 without anybody being asked here: what `ad apply` would make of that

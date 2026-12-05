@@ -1,10 +1,14 @@
 
-{{green "✓"}} Paired with {{.Agent.ClientName}}. The grant is stored in {{.Grants}}.
+{{green "✓"}} Paired with {{.Agent.ClientName}}. The pairing is stored in {{.Pairings}}.
 {{if .Apply}}It may apply the plan to the accounts.{{else}}It may not change the accounts: you run `ad apply`.{{end}}
 
 {{if .Serving}}The agent is answered {{bold "only"}} while this command runs.{{else}}The agent is answered {{bold "only"}} while this runs{{if not .Dir}} in the project's directory{{end}}:
 
   ad{{if .Dir}} -C {{.Dir}}{{end}} tunnel serve{{if .Relay}} --relay {{.Relay}}{{end}}{{end}}
+
+To let it in to another project, with the connector it has, there:
+
+  ad tunnel allow {{.Host}}
 
 To take it back:
 

@@ -225,7 +225,8 @@ func (c *command) Summary() string {
 
 func (c *command) Description() string {
 	return "Listens for the tunnels that `ad tunnel serve --relay` dials, each" +
-		" known by its key, and for the agents that reach them, at /mcp," +
+		" known by its key, and for the agents that reach what they" +
+		" serve, each endpoint at an address of its own under /mcp," +
 		" until it is stopped. An agent has a token the relay signed," +
 		" with one of the keys it is started with. It speaks HTTP without" +
 		" TLS: what faces the network before it, a proxy or a load" +

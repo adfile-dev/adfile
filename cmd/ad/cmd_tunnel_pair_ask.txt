@@ -1,11 +1,12 @@
 
-An agent asks to reach this project:
+An agent asks to reach {{if eq (len .Projects) 1}}this project{{else}}these projects{{end}}:
 
   Agent:      {{bold .Agent.ClientName}}
-  Project:    {{bold .Project}}
-  ID:         {{.Agent.ClientID}}
+{{range .Projects}}  Project:    {{bold .}}
+{{end}}  ID:         {{.Agent.ClientID}}
   Returns to: {{.Agent.RedirectHost}}
 
-{{grey "It will read and write the project's configuration, and see its"}}
-{{grey "plan and statistics. Changing the accounts is asked next, of its own."}}
+{{if eq (len .Projects) 1}}{{grey "It will read and write the project's configuration, and see its"}}
+{{grey "plan and statistics. Changing the accounts is asked next, of its own."}}{{else}}{{grey "It will read and write the projects' configuration, and see their"}}
+{{grey "plans and statistics. Changing the accounts is asked next, of its own."}}{{end}}
 

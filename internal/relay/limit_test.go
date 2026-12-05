@@ -132,7 +132,7 @@ func TestLimits(t *testing.T) {
 		{
 			name:   "what an agent asks",
 			method: http.MethodPost,
-			path:   MCPPath,
+			path:   MCPPath + "/aaaaaaaaaaaaaaaaaaaaaaaaaa",
 		},
 		{
 			name:   "what the pairing page asks over and over",
@@ -142,7 +142,7 @@ func TestLimits(t *testing.T) {
 		{
 			name:   "where to get a token",
 			method: http.MethodGet,
-			path:   ResourceMetadataPath,
+			path:   ResourceMetadataPath + MCPPath + "/aaaaaaaaaaaaaaaaaaaaaaaaaa",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

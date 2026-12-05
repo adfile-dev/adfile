@@ -14,19 +14,42 @@ import (
 	"github.com/gobwas/cli"
 
 	"adfile.dev/adfile/internal/relay"
+	"adfile.dev/adfile/internal/tunnel"
 )
 
 // defaultRelay is the relay a tunnel dials unless told another.
 const defaultRelay = "https://relay.adfile.dev"
 
+// tunnelEndpoint is the name of the one endpoint `ad` serves of a key:
+// an agent has one connector for a profile, and the projects are told
+// apart behind it.
+var tunnelEndpoint = []string{"adfile"}
+
+// connectorURL returns the address an agent is given as a connector, to
+// reach what a key serves through a relay.
+func connectorURL(addr relayAddress, key ed25519.PrivateKey) (string, error) {
+	id, err := tunnel.EndpointID(key.Public().(ed25519.PublicKey), tunnelEndpoint)
+	if err != nil {
+		return "", err
+	}
+	return addr.url + relay.EndpointPath(id), nil
+}
+
 // tunnelCommands are the commands of `ad tunnel`: serve answers the
-// agents, pair lets one in and forget takes that back.
+// agents, url prints where they reach it, pair lets one in, allow lets one that is paired in to
+// another project, and forget takes that back.
 func tunnelCommands(config *config) cli.Commands {
 	return cli.Commands{
 		"serve": &tunnelServeCommand{
 			config: config,
 		},
+		"url": &tunnelURLCommand{
+			config: config,
+		},
 		"pair": &tunnelPairCommand{
+			config: config,
+		},
+		"allow": &tunnelAllowCommand{
 			config: config,
 		},
 		"forget": &tunnelForgetCommand{

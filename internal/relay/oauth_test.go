@@ -63,10 +63,14 @@ func TestPairing(t *testing.T) {
 			if !strings.HasPrefix(location, test.expLocation) {
 				t.Fatalf("location: %s; want it to begin with %s", location, test.expLocation)
 			}
+			if agent.Nonce == "" {
+				t.Errorf("nonce: none; want one of the pairing")
+			}
 			exp := tunnel.Agent{
 				ClientID:     agentID,
 				ClientName:   "Agent",
 				RedirectHost: "agent.example",
+				Nonce:        agent.Nonce,
 			}
 			if *agent != exp {
 				t.Errorf("agent: %+v; want %+v", *agent, exp)
@@ -85,7 +89,9 @@ func TestPairing(t *testing.T) {
 			if act, exp := q.Get("iss"), "https://relay.example"; act != exp {
 				t.Errorf("iss: %q; want %q", act, exp)
 			}
-			status, answer := redeem(t, srv, q.Get("code"), nil)
+			status, answer := redeem(t, srv, q.Get("code"), map[string]string{
+				"resource": "https://relay.example" + EndpointPath(f.endpoint),
+			})
 			if status != http.StatusOK {
 				t.Fatalf("token status: %d; want %d", status, http.StatusOK)
 			}
@@ -97,7 +103,7 @@ func TestPairing(t *testing.T) {
 			}
 			token, _ := answer["access_token"].(string)
 
-			req, err := http.NewRequest(http.MethodPost, srv.URL+MCPPath, strings.NewReader(call(1, "echo", "hello")))
+			req, err := http.NewRequest(http.MethodPost, srv.URL+EndpointPath(f.endpoint), strings.NewReader(call(1, "echo", "hello")))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -258,7 +264,23 @@ func TestAuthorize(t *testing.T) {
 		{
 			name: "a token for another server",
 			query: map[string]string{
-				"resource": "https://other.example/mcp",
+				"resource": "https://other.example/mcp/aaaaaaaaaaaaaaaaaaaaaaaaaa",
+			},
+			expStatus:   http.StatusFound,
+			expLocation: "https://agent.example/callback?error=invalid_target&iss=https%3A%2F%2Frelay.example&state=s1",
+		},
+		{
+			name: "a token for the path with no endpoint",
+			query: map[string]string{
+				"resource": "https://relay.example/mcp",
+			},
+			expStatus:   http.StatusFound,
+			expLocation: "https://agent.example/callback?error=invalid_target&iss=https%3A%2F%2Frelay.example&state=s1",
+		},
+		{
+			name: "a token for what is no endpoint",
+			query: map[string]string{
+				"resource": "https://relay.example/mcp/adfile",
 			},
 			expStatus:   http.StatusFound,
 			expLocation: "https://agent.example/callback?error=invalid_target&iss=https%3A%2F%2Frelay.example&state=s1",
@@ -356,6 +378,14 @@ func TestTokenEndpoint(t *testing.T) {
 			expStatus: http.StatusBadRequest,
 			expError:  "invalid_target",
 		},
+		{
+			name: "a token for another endpoint than the machine let it in to",
+			form: map[string]string{
+				"resource": "https://relay.example/mcp/aaaaaaaaaaaaaaaaaaaaaaaaaa",
+			},
+			expStatus: http.StatusBadRequest,
+			expError:  "invalid_target",
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := newFixture(t, 0)
@@ -402,6 +432,10 @@ func TestPairCodes(t *testing.T) {
 
 		answer bool
 
+		// nonce is what an answer is signed with in place of the nonce
+		// the relay gave when the code was claimed.
+		nonce string
+
 		// after is how long after the pairing began the step is made.
 		after time.Duration
 
@@ -445,6 +479,29 @@ func TestPairCodes(t *testing.T) {
 				{
 					name:      "the machine claims what it answered",
 					expReason: tunnel.ReasonCode,
+				},
+			},
+		},
+		{
+			// An answer that was made for an earlier pairing, which
+			// had the same code, is of none.
+			name: "an answer is of the pairing whose nonce it is signed with",
+			steps: []step{
+				{
+					name: "the machine claims",
+				},
+				{
+					name:      "the machine answers with the nonce of another pairing",
+					answer:    true,
+					nonce:     "ANOTHERPAIRINGSNONCEOFTWENTYSIX",
+					expReason: tunnel.ReasonCode,
+				},
+				{
+					name: "the machine claims again, and is given the same nonce",
+				},
+				{
+					name:   "the machine answers",
+					answer: true,
 				},
 			},
 		},
@@ -586,6 +643,8 @@ func TestPairCodes(t *testing.T) {
 			}
 			_, page, _ := authorize(t, srv, nil)
 			_, code := pairingOf(t, page)
+			// nonce is what the relay gave the machine for the code.
+			var nonce string
 			for _, step := range test.steps {
 				now = began.Add(step.after)
 				p := f.pairer(srv)
@@ -600,14 +659,27 @@ func TestPairCodes(t *testing.T) {
 					sent = "WRONGWRG"
 				}
 				if step.answer {
+					with := nonce
+					if step.nonce != "" {
+						with = step.nonce
+					}
 					err = p.Answer(t.Context(), tunnel.AnswerRequest{
 						Code:  sent,
+						Nonce: with,
 						Grant: "g1",
 					})
 				} else {
-					_, err = p.Claim(t.Context(), tunnel.ClaimRequest{
+					var agent *tunnel.Agent
+					agent, err = p.Claim(t.Context(), tunnel.ClaimRequest{
 						Code: sent,
 					})
+					// The code said again is answered with the same.
+					if err == nil && nonce != "" && agent.Nonce != nonce {
+						t.Errorf("%s: nonce: %q; want %q", step.name, agent.Nonce, nonce)
+					}
+					if err == nil {
+						nonce = agent.Nonce
+					}
 				}
 				var act string
 				var perr *tunnel.PairError
@@ -620,6 +692,123 @@ func TestPairCodes(t *testing.T) {
 				if act != step.expReason {
 					t.Errorf("%s: reason: %q; want %q", step.name, act, step.expReason)
 				}
+			}
+		})
+	}
+}
+
+// TestPairEndpoint holds that an agent is let in to the endpoint it
+// asked at and no other: a machine of another endpoint is told so and
+// the code is left for the one it is of, and an agent that named none
+// has a token of the endpoint the machine named, good there alone.
+func TestPairEndpoint(t *testing.T) {
+	for _, test := range []struct {
+		name string
+
+		// asked is that the agent said which endpoint it wants a token
+		// of, the one the fixture's tunnel serves.
+		asked bool
+
+		// expReason is what a machine of another endpoint of the key is
+		// answered, and expStatus what the agent is at the tunnel's
+		// endpoint, with the token it has in the end.
+		expReason string
+		expStatus int
+	}{
+		{
+			name:      "the agent asked for the endpoint",
+			asked:     true,
+			expReason: tunnel.ReasonEndpoint,
+			expStatus: http.StatusOK,
+		},
+		{
+			name:      "the agent asked for none",
+			expStatus: http.StatusUnauthorized,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newFixture(t, 0)
+			srv := httptest.NewServer(f.relay.Handler(t.Context(), HandlerRequest{}))
+			defer srv.Close()
+
+			var query map[string]string
+			if test.asked {
+				query = map[string]string{
+					"resource": "https://relay.example" + EndpointPath(f.endpoint),
+				}
+			}
+			_, page, _ := authorize(t, srv, query)
+			id, code := pairingOf(t, page)
+
+			p := f.pairer(srv)
+			p.Endpoint = []string{"another"}
+			agent, err := p.Claim(t.Context(), tunnel.ClaimRequest{
+				Code: code,
+			})
+			var act string
+			var perr *tunnel.PairError
+			switch {
+			case errors.As(err, &perr):
+				act = perr.Reason
+			case err != nil:
+				t.Fatal(err)
+			}
+			if act != test.expReason {
+				t.Fatalf("reason: %q; want %q", act, test.expReason)
+			}
+			if act != "" {
+				// The code is still good at the machine it is of.
+				p = f.pairer(srv)
+				agent, err = p.Claim(t.Context(), tunnel.ClaimRequest{
+					Code: code,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			err = p.Answer(t.Context(), tunnel.AnswerRequest{
+				Code:  code,
+				Nonce: agent.Nonce,
+				Grant: "g1",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := http.Get(srv.URL + AuthorizePath + "/status?id=" + id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+			var s struct {
+				Location string `json:"location"`
+			}
+			if err := json.NewDecoder(res.Body).Decode(&s); err != nil {
+				t.Fatal(err)
+			}
+			back, err := url.Parse(s.Location)
+			if err != nil {
+				t.Fatal(err)
+			}
+			status, answer := redeem(t, srv, back.Query().Get("code"), nil)
+			if status != http.StatusOK {
+				t.Fatalf("token status: %d; want %d", status, http.StatusOK)
+			}
+			token, _ := answer["access_token"].(string)
+
+			req, err := http.NewRequest(http.MethodPost, srv.URL+EndpointPath(f.endpoint), strings.NewReader(call(1, "echo", "hello")))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("MCP-Protocol-Version", ProtocolVersion)
+			req.Header.Set("Authorization", "Bearer "+token)
+			asked, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer asked.Body.Close()
+			if asked.StatusCode != test.expStatus {
+				t.Errorf("status: %d; want %d", asked.StatusCode, test.expStatus)
 			}
 		})
 	}
@@ -685,16 +874,22 @@ func TestMetadata(t *testing.T) {
 		exp  string
 	}{
 		{
-			name: "the protected resource",
-			path: "/.well-known/oauth-protected-resource",
+			// An endpoint's is said whether or not a tunnel serves it:
+			// the relay has no list of them.
+			name: "the protected resource, by the path of the endpoint",
+			path: "/.well-known/oauth-protected-resource/mcp/aaaaaaaaaaaaaaaaaaaaaaaaaa",
 			exp: `{"authorization_servers":["https://relay.example"],"bearer_methods_supported":["header"],` +
-				`"resource":"https://relay.example/mcp"}`,
+				`"resource":"https://relay.example/mcp/aaaaaaaaaaaaaaaaaaaaaaaaaa"}`,
 		},
 		{
-			name: "the protected resource, by the path of the endpoint",
-			path: "/.well-known/oauth-protected-resource/mcp",
-			exp: `{"authorization_servers":["https://relay.example"],"bearer_methods_supported":["header"],` +
-				`"resource":"https://relay.example/mcp"}`,
+			name: "the protected resource of what is no endpoint",
+			path: "/.well-known/oauth-protected-resource/mcp/adfile",
+			exp:  "404 page not found",
+		},
+		{
+			name: "the protected resource of no endpoint",
+			path: "/.well-known/oauth-protected-resource",
+			exp:  "404 page not found",
 		},
 		{
 			name: "the authorization server",
@@ -779,7 +974,6 @@ func authorize(t *testing.T, srv *httptest.Server, query map[string]string) (int
 		"state":                 "s1",
 		"code_challenge":        base64.RawURLEncoding.EncodeToString(challenge[:]),
 		"code_challenge_method": "S256",
-		"resource":              "https://relay.example/mcp",
 	}
 	maps.Copy(all, query)
 	q := make(url.Values)
@@ -824,9 +1018,10 @@ func pairingOf(t *testing.T, page string) (id, code string) {
 // at a server of the relay's.
 func (f *fixture) pairer(srv *httptest.Server) *tunnel.Pairer {
 	return &tunnel.Pairer{
-		Key:  f.private,
-		URL:  srv.URL,
-		Host: f.relay.Host,
+		Key:      f.private,
+		Endpoint: testName,
+		URL:      srv.URL,
+		Host:     f.relay.Host,
 	}
 }
 
@@ -836,7 +1031,10 @@ func (f *fixture) pairer(srv *httptest.Server) *tunnel.Pairer {
 // the machine was told of and that address.
 func (f *fixture) pairOnce(t *testing.T, srv *httptest.Server, grant string) (*tunnel.Agent, string) {
 	t.Helper()
-	status, page, _ := authorize(t, srv, nil)
+	// The agent asks at the endpoint's address, and says so.
+	status, page, _ := authorize(t, srv, map[string]string{
+		"resource": "https://relay.example" + EndpointPath(f.endpoint),
+	})
 	if status != http.StatusOK {
 		t.Fatalf("authorize status: %d; want %d", status, http.StatusOK)
 	}
@@ -850,6 +1048,7 @@ func (f *fixture) pairOnce(t *testing.T, srv *httptest.Server, grant string) (*t
 	}
 	err = p.Answer(t.Context(), tunnel.AnswerRequest{
 		Code:  code,
+		Nonce: agent.Nonce,
 		Grant: grant,
 	})
 	if err != nil {
@@ -879,7 +1078,6 @@ func redeem(t *testing.T, srv *httptest.Server, code string, form map[string]str
 		"client_id":     agentID,
 		"redirect_uri":  agentRedirect,
 		"code_verifier": agentVerifier,
-		"resource":      "https://relay.example/mcp",
 	}
 	maps.Copy(all, form)
 	values := make(url.Values)

@@ -1,6 +1,7 @@
 // Package relay is the relay's end of a tunnel: it keeps the tunnels that
-// are connected now, each by its key, and passes an agent's request on to
-// one. It knows nothing of what is asked. The design is docs/tunnel.md.
+// are connected now, each by the endpoints it serves, and passes an
+// agent's request on to the one that serves the endpoint asked. It knows
+// nothing of what is asked. The design is docs/tunnel.md.
 package relay
 
 import (
@@ -8,6 +9,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -77,6 +79,8 @@ type Relay struct {
 	// Zero means the address a request came from.
 	AddrHeader string
 
+	// tunnels are the connections by the id of each endpoint they
+	// serve.
 	mu      sync.Mutex
 	tunnels map[string]*conn
 
@@ -91,8 +95,9 @@ func (r *Relay) timeout() time.Duration {
 }
 
 // ServeTunnel has a tunnel prove its key on a connection, and then keeps
-// it as that key's until the connection ends or ctx is done. It closes
-// the connection. A tunnel that proves a key another has replaces it.
+// it as the one that serves the endpoints it named until the connection
+// ends or ctx is done. It closes the connection. A tunnel that serves an
+// endpoint another does replaces that one, whole.
 func (r *Relay) ServeTunnel(ctx context.Context, c tunnel.Conn) error {
 	stop := context.AfterFunc(ctx, func() {
 		c.Close()
@@ -107,7 +112,7 @@ func (r *Relay) ServeTunnel(ctx context.Context, c tunnel.Conn) error {
 	}
 	defer close(t.gone)
 
-	key, err := r.prove(t)
+	endpoints, err := r.prove(t)
 	if err != nil {
 		return err
 	}
@@ -115,16 +120,24 @@ func (r *Relay) ServeTunnel(ctx context.Context, c tunnel.Conn) error {
 	if r.tunnels == nil {
 		r.tunnels = make(map[string]*conn)
 	}
-	old := r.tunnels[key]
-	r.tunnels[key] = t
+	var replaced []*conn
+	for _, id := range endpoints {
+		old := r.tunnels[id]
+		if old != nil && !slices.Contains(replaced, old) {
+			replaced = append(replaced, old)
+		}
+		r.tunnels[id] = t
+	}
 	r.mu.Unlock()
-	if old != nil {
+	for _, old := range replaced {
 		old.bye(tunnel.ReasonReplaced)
 	}
 	defer func() {
 		r.mu.Lock()
-		if r.tunnels[key] == t {
-			delete(r.tunnels, key)
+		for _, id := range endpoints {
+			if r.tunnels[id] == t {
+				delete(r.tunnels, id)
+			}
 		}
 		r.mu.Unlock()
 	}()
@@ -150,8 +163,9 @@ func (r *Relay) ServeTunnel(ctx context.Context, c tunnel.Conn) error {
 	}
 }
 
-// prove returns the key a tunnel proved to have.
-func (r *Relay) prove(t *conn) (string, error) {
+// prove returns the ids of the endpoints a tunnel serves, once it proved
+// to have the key they are of.
+func (r *Relay) prove(t *conn) ([]string, error) {
 	// A connection that says nothing is not kept.
 	timer := time.AfterFunc(r.timeout(), func() {
 		t.conn.Close()
@@ -165,33 +179,57 @@ func (r *Relay) prove(t *conn) (string, error) {
 		Version: tunnel.Version,
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	auth, err := t.conn.Read()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if auth.Type != tunnel.TypeAuth {
 		t.bye(tunnel.ReasonProof)
-		return "", errors.New("relay: the tunnel did not prove a key")
+		return nil, errors.New("relay: the tunnel did not prove a key")
 	}
 	if auth.Algorithm != tunnel.AlgorithmEd25519 {
 		t.bye(tunnel.ReasonAlgorithm)
-		return "", errors.New("relay: the key is of an algorithm not taken")
+		return nil, errors.New("relay: the key is of an algorithm not taken")
 	}
 	key, err := tunnel.DecodeKey(auth.Key)
-	if err != nil || !tunnel.Verify(key, r.Host, nonce, auth.Signature) {
+	if err != nil {
 		t.bye(tunnel.ReasonProof)
-		return "", errors.New("relay: the proof is not of the key")
+		return nil, errors.New("relay: the proof is not of the key")
 	}
-	// The key is kept as it is written by the relay, and not as it came.
-	return tunnel.EncodeKey(key), nil
+	// The ids are made here, of the key that is proved: a tunnel serves
+	// no endpoint of another's key, whatever it names.
+	if len(auth.Endpoints) == 0 || len(auth.Endpoints) > tunnel.MaxEndpoints {
+		t.bye(tunnel.ReasonEndpoint)
+		return nil, errors.New("relay: the tunnel serves no endpoint, or too many")
+	}
+	ids := make([]string, len(auth.Endpoints))
+	for i, name := range auth.Endpoints {
+		id, err := tunnel.EndpointID(key, name)
+		if err != nil || slices.Contains(ids[:i], id) {
+			t.bye(tunnel.ReasonEndpoint)
+			return nil, errors.New("relay: the tunnel named what is no endpoint")
+		}
+		ids[i] = id
+	}
+	proof := tunnel.ProveRequest{
+		Host:      r.Host,
+		Nonce:     nonce,
+		Endpoints: ids,
+	}
+	if !tunnel.Verify(key, proof, auth.Signature) {
+		t.bye(tunnel.ReasonProof)
+		return nil, errors.New("relay: the proof is not of the key")
+	}
+	return ids, nil
 }
 
 // DoRequest is a request to pass on to a tunnel.
 type DoRequest struct {
-	// Key is the tunnel's public key, as [tunnel.EncodeKey] writes it.
-	Key string
+	// Endpoint is the id of the endpoint asked, as [tunnel.EndpointID]
+	// makes it.
+	Endpoint string
 
 	// Grant is the grant the agent's token is of.
 	Grant string
@@ -218,7 +256,7 @@ type DoRequest struct {
 // told of.
 func (r *Relay) Do(ctx context.Context, req DoRequest) (json.RawMessage, error) {
 	r.mu.Lock()
-	t := r.tunnels[req.Key]
+	t := r.tunnels[req.Endpoint]
 	r.mu.Unlock()
 	if t == nil {
 		return nil, ErrAway
@@ -229,6 +267,7 @@ func (r *Relay) Do(ctx context.Context, req DoRequest) (json.RawMessage, error) 
 	err := t.write(&tunnel.Message{
 		Type:     tunnel.TypeRequest,
 		ID:       id,
+		Endpoint: req.Endpoint,
 		Grant:    req.Grant,
 		Protocol: req.Protocol,
 		Message:  req.Message,

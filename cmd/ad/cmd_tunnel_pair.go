@@ -29,10 +29,10 @@ type tunnelPairText struct {
 	Agent *tunnel.Agent
 	Host  string
 
-	// Project is the project's directory, and Grants the file the
-	// answer is kept in.
-	Project string
-	Grants  string
+	// Projects are the directories of the projects the agent is let in
+	// to, and Pairings the file the pairing is kept in, the profile's.
+	Projects []string
+	Pairings string
 
 	// Dir is the directory -C named, as it was written. It is optional.
 	//
@@ -108,7 +108,11 @@ func (c *tunnelPairCommand) Run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	grants, err := openGrants(cfg.file)
+	pairings, err := openPairings(cfg.path)
+	if err != nil {
+		return err
+	}
+	project, err := openGrants(cfg.file)
 	if err != nil {
 		return err
 	}
@@ -117,11 +121,14 @@ func (c *tunnelPairCommand) Run(ctx context.Context, args []string) error {
 		return err
 	}
 	p, err := cfg.pair(ctx, pairRequest{
-		Code:   code,
-		Relay:  c.relay,
-		Addr:   addr,
-		Key:    key,
-		Grants: grants,
+		Code:     code,
+		Relay:    c.relay,
+		Addr:     addr,
+		Key:      key,
+		Pairings: pairings,
+		Projects: []*grants{
+			project,
+		},
 	})
 	if err != nil || p == nil {
 		return err
@@ -137,7 +144,7 @@ func typedCode(s string) string {
 }
 
 // pairRequest is a pairing to make: the code of the agent, and the
-// machine's key and the project's grants, which are open.
+// profile's key and grants, which are open.
 type pairRequest struct {
 	Code string
 
@@ -145,20 +152,29 @@ type pairRequest struct {
 	Relay string
 	Addr  relayAddress
 
-	Key    ed25519.PrivateKey
-	Grants *grants
+	// Key is the profile's key, and Pairings the grants of it.
+	Key      ed25519.PrivateKey
+	Pairings *grants
+
+	// Projects are the grants of the projects the agent is let in to,
+	// each a project's own.
+	Projects []*grants
 
 	// Serving says that the command that pairs then serves the agent
 	// itself, so that a person is told of no other to run.
 	Serving bool
 }
 
-// pairing is an agent a person let in to the project, with the grant
+// pairing is an agent a person let in to some projects, with the grant
 // kept, that the relay is not told of yet.
 type pairing struct {
 	config *config
 	pairer *tunnel.Pairer
-	grants *grants
+
+	// pairings are the profile's grants, and projects those of the
+	// projects, which all have the grant.
+	pairings *grants
+	projects []*grants
 
 	// host is the relay's, code the agent's and id the grant's.
 	host string
@@ -173,14 +189,14 @@ type pairing struct {
 // they gave none, with the relay told so.
 func (cfg *config) pair(ctx context.Context, req pairRequest) (*pairing, error) {
 	var (
-		addr   = req.Addr
-		code   = req.Code
-		grants = req.Grants
+		addr = req.Addr
+		code = req.Code
 	)
 	pairer := &tunnel.Pairer{
-		Key:  req.Key,
-		URL:  addr.url,
-		Host: addr.host,
+		Key:      req.Key,
+		Endpoint: tunnelEndpoint,
+		URL:      addr.url,
+		Host:     addr.host,
 	}
 	agent, err := pairer.Claim(ctx, tunnel.ClaimRequest{
 		Code: code,
@@ -189,11 +205,13 @@ func (cfg *config) pair(ctx context.Context, req pairRequest) (*pairing, error) 
 		return nil, pairError(addr.host, err)
 	}
 	said := tunnelPairText{
-		Agent:   agent,
-		Host:    tunnel.AgentHost(agent.ClientID),
-		Project: grants.dir,
-		Grants:  grants.path,
-		Serving: req.Serving,
+		Agent:    agent,
+		Host:     tunnel.AgentHost(agent.ClientID),
+		Pairings: req.Pairings.path,
+		Serving:  req.Serving,
+	}
+	for _, grants := range req.Projects {
+		said.Projects = append(said.Projects, grants.dir)
 	}
 	if req.Relay != defaultRelay {
 		said.Relay = req.Relay
@@ -217,7 +235,8 @@ func (cfg *config) pair(ctx context.Context, req pairRequest) (*pairing, error) 
 		tell, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
 		aerr := pairer.Answer(tell, tunnel.AnswerRequest{
-			Code: code,
+			Code:  code,
+			Nonce: agent.Nonce,
 		})
 		if err != nil {
 			return nil, err
@@ -248,22 +267,33 @@ func (cfg *config) pair(ctx context.Context, req pairRequest) (*pairing, error) 
 	}
 	// The grant is kept before the relay knows of it: a token is of no
 	// grant this machine does not have.
-	id, err := grants.Add(addRequest{
+	id, err := req.Pairings.Add(addRequest{
 		ClientID: agent.ClientID,
-		Apply:    said.Apply,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &pairing{
-		config: cfg,
-		pairer: pairer,
-		grants: grants,
-		host:   addr.host,
-		code:   code,
-		id:     id,
-		said:   said,
-	}, nil
+	p := &pairing{
+		config:   cfg,
+		pairer:   pairer,
+		pairings: req.Pairings,
+		projects: req.Projects,
+		host:     addr.host,
+		code:     code,
+		id:       id,
+		said:     said,
+	}
+	for _, grants := range req.Projects {
+		_, err := grants.Add(addRequest{
+			ID:       id,
+			ClientID: agent.ClientID,
+			Allow:    allowed(said.Apply),
+		})
+		if err != nil {
+			return nil, errors.Join(err, p.drop())
+		}
+	}
+	return p, nil
 }
 
 // answer tells the relay of the grant, which sends the person at its
@@ -272,6 +302,7 @@ func (cfg *config) pair(ctx context.Context, req pairRequest) (*pairing, error) 
 func (p *pairing) answer(ctx context.Context) error {
 	err := p.pairer.Answer(ctx, tunnel.AnswerRequest{
 		Code:  p.code,
+		Nonce: p.said.Agent.Nonce,
 		Grant: p.id,
 	})
 	if err != nil {
@@ -286,9 +317,16 @@ func (p *pairing) answer(ctx context.Context) error {
 	})
 }
 
-// drop takes back the grant of a pairing the relay was not told of.
+// drop takes back the grant of a pairing the relay was not told of,
+// from the profile and from the projects.
 func (p *pairing) drop() error {
-	return p.grants.Remove(p.id)
+	errs := []error{
+		p.pairings.Remove(p.id),
+	}
+	for _, grants := range p.projects {
+		errs = append(errs, grants.Remove(p.id))
+	}
+	return errors.Join(errs...)
 }
 
 // pairError returns the error of a pairing a relay did not take, as a
@@ -312,6 +350,14 @@ func pairError(host string, err error) error {
 		return fmt.Errorf(
 			"relay %q: too many codes from this machine were of no agent:"+
 				" try again in a few minutes",
+			host,
+		)
+	case tunnel.ReasonEndpoint:
+		return fmt.Errorf(
+			"relay %q: that code is of an agent that was given another"+
+				" address than the one `ad tunnel serve` prints here:"+
+				" that of another profile, or of another machine. Give"+
+				" the agent this one's, or run this with that profile",
 			host,
 		)
 	}

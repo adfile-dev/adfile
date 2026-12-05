@@ -35,6 +35,10 @@ type PairMessage struct {
 	Algorithm string `json:"algorithm"`
 	Key       string `json:"key"`
 
+	// Endpoint is the name of the endpoint the agent is to be let in
+	// to, which may be of no words.
+	Endpoint []string `json:"endpoint"`
+
 	// Code is the pairing code.
 	Code string `json:"code"`
 
@@ -43,6 +47,10 @@ type PairMessage struct {
 	//
 	// Zero means the agent is given none.
 	Grant string `json:"grant,omitempty"`
+
+	// Nonce is what the relay answered the code with ([Agent]), at
+	// [PairAnswerPath].
+	Nonce string `json:"nonce,omitempty"`
 
 	// Signature is the key's, as [ProvePair] makes it.
 	Signature string `json:"signature"`
@@ -58,13 +66,18 @@ type Agent struct {
 	// RedirectHost is the host the person is sent back to, with what
 	// lets the agent in.
 	RedirectHost string `json:"redirect_host"`
+
+	// Nonce is the relay's, made for this pairing when its code was
+	// typed at a machine: the answer is signed with it, so that an
+	// answer is of one pairing and of no later one with the same code.
+	Nonce string `json:"nonce"`
 }
 
 // PairError is the error of a pairing the relay did not take, and what
 // the relay answers one with, as JSON.
 type PairError struct {
-	// Reason is [ReasonCode], [ReasonCodes], [ReasonProof] or
-	// [ReasonAlgorithm].
+	// Reason is [ReasonCode], [ReasonCodes], [ReasonProof],
+	// [ReasonAlgorithm] or [ReasonEndpoint].
 	Reason string `json:"reason"`
 }
 
@@ -77,34 +90,56 @@ func (e *PairError) Error() string {
 // anything else the key signs, a tunnel's proof too.
 const pairContext = "adfile tunnel pair v1\n"
 
-// ProvePair signs what a machine posts to a relay's path: the code and
-// the grant, and the host the relay is reached at. There is no nonce:
-// the code is the relay's own, is good once and not for long.
-func ProvePair(key ed25519.PrivateKey, host, path, code, grant string) string {
-	sig := ed25519.Sign(key, pairText(host, path, code, grant))
+// ProvePairRequest is what a machine's signature of a pairing is of.
+type ProvePairRequest struct {
+	// Host is the host the relay is reached at, and Path the path of
+	// it that is posted to.
+	Host string
+	Path string
+
+	// Endpoint is the id of the endpoint the agent is let in to.
+	Endpoint string
+
+	Code  string
+	Grant string
+
+	// Nonce is the relay's of the pairing, in an answer. It is
+	// optional.
+	//
+	// Zero means the code is said, and nothing is answered yet.
+	Nonce string
+}
+
+// ProvePair signs what a machine posts to a relay's path. A code is
+// said with no nonce, as saying it again changes nothing; an answer is
+// signed with the one the relay gave for the code.
+func ProvePair(key ed25519.PrivateKey, req ProvePairRequest) string {
+	sig := ed25519.Sign(key, pairText(req))
 	return base64.RawURLEncoding.EncodeToString(sig)
 }
 
 // VerifyPair reports whether proof is the key's, of what [ProvePair]
 // signs.
-func VerifyPair(key ed25519.PublicKey, host, path, code, grant, proof string) bool {
+func VerifyPair(key ed25519.PublicKey, req ProvePairRequest, proof string) bool {
 	sig, err := base64.RawURLEncoding.DecodeString(proof)
 	if err != nil {
 		return false
 	}
-	return ed25519.Verify(key, pairText(host, path, code, grant), sig)
+	return ed25519.Verify(key, pairText(req), sig)
 }
 
-func pairText(host, path, code, grant string) []byte {
+func pairText(req ProvePairRequest) []byte {
 	return []byte(pairContext + strings.Join([]string{
-		AlgorithmEd25519, host, path, code, grant,
+		AlgorithmEd25519, req.Host, req.Path, req.Endpoint, req.Code, req.Grant, req.Nonce,
 	}, "\n"))
 }
 
 // Pairer pairs a machine with agents at a relay.
 type Pairer struct {
-	// Key is the tunnel's key, whose public half a token is of.
-	Key ed25519.PrivateKey
+	// Key is the tunnel's key, and Endpoint the name of the endpoint
+	// of it an agent is let in to, which a token is then of.
+	Key      ed25519.PrivateKey
+	Endpoint []string
 
 	// URL is the relay's address, as https://relay.example, and Host
 	// the host in it, which the signatures cover.
@@ -142,6 +177,9 @@ func (p *Pairer) Claim(ctx context.Context, req ClaimRequest) (*Agent, error) {
 type AnswerRequest struct {
 	Code string
 
+	// Nonce is what the relay answered the code with ([Agent]).
+	Nonce string
+
 	// Grant is the id of the grant made for the agent. It is optional.
 	//
 	// Zero means the agent is given none.
@@ -155,15 +193,31 @@ func (p *Pairer) Answer(ctx context.Context, req AnswerRequest) error {
 	return p.post(ctx, PairAnswerPath, &PairMessage{
 		Code:  req.Code,
 		Grant: req.Grant,
+		Nonce: req.Nonce,
 	}, nil)
 }
 
 // post signs a message and posts it to a path of the relay, and reads
 // the answer into v unless it is nil.
 func (p *Pairer) post(ctx context.Context, path string, m *PairMessage, v any) error {
+	public := p.Key.Public().(ed25519.PublicKey)
+	endpoint, err := EndpointID(public, p.Endpoint)
+	if err != nil {
+		return err
+	}
 	m.Algorithm = AlgorithmEd25519
-	m.Key = EncodeKey(p.Key.Public().(ed25519.PublicKey))
-	m.Signature = ProvePair(p.Key, p.Host, path, m.Code, m.Grant)
+	m.Key = EncodeKey(public)
+	// A name of no words is written as a list of none, and not left
+	// out.
+	m.Endpoint = append([]string{}, p.Endpoint...)
+	m.Signature = ProvePair(p.Key, ProvePairRequest{
+		Host:     p.Host,
+		Path:     path,
+		Endpoint: endpoint,
+		Code:     m.Code,
+		Grant:    m.Grant,
+		Nonce:    m.Nonce,
+	})
 	body, err := json.Marshal(m)
 	if err != nil {
 		return err

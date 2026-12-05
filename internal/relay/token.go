@@ -1,7 +1,6 @@
 package relay
 
 import (
-	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -26,16 +25,19 @@ const (
 	// tokenContext keeps the HMAC of a token from being one of anything
 	// else the key signs.
 	tokenContext = "adfile relay token v1\n"
+
+	// endpointSize is the bytes of an endpoint's id in a token.
+	endpointSize = 16
 )
 
-// Token is what an access token says: the tunnel an agent may reach, and
-// the grant the machine of the tunnel gave it. Only the relay reads one,
-// so it has no standard's format: the number of the key, when it expires,
-// the tunnel's key, the grant, and an HMAC of them and of the relay's
-// host, in base64.
+// Token is what an access token says: the endpoint an agent may reach,
+// and the grant the machine that serves it gave the agent. Only the relay
+// reads one, so it has no standard's format: the number of the key, when
+// it expires, the endpoint's id, the grant, and an HMAC of them and of
+// the relay's host, in base64.
 type Token struct {
-	// Key is the tunnel's public key, as [tunnel.EncodeKey] writes it.
-	Key string
+	// Endpoint is the endpoint's id, as [tunnel.EndpointID] makes it.
+	Endpoint string
 
 	// Grant is the id of the grant.
 	Grant string
@@ -47,9 +49,9 @@ type Token struct {
 // Sign returns a token for a relay at a host, signed with the signing
 // key. A token made for one host is not good at another.
 func (s *Signing) Sign(host string, t Token) (string, error) {
-	key, err := tunnel.DecodeKey(t.Key)
-	if err != nil {
-		return "", err
+	endpoint, ok := tunnel.DecodeEndpointID(t.Endpoint)
+	if !ok || len(endpoint) != endpointSize {
+		return "", errors.New("relay: malformed endpoint id")
 	}
 	if len(t.Grant) == 0 || len(t.Grant) > maxGrantLen {
 		return "", errors.New("relay: a grant's id is of 1 to 255 bytes")
@@ -58,10 +60,10 @@ func (s *Signing) Sign(host string, t Token) (string, error) {
 	if !has {
 		return "", errors.New("relay: no signing key")
 	}
-	b := make([]byte, 0, 1+8+len(key)+1+len(t.Grant)+macSize)
+	b := make([]byte, 0, 1+8+len(endpoint)+1+len(t.Grant)+macSize)
 	b = append(b, s.Key)
 	b = binary.BigEndian.AppendUint64(b, uint64(t.Expires.Unix()))
-	b = append(b, key...)
+	b = append(b, endpoint...)
 	b = append(b, byte(len(t.Grant)))
 	b = append(b, t.Grant...)
 	b = append(b, mac(secret, host, b)...)
@@ -74,7 +76,7 @@ func (s *Signing) Sign(host string, t Token) (string, error) {
 func (s *Signing) Verify(host, token string, now time.Time) (Token, error) {
 	// A token is no longer than its longest grant makes it.
 	const (
-		minSize = 1 + 8 + ed25519.PublicKeySize + 1 + 1 + macSize
+		minSize = 1 + 8 + endpointSize + 1 + 1 + macSize
 		maxSize = minSize - 1 + maxGrantLen
 	)
 	if len(token) > base64.RawURLEncoding.EncodedLen(maxSize) {
@@ -91,17 +93,17 @@ func (s *Signing) Verify(host, token string, now time.Time) (Token, error) {
 	}
 	// What follows was written by this relay, and is as Sign made it.
 	var (
-		expires = time.Unix(int64(binary.BigEndian.Uint64(body[1:9])), 0)
-		key     = body[9 : 9+ed25519.PublicKeySize]
-		grant   = body[9+ed25519.PublicKeySize+1:]
+		expires  = time.Unix(int64(binary.BigEndian.Uint64(body[1:9])), 0)
+		endpoint = body[9 : 9+endpointSize]
+		grant    = body[9+endpointSize+1:]
 	)
 	if !now.Before(expires) {
 		return Token{}, ErrToken
 	}
 	return Token{
-		Key:     tunnel.EncodeKey(key),
-		Grant:   string(grant),
-		Expires: expires,
+		Endpoint: tunnel.EncodeEndpointID(endpoint),
+		Grant:    string(grant),
+		Expires:  expires,
 	}, nil
 }
 

@@ -154,7 +154,8 @@ the first as the asset's, the rest as copies (`adfile.AssetCopyPath`).
 - `.adfile/` in a project is what `ad` keeps of it on this machine: no
   configuration, no credential, and nothing committed, as the directory
   has a `.gitignore` of `*` written with it. Today that is
-  `tunnel.yaml`, the agents let in to the project, and `profile`, the
+  `tunnel.yaml`, which of the agents paired with the profile are let
+  in to the project and what each may call there, and `profile`, the
   name of the settings it is worked on with. No tool of an
   agent's reaches it.
 - The configuration is `adfile.yaml`, which may be absent, plus every
@@ -317,18 +318,31 @@ Protocol, on standard input and output. The protocol is the official
 library's, `github.com/modelcontextprotocol/go-sdk`, and no code of ours:
 which revisions are spoken is the library's to say, and whatever else is
 to carry the messages is one of its transports or implements its
-`Transport`. The tools are in `cmd/ad` (`tools.server` registers them);
+`Transport`. The tools are in `cmd/ad` (`served.server` registers them);
 their arguments are structs whose `jsonschema` tags are what a model is
-told. `plan`, `stats` and `list_accounts` (`ad accounts`) run the command a person has, with its
+told. It serves the project of the current directory, or those of the
+directories `--projects` names (`--projects clients/acme,'clients/z*'`,
+with commas between, and no argument), each a
+path or a pattern of paths that `ad` reads itself, as an agent starts
+a command with no shell: of what a pattern matches, the directories
+that are projects (`config.servedFiles`). A project is named to an
+agent by the name of its directory and by no path, so two of one name
+are refused, and the projects are worked on with one profile: the one
+`--profile` names, or else the one they all remember, and where they
+remember different ones nothing is served. Every tool of a project
+takes its name as `project` (`route`), which may be left out where
+the agent may use one project alone; nothing is remembered between
+calls. `plan`, `stats` and `list_accounts` (`ad accounts`) run the command a person has, with its
 flags and no terminal, and return what it printed; `list_files`,
 `read_file`, `write_file` and `edit_file` reach the configuration file,
 the YAML files of its drop-in directory and the lock, which is not
 written. `write_file` replaces a file whole; `edit_file` replaces
 pieces of one, each a text that is to be in the file once, as it is
 written, and makes all of its edits or none (`findOnce`), and says the
-lines it changed. `project` says what the agent is connected to: the
-name of the project's directory and no path, the profile, the accounts
-the configuration names, and whether the agent may apply. Tools that
+lines it changed. `list_projects` says what the agent may use: the
+profile, and of each project the name of its directory and no path,
+the accounts the configuration names, and whether the agent may apply
+there. Tools that
 only read run together; one that writes a file runs alone. The tools are the same
 on every machine, and each has a title and every hint of its
 annotations, as those that list an agent's tools once for all its users
@@ -346,7 +360,11 @@ allowed to: at the pairing, where it is asked of its own and takes a
 phrase to type that says what it may cost (`applyPhrase`), kept with
 the grant, or with `ad mcp --allow-apply` for an agent on this
 machine. It is a tool everywhere
-and says so where it is not allowed. It makes the plan whose id it is
+and says so where it is not allowed. Through a tunnel it is the tunnel
+that answers so: a grant is asked of every call by the tool's name
+(`tunnel.Endpoint.Allows`), a call it does not allow never reaches the
+server, and the list of tools is not changed. A tool is every agent's
+unless it is in `gatedTools`, which a grant names in `allow`. It makes the plan whose id it is
 given and no other: `plan`, called with no arguments, says the id after
 the plan (`planID`, of what the plan prints), and a plan that reads
 otherwise by then is not applied; that is `ad apply --plan-id`, which
@@ -389,8 +407,21 @@ is the token. The
 design of reaching the same tools from elsewhere is `docs/tunnel.md`.
 
 **`ad tunnel serve`** serves the same tools to agents elsewhere, through a
-relay it dials (`--relay`, a URL), until it is stopped. It asks nothing
-once it serves. The relay is a command of
+relay it dials (`--relay`, a URL), until it is stopped, and takes
+`--projects` as `ad mcp` does. It asks nothing
+once it serves. What a relay passes on is to an endpoint: one MCP
+server behind a key, named by a list of words, whose id is a hash of
+the two (`tunnel.EndpointID`) and whose address at the relay is
+`/mcp/<id>`. A relay keeps no list of them and files a connection
+under the ids of what it says it serves; a token is of one endpoint
+and is refused at another. `ad` has one endpoint of a key, named
+`adfile` (`tunnelEndpoint`), so an agent has one connector for a
+profile and the projects are told apart by the tools; the command
+prints the address, and `ad tunnel url` prints it with nothing served
+and no relay reached, so that a connector can be added before a tunnel
+runs and `ad tunnel serve --pair-code` be the one command after. The two packages know no profile, project or
+tool, as they are to be a library of their own: they are given a key,
+endpoints and what answers whether a grant is had. The relay is a command of
 its own, `adrelay` (`cmd/adrelay`), that anyone may run and that knows
 nothing of the tools. The protocol between the two is ours and is in
 `internal/tunnel`, with the machine's end; the relay's end is
@@ -412,12 +443,22 @@ and no part of the tunnel's connection, so a tunnel that runs is not
 touched and one need not run. `ad tunnel serve --pair-code <code>` is the
 two in one command: the person is asked first, the relay is dialed, and
 the relay is told their answer once it passes requests here
-(`pairing.answer`), so that the agent is answered from its first. The key is the machine's and the grant is
-the project's: it is kept in the project's `.adfile/tunnel.yaml`, in
-the clear, as it is no credential, until `ad tunnel forget <host>...`
-there, which opens no settings. A tunnel serving another project does
-not have it; one that runs reads the file again when it was written,
-so either reaches it.
+(`pairing.answer`), so that the agent is answered from its first. The
+key is the profile's, and so is the grant a pairing makes: the grants
+of a key are kept beside its settings, in `tunnel.yaml`, in the clear,
+as they are no credential. Which of them may enter a project, and
+which gated tools each may call there (`allow: [apply]`), is the
+project's, in its `.adfile/tunnel.yaml`: `ad tunnel pair` lets the agent in to the
+project it is run in, `ad tunnel serve --pair-code` to those it
+serves, and `ad tunnel allow <host>...` lets agents that are paired in
+to another project, asking what a pairing asks and reaching no relay,
+so that an agent keeps its connector. `ad tunnel forget <host>...`
+takes a project's back, and with `--all` the pairing; neither it nor
+`allow` opens the settings. A grant the profile no longer has enters
+nothing, whatever a project keeps. An agent is answered for the
+projects it was let in to and is told of no other; a tunnel that runs
+reads a file of grants again when it was written, so each of these
+reaches it.
 A relay's `--agents` is which agents it pairs with: the hosts of their
 client ids or globs of them, each of a whole host (`chatgpt.com`), with
 no shorter name for any. What is built and what is not is the first

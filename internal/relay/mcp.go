@@ -12,10 +12,13 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"adfile.dev/adfile/internal/tunnel"
 )
 
 const (
-	// MCPPath is where an agent reaches a relay.
+	// MCPPath is what the address an agent reaches an endpoint at
+	// begins with: the endpoint's id follows it ([EndpointPath]).
 	MCPPath = "/mcp"
 
 	// ProtocolVersion is the latest revision of MCP a relay speaks, in
@@ -48,8 +51,26 @@ const (
 	codeTimeout            = -32011
 )
 
+// EndpointPath returns the path of a relay an agent reaches an endpoint
+// at, by the endpoint's id.
+func EndpointPath(id string) string {
+	return MCPPath + "/" + id
+}
+
+// serveNoEndpoint answers an agent that asks at the path alone, as one
+// did before an endpoint had an address of its own.
+func serveNoEndpoint(w http.ResponseWriter, _ *http.Request) {
+	http.Error(w,
+		"There is no MCP server at this address: add the address that"+
+			" `ad tunnel serve` prints, which ends with the id of what"+
+			" it serves.",
+		http.StatusNotFound,
+	)
+}
+
 // serveMCP answers an agent: a request that has a token of this relay's
-// is passed on to the tunnel the token is of, and nothing else is.
+// for the endpoint asked is passed on to the tunnel that serves it, and
+// nothing else is.
 func (r *Relay) serveMCP(w http.ResponseWriter, hr *http.Request, log *slog.Logger) {
 	start := time.Now()
 	status := r.passOn(w, hr)
@@ -72,9 +93,15 @@ func (r *Relay) passOn(w http.ResponseWriter, hr *http.Request) int {
 		http.Error(w, "the endpoint takes POST alone", http.StatusMethodNotAllowed)
 		return http.StatusMethodNotAllowed
 	}
+	endpoint := hr.PathValue("endpoint")
+	if _, ok := tunnel.DecodeEndpointID(endpoint); !ok {
+		http.NotFound(w, hr)
+		return http.StatusNotFound
+	}
+	// A token of another endpoint is as none.
 	token, ok := r.token(hr)
-	if !ok {
-		return r.unauthorized(w)
+	if !ok || token.Endpoint != endpoint {
+		return r.unauthorized(w, endpoint)
 	}
 	ct, _, _ := mime.ParseMediaType(hr.Header.Get("Content-Type"))
 	if ct != "application/json" {
@@ -122,7 +149,7 @@ func (r *Relay) passOn(w http.ResponseWriter, hr *http.Request) int {
 	// events, and without one it is the response.
 	var stream *eventStream
 	res, err := r.Do(hr.Context(), DoRequest{
-		Key:      token.Key,
+		Endpoint: endpoint,
 		Grant:    token.Grant,
 		Protocol: version,
 		Message:  body,
@@ -149,7 +176,7 @@ func (r *Relay) passOn(w http.ResponseWriter, hr *http.Request) int {
 		return http.StatusOK
 
 	case errors.Is(err, ErrRefused) && stream == nil:
-		return r.unauthorized(w)
+		return r.unauthorized(w, endpoint)
 
 	case errors.Is(err, ErrTimeout):
 		failure = rpcError{
@@ -212,8 +239,8 @@ const (
 		" nothing can be read or changed now. Ask the user to run" +
 		" `ad tunnel serve` in the project's directory, and try again." +
 		" If it runs already, it runs with another profile than this" +
-		" agent was paired with: the user then removes this connector" +
-		" and adds it again, to pair with the one that runs."
+		" agent was paired with, and prints another address: the user" +
+		" then adds that address as a connector, and pairs with it."
 
 	timeoutMessage = "The user's machine did not answer in time. Try" +
 		" again; if it keeps happening, ask the user whether" +
@@ -268,15 +295,18 @@ func (r *Relay) token(hr *http.Request) (Token, bool) {
 	return t, err == nil
 }
 
-// ResourceMetadataPath is where a relay says which authorization server
-// its tokens are from.
+// ResourceMetadataPath is what the path begins with at which a relay
+// says which authorization server an endpoint's tokens are from: the
+// endpoint's path follows it (RFC 9728).
 const ResourceMetadataPath = "/.well-known/oauth-protected-resource"
 
-// unauthorized answers a request that has no good token, or whose grant
-// the machine no longer has, with where an agent begins to get one.
-func (r *Relay) unauthorized(w http.ResponseWriter) int {
+// unauthorized answers a request to an endpoint that has no good token
+// for it, or whose grant the machine no longer has, with where an agent
+// begins to get one.
+func (r *Relay) unauthorized(w http.ResponseWriter, endpoint string) int {
+	metadata := r.url() + ResourceMetadataPath + EndpointPath(endpoint)
 	w.Header().Set("WWW-Authenticate",
-		`Bearer resource_metadata="`+r.url()+ResourceMetadataPath+`"`,
+		`Bearer resource_metadata="`+metadata+`"`,
 	)
 	http.Error(w, "a token of this relay is needed", http.StatusUnauthorized)
 	return http.StatusUnauthorized

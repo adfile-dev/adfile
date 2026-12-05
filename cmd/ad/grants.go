@@ -25,9 +25,14 @@ const stateDir = ".adfile"
 // grantsFile is the file of [stateDir] the grants are kept in.
 const grantsFile = "tunnel.yaml"
 
+// pairingsFile is the file beside a profile's settings that the grants
+// of the profile's key are kept in.
+const pairingsFile = "tunnel.yaml"
+
 // grant is what a person gave an agent at a pairing: that it may reach
-// one project of this machine through the tunnel. A relay's token names
-// one by its id.
+// this machine through the tunnel, by the key of a profile. A relay's
+// token names one by its id. The profile keeps the grants of its key,
+// and a project those that may enter it.
 type grant struct {
 	id string
 
@@ -35,20 +40,52 @@ type grant struct {
 	// it is in.
 	clientID string
 
-	// apply says the agent may also make the plan in the accounts, which
-	// a person is asked of its own at the pairing.
-	apply bool
+	// allow are the tools the agent may call of those that are not
+	// every agent's ([gatedTools]), by their names, in order: a person
+	// is asked of each for each project. A profile's grant has none.
+	allow []string
+}
+
+// allows reports whether the grant may call a tool.
+func (g grant) allows(tool string) bool {
+	return !gatedTools[tool] || slices.Contains(g.allow, tool)
+}
+
+// gatedTools are the tools an agent that was let in to a project may
+// call only where its grant names them. Any other tool comes with
+// being let in, so that a new one needs no grant written again.
+var gatedTools = map[string]bool{
+	applyTool: true,
+}
+
+// applyTool is the name of the tool that changes the accounts.
+const applyTool = "apply"
+
+// allowed returns what a grant is to name of [gatedTools], by what a
+// person answered of each.
+func allowed(apply bool) []string {
+	if !apply {
+		return nil
+	}
+	return []string{applyTool}
 }
 
 // grantsDocument is the grants as their file has them.
 type grantsDocument struct {
-	// Grants are the agents' client ids, by the ids of their grants.
-	Grants map[string]string `yaml:"grants"`
+	// Grants are the grants by their ids.
+	Grants map[string]grantDocument `yaml:"grants"`
+}
 
-	// Apply are the ids of the grants that may apply. It is optional.
+// grantDocument is a grant as its file has it.
+type grantDocument struct {
+	// Client is the agent's client id.
+	Client string `yaml:"client"`
+
+	// Allow are the names of the tools the grant may call beside those
+	// every agent may. It is optional.
 	//
-	// Zero means none may.
-	Apply []string `yaml:"apply,omitempty"`
+	// Zero means none.
+	Allow []string `yaml:"allow,omitempty"`
 }
 
 // projectPath returns the directory of the project a configuration
@@ -64,14 +101,20 @@ func projectPath(file string) (string, error) {
 	return dir, nil
 }
 
-// grants are the grants of one project, as its file keeps them. The
-// file is no secret: a grant lets in only who has the token a relay
-// signed for it and for this machine's key. It is not committed either,
-// as a grant that was taken back would come back with an old revision.
+// grants are the grants a file keeps: those of a profile's key, or
+// those of them that may enter one project. The file is no secret: a
+// grant lets in only who has the token a relay signed for it and for
+// the key's endpoint. A project's is not committed either, as a grant
+// that was taken back would come back with an old revision.
 type grants struct {
-	// dir is the project's directory, and path the file.
+	// dir is the project's directory, or the profile's, and path the
+	// file.
 	dir  string
 	path string
+
+	// profile says the grants are a profile's, whose directory is no
+	// project's state.
+	profile bool
 
 	mu   sync.Mutex
 	list []grant
@@ -116,6 +159,22 @@ func openGrants(file string) (*grants, error) {
 	return g, nil
 }
 
+// openPairings returns the grants of the key of the profile whose
+// settings are at a path: the agents that were paired with it. A
+// profile with no file of them has none.
+func openPairings(settings string) (*grants, error) {
+	dir := filepath.Dir(settings)
+	g := &grants{
+		dir:     dir,
+		path:    filepath.Join(dir, pairingsFile),
+		profile: true,
+	}
+	if err := g.load(); err != nil {
+		return nil, err
+	}
+	return g, nil
+}
+
 // load reads the grants from their file. It is called with the lock
 // held, or before the grants are shared.
 func (g *grants) load() error {
@@ -138,16 +197,19 @@ func (g *grants) load() error {
 	}
 	list := make([]grant, 0, len(doc.Grants))
 	for _, id := range slices.Sorted(maps.Keys(doc.Grants)) {
-		if id == "" || doc.Grants[id] == "" {
+		x := doc.Grants[id]
+		if id == "" || x.Client == "" {
 			return fmt.Errorf(
 				"%s: a grant has an id and a client id",
 				g.path,
 			)
 		}
+		allow := slices.Clone(x.Allow)
+		slices.Sort(allow)
 		list = append(list, grant{
 			id:       id,
-			clientID: doc.Grants[id],
-			apply:    slices.Contains(doc.Apply, id),
+			clientID: x.Client,
+			allow:    slices.Compact(allow),
 		})
 	}
 	g.list = list
@@ -194,17 +256,34 @@ func (g *grants) Get(id string) (grant, bool) {
 	return grant{}, false
 }
 
-// addRequest says what a new grant is.
+// List returns the grants, as their file has them now.
+func (g *grants) List() []grant {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.refresh()
+	return slices.Clone(g.list)
+}
+
+// addRequest says what a grant to keep is.
 type addRequest struct {
+	// ID is the grant's, where it is one a profile has and a project is
+	// to have too. It is optional.
+	//
+	// Zero means a new grant, whose id is made.
+	ID string
+
 	// ClientID is the agent's.
 	ClientID string
 
-	// Apply says the agent may also make the plan in the accounts.
-	Apply bool
+	// Allow are the tools the agent may call of [gatedTools]. It is
+	// optional.
+	//
+	// Zero means none.
+	Allow []string
 }
 
-// Add makes a grant of the project for an agent, saves it and returns
-// its id.
+// Add keeps a grant for an agent, in place of the one of its id where
+// there is one, saves it and returns its id.
 func (g *grants) Add(req addRequest) (string, error) {
 	clientID := req.ClientID
 	if strings.TrimSpace(clientID) == "" {
@@ -217,11 +296,17 @@ func (g *grants) Add(req addRequest) (string, error) {
 	defer g.mu.Unlock()
 	g.refresh()
 	x := grant{
-		id:       rand.Text(),
+		id:       req.ID,
 		clientID: clientID,
-		apply:    req.Apply,
+		allow:    slices.Sorted(slices.Values(req.Allow)),
 	}
-	list := append(slices.Clip(g.list), x)
+	if x.id == "" {
+		x.id = rand.Text()
+	}
+	list := slices.DeleteFunc(slices.Clone(g.list), func(old grant) bool {
+		return old.id == x.id
+	})
+	list = append(list, x)
 	if err := g.save(list); err != nil {
 		return "", err
 	}
@@ -270,21 +355,25 @@ func (g *grants) forget(match func(grant) bool) ([]grant, error) {
 // there is none, with what has git ignore all that is in it.
 func (g *grants) save(list []grant) error {
 	doc := grantsDocument{
-		Grants: make(map[string]string, len(list)),
+		Grants: make(map[string]grantDocument, len(list)),
 	}
 	for _, x := range list {
-		doc.Grants[x.id] = x.clientID
-		if x.apply {
-			doc.Apply = append(doc.Apply, x.id)
+		doc.Grants[x.id] = grantDocument{
+			Client: x.clientID,
+			Allow:  x.allow,
 		}
 	}
-	slices.Sort(doc.Apply)
 	data, err := yaml.Dump(doc)
 	if err != nil {
 		return err
 	}
 	dir := filepath.Dir(g.path)
-	if err := makeStateDir(dir); err != nil {
+	if g.profile {
+		err = os.MkdirAll(dir, 0700)
+	} else {
+		err = makeStateDir(dir)
+	}
+	if err != nil {
 		return err
 	}
 	tmp, err := os.CreateTemp(dir, ".tunnel-*")

@@ -17,18 +17,26 @@ import (
 // TestMCP holds what an agent is answered at a relay's endpoint: a
 // request with a token of the relay's is passed on to the token's tunnel,
 // and the status says what became of it.
+// resourceMetadata stands, in what a test expects of a header, for
+// where the endpoint of the test's tunnel says its tokens are from: its
+// id is of a key made for the test.
+const resourceMetadata = "the endpoint's resource metadata"
+
 func TestMCP(t *testing.T) {
 	for _, test := range []struct {
 		name string
 
 		// token is which token the request has: good, none, garbage,
 		// expired, another relay's, one signed with a key the relay does
-		// not have, one of a grant the machine does not have, or one of a
-		// tunnel that is not connected.
+		// not have, one of a grant the machine does not have, one of
+		// another endpoint than is asked, or one of a tunnel that is not
+		// connected, which is asked at its own address.
 		token string
 
-		// method is POST unless given, and header what the request has
-		// beside its token, over the protocol's own.
+		// path is where the request is made, the endpoint's unless
+		// given. method is POST unless given, and header what the
+		// request has beside its token, over the protocol's own.
+		path   string
 		method string
 		header map[string]string
 		body   string
@@ -65,8 +73,31 @@ func TestMCP(t *testing.T) {
 			body:      call(1, "echo", "hello"),
 			expStatus: http.StatusUnauthorized,
 			expHeader: map[string]string{
-				"WWW-Authenticate": `Bearer resource_metadata="https://relay.example/.well-known/oauth-protected-resource"`,
+				"WWW-Authenticate": resourceMetadata,
 			},
+		},
+		{
+			name:      "a token of another endpoint",
+			token:     "another endpoint's",
+			body:      call(1, "echo", "hello"),
+			expStatus: http.StatusUnauthorized,
+			expHeader: map[string]string{
+				"WWW-Authenticate": resourceMetadata,
+			},
+		},
+		{
+			name:      "the path with no endpoint",
+			token:     "good",
+			path:      MCPPath,
+			body:      call(1, "echo", "hello"),
+			expStatus: http.StatusNotFound,
+		},
+		{
+			name:      "what is no id of an endpoint",
+			token:     "good",
+			path:      MCPPath + "/adfile",
+			body:      call(1, "echo", "hello"),
+			expStatus: http.StatusNotFound,
 		},
 		{
 			name:      "a token that is none",
@@ -98,7 +129,7 @@ func TestMCP(t *testing.T) {
 			body:      call(1, "echo", "hello"),
 			expStatus: http.StatusUnauthorized,
 			expHeader: map[string]string{
-				"WWW-Authenticate": `Bearer resource_metadata="https://relay.example/.well-known/oauth-protected-resource"`,
+				"WWW-Authenticate": resourceMetadata,
 			},
 		},
 		{
@@ -224,7 +255,16 @@ func TestMCP(t *testing.T) {
 			if method == "" {
 				method = http.MethodPost
 			}
-			req, err := http.NewRequestWithContext(t.Context(), method, srv.URL+MCPPath, strings.NewReader(test.body))
+			// The address is the endpoint's the tunnel serves, or that
+			// of one no tunnel does.
+			path := EndpointPath(f.endpoint)
+			switch {
+			case test.path != "":
+				path = test.path
+			case test.token == "another tunnel's":
+				path = EndpointPath(away(t))
+			}
+			req, err := http.NewRequestWithContext(t.Context(), method, srv.URL+path, strings.NewReader(test.body))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -252,6 +292,10 @@ func TestMCP(t *testing.T) {
 				t.Errorf("status: %d; want %d", act, exp)
 			}
 			for name, exp := range test.expHeader {
+				if exp == resourceMetadata {
+					exp = `Bearer resource_metadata="https://relay.example` +
+						ResourceMetadataPath + EndpointPath(f.endpoint) + `"`
+				}
 				if act := res.Header.Get(name); act != exp {
 					t.Errorf("%s: %q; want %q", name, act, exp)
 				}
@@ -304,6 +348,7 @@ func TestMCPStream(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			endpoint := endpointID(t, pub, testName)
 			// The tunnel is played by the test, message by message.
 			a, b := tunnel.Pipe()
 			go relay.ServeTunnel(t.Context(), a)
@@ -316,7 +361,16 @@ func TestMCPStream(t *testing.T) {
 					Type:      tunnel.TypeAuth,
 					Algorithm: tunnel.AlgorithmEd25519,
 					Key:       tunnel.EncodeKey(pub),
-					Signature: tunnel.Prove(key, relay.Host, hello.Nonce),
+					Endpoints: [][]string{
+						testName,
+					},
+					Signature: tunnel.Prove(key, tunnel.ProveRequest{
+						Host:  relay.Host,
+						Nonce: hello.Nonce,
+						Endpoints: []string{
+							endpoint,
+						},
+					}),
 				})
 				b.Read() // ready
 				req, err := b.Read()
@@ -343,9 +397,9 @@ func TestMCPStream(t *testing.T) {
 			defer srv.Close()
 
 			token, err := relay.Signing.Sign(relay.Host, Token{
-				Key:     tunnel.EncodeKey(pub),
-				Grant:   "g1",
-				Expires: time.Now().Add(time.Hour),
+				Endpoint: endpoint,
+				Grant:    "g1",
+				Expires:  time.Now().Add(time.Hour),
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -354,7 +408,7 @@ func TestMCPStream(t *testing.T) {
 			// made again until the tunnel is there.
 			var res *http.Response
 			for {
-				req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+MCPPath, strings.NewReader(call(1, "echo", "hello")))
+				req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+EndpointPath(endpoint), strings.NewReader(call(1, "echo", "hello")))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -400,7 +454,7 @@ func TestMCPStream(t *testing.T) {
 
 func TestToken(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
-	key := tunnel.EncodeKey(make(ed25519.PublicKey, ed25519.PublicKeySize))
+	endpoint := endpointID(t, make(ed25519.PublicKey, ed25519.PublicKeySize), testName)
 
 	for _, test := range []struct {
 		name string
@@ -476,9 +530,9 @@ func TestToken(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			signing := newSigning()
 			exp := Token{
-				Key:     key,
-				Grant:   "g1",
-				Expires: now.Add(time.Hour),
+				Endpoint: endpoint,
+				Grant:    "g1",
+				Expires:  now.Add(time.Hour),
 			}
 			token, err := signing.Sign("relay.example", exp)
 			if err != nil {
@@ -504,9 +558,9 @@ func TestTokenRotation(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	old := newSigning()
 	token, err := old.Sign("relay.example", Token{
-		Key:     tunnel.EncodeKey(make(ed25519.PublicKey, ed25519.PublicKeySize)),
-		Grant:   "g1",
-		Expires: now.Add(time.Hour),
+		Endpoint: endpointID(t, make(ed25519.PublicKey, ed25519.PublicKeySize), testName),
+		Grant:    "g1",
+		Expires:  now.Add(time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -537,6 +591,12 @@ func newSigning() *Signing {
 	}
 }
 
+// away returns the id of an endpoint no tunnel serves.
+func away(t *testing.T) string {
+	t.Helper()
+	return endpointID(t, make(ed25519.PublicKey, ed25519.PublicKeySize), testName)
+}
+
 // token returns the token a request of a test has, by what it is.
 func (f *fixture) token(t *testing.T, which string) string {
 	t.Helper()
@@ -544,9 +604,9 @@ func (f *fixture) token(t *testing.T, which string) string {
 		signing = f.relay.Signing
 		host    = f.relay.Host
 		token   = Token{
-			Key:     f.key,
-			Grant:   "g1",
-			Expires: time.Now().Add(time.Hour),
+			Endpoint: f.endpoint,
+			Grant:    "g1",
+			Expires:  time.Now().Add(time.Hour),
 		}
 	)
 	switch which {
@@ -568,8 +628,8 @@ func (f *fixture) token(t *testing.T, which string) string {
 		}
 	case "another grant's":
 		token.Grant = "g2"
-	case "another tunnel's":
-		token.Key = tunnel.EncodeKey(make(ed25519.PublicKey, ed25519.PublicKeySize))
+	case "another tunnel's", "another endpoint's":
+		token.Endpoint = away(t)
 	default:
 		t.Fatalf("unknown token: %q", which)
 	}

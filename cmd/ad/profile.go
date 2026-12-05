@@ -66,11 +66,11 @@ func (c *config) resolveProfile() error {
 	name := c.profile
 	c.profileGiven = name != ""
 	if name == "" {
-		data, err := os.ReadFile(profilePath(c.file))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		remembered, err := rememberedProfile(c.file)
+		if err != nil {
 			return err
 		}
-		name = strings.TrimSpace(string(data))
+		name = remembered
 		c.profileRemembered = name != ""
 	}
 	if name == "" {

@@ -1,0 +1,176 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"strings"
+
+	"github.com/gobwas/cli"
+	"github.com/gobwas/glob"
+
+	"adfile.dev/adfile/internal/tunnel"
+	"adfile.dev/adfile/internal/ui"
+)
+
+// tunnelAllowText is what cmd_tunnel_allow_ask.txt is filled with: an
+// agent that is paired, and the project it is let in to.
+type tunnelAllowText struct {
+	// ClientID is the agent's, which is all that is kept of it.
+	ClientID string
+
+	// Project is the project's directory.
+	Project string
+
+	// In says the agent is let in to the project already, and is asked
+	// about only for what it may do there.
+	In bool
+}
+
+// tunnelAllowCommand lets agents that are paired in to a project.
+type tunnelAllowCommand struct {
+	config *config
+}
+
+func (c *tunnelAllowCommand) Summary() string {
+	return "Let paired agents in to this project"
+}
+
+func (c *tunnelAllowCommand) Synopsis() string {
+	return "<host>..."
+}
+
+func (c *tunnelAllowCommand) Description() string {
+	return description("cmd_tunnel_allow.txt")
+}
+
+func (c *tunnelAllowCommand) DefineFlags(fs *flag.FlagSet) {
+}
+
+func (c *tunnelAllowCommand) Run(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		return cli.Exitf(2, "it takes the hosts of the agents: ad tunnel allow chatgpt.com")
+	}
+	hosts, err := agentHosts(args)
+	if err != nil {
+		return err
+	}
+	cfg := c.config
+	if cfg.term == nil {
+		return cli.Exitf(2, "an agent is let in by a person, and there is no terminal to ask on")
+	}
+	// The grants are no secret: no settings are opened, and no
+	// passphrase is asked for. No relay is told either: the agent has
+	// its token, which is of the grant.
+	pairings, err := openPairings(cfg.path)
+	if err != nil {
+		return err
+	}
+	grants, err := openGrants(cfg.file)
+	if err != nil {
+		return err
+	}
+	var paired []grant
+	for _, g := range pairings.List() {
+		if tunnel.MatchAgentHost(hosts, tunnel.AgentHost(g.clientID)) {
+			paired = append(paired, g)
+		}
+	}
+	if len(paired) == 0 {
+		return fmt.Errorf(
+			"no agent that is paired with the profile %q matches %q:"+
+				" one is paired with `ad tunnel pair`",
+			cfg.profile, strings.Join(args, " "),
+		)
+	}
+	for _, g := range paired {
+		old, in := grants.Get(g.id)
+		if in && old.allows(applyTool) {
+			fmt.Fprintf(cfg.stderr,
+				"%s is let in to the project in %s already, and may apply the plan.\n",
+				g.clientID, grants.dir,
+			)
+			continue
+		}
+		said := tunnelAllowText{
+			ClientID: g.clientID,
+			Project:  grants.dir,
+			In:       in,
+		}
+		err := render(cfg.stderr, renderRequest{
+			Name: "cmd_tunnel_allow_ask.txt",
+			Data: said,
+		})
+		if err != nil {
+			return err
+		}
+		if !in {
+			yes, err := cfg.ui().Confirm(ctx, ui.ConfirmRequest{
+				Question: "Let it in?",
+			})
+			if err != nil {
+				return err
+			}
+			if !yes {
+				fmt.Fprintln(cfg.stderr, "Not let in.")
+				continue
+			}
+		}
+		// As at a pairing: changing the accounts is asked of its own,
+		// and takes the phrase.
+		err = render(cfg.stderr, renderRequest{
+			Name: "cmd_tunnel_pair_apply.txt",
+			Data: said,
+		})
+		if err != nil {
+			return err
+		}
+		apply, err := cfg.ui().Confirm(ctx, ui.ConfirmRequest{
+			Question: "Allow the agent to apply plans?",
+			Phrase:   applyPhrase,
+			To:       "confirm",
+		})
+		if err != nil {
+			return err
+		}
+		if in && !apply {
+			fmt.Fprintln(cfg.stderr, "Nothing is changed: it may not change the accounts.")
+			continue
+		}
+		_, err = grants.Add(addRequest{
+			ID:       g.id,
+			ClientID: g.clientID,
+			Allow:    allowed(apply),
+		})
+		if err != nil {
+			return err
+		}
+		may := "It may not change the accounts: you run `ad apply`."
+		if apply {
+			may = "It may apply the plan to the accounts."
+		}
+		fmt.Fprintf(cfg.stderr,
+			"Let %s in to the project in %s. %s\n",
+			g.clientID, grants.dir, may,
+		)
+	}
+	return nil
+}
+
+// agentHosts returns the hosts of agents that arguments name, each a
+// host or a glob of hosts.
+func agentHosts(args []string) ([]*glob.Pattern, error) {
+	hosts := make([]*glob.Pattern, len(args))
+	for i, arg := range args {
+		// A host is in lower case where it is matched.
+		p, err := glob.Compile(strings.ToLower(arg))
+		if err != nil {
+			return nil, cli.Exitf(2,
+				"%q is not a host or a glob of hosts: %v",
+				arg, err,
+			)
+		}
+		hosts[i] = p
+	}
+	return hosts, nil
+}

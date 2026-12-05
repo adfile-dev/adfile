@@ -1,0 +1,15 @@
+Lets the agents of the hosts, which were paired with `ad tunnel pair`,
+in to this project too: each host is where an agent says who it is, as
+chatgpt.com, or a glob of such. An agent has one connector for all the
+projects of a profile, and keeps it: no code is typed, and no relay is
+told.
+
+It asks what a pairing asks, for each agent: whether it may reach this
+project, and then whether it may apply the plan here, which takes the
+phrase. What an agent may do is each project's own. For an agent that
+is let in already, it asks only whether it may apply.
+
+The answer is kept in the project's .adfile directory, until
+`ad tunnel forget` takes it back. An `ad tunnel serve` that serves the
+project knows at the agent's next request; one that does not is started
+again with the project's directory among those it is given.

@@ -337,23 +337,23 @@ func TestMCP(t *testing.T) {
 				"adfile.lock":        lock,
 				"adfile.d/more.yaml": more,
 			},
-			tool:      "project",
+			tool:      "list_projects",
 			arguments: `{}`,
 			exp: []string{
-				`{"project":"<dir>","profile":"default","accounts":[` +
+				`{"profile":"default","projects":[{"project":"<dir>","accounts":[` +
 					`{"name":"last","platforms":["google"]},` +
 					`{"name":"main","platforms":["google"]},` +
 					`{"name":"other","platforms":["google"]},` +
 					`{"name":"third","platforms":["google"]}],` +
-					`"revisions":false,"apply":false}` + "\n",
+					`"revisions":false,"apply":false}]}` + "\n",
 			},
 		},
 		{
 			name:      "a project that says nothing yet",
-			tool:      "project",
+			tool:      "list_projects",
 			arguments: `{}`,
 			exp: []string{
-				`{"project":"<dir>","profile":"default","accounts":[],"revisions":false,"apply":false}` + "\n",
+				`{"profile":"default","projects":[{"project":"<dir>","accounts":[],"revisions":false,"apply":false}]}` + "\n",
 			},
 		},
 		{
@@ -361,12 +361,12 @@ func TestMCP(t *testing.T) {
 			project: map[string]string{
 				"adfile.yaml": "campains: {}\n",
 			},
-			tool:      "project",
+			tool:      "list_projects",
 			arguments: `{}`,
 			exp: []string{
-				`{"project":"<dir>","profile":"default","accounts":[],` +
+				`{"profile":"default","projects":[{"project":"<dir>","accounts":[],` +
 					`"problem":"adfile.yaml: line 1: campains: unknown section",` +
-					`"revisions":false,"apply":false}` + "\n",
+					`"revisions":false,"apply":false}]}` + "\n",
 			},
 		},
 		{
@@ -688,6 +688,278 @@ func TestMCPTogether(t *testing.T) {
 	}
 }
 
+// TestMCPProjects holds that one server serves the projects of the
+// directories it is given, each a path or a pattern of paths, and that
+// a tool is called of the project its arguments name.
+func TestMCPProjects(t *testing.T) {
+	two := map[string]string{
+		"one/adfile.yaml":        "# one\n",
+		"two/adfile.yaml":        "# two\n",
+		"two/adfile.d/more.yaml": "# more\n",
+		"notes/read.me":          "no project\n",
+	}
+	for _, test := range []struct {
+		name string
+
+		// dirs are what --projects names, with commas between, args
+		// what the command is given after it, and project the files it
+		// runs among.
+		dirs    []string
+		args    []string
+		project map[string]string
+
+		tool      string
+		arguments string
+
+		// exp is the texts of the result, and expError that it is one
+		// of a tool that failed. expFiles are files the directory has
+		// after, by name.
+		exp      []string
+		expError bool
+		expFiles map[string]string
+
+		// expExit is what the command ends with where it serves
+		// nothing, and expStderr what it says then, with "<dir>" for
+		// the directory it runs in.
+		expExit   int
+		expStderr string
+	}{
+		{
+			name:      "the projects of two directories",
+			dirs:      []string{"two", "one"},
+			project:   two,
+			tool:      "list_projects",
+			arguments: `{}`,
+			exp: []string{
+				`{"profile":"default","projects":[` +
+					`{"project":"one","accounts":[],"revisions":false,"apply":false},` +
+					`{"project":"two","accounts":[],"revisions":false,"apply":false}]}` + "\n",
+			},
+		},
+		{
+			// What a pattern matches that is no project is left out.
+			name:      "the projects a pattern matches",
+			dirs:      []string{"*"},
+			project:   two,
+			tool:      "list_projects",
+			arguments: `{}`,
+			exp: []string{
+				`{"profile":"default","projects":[` +
+					`{"project":"one","accounts":[],"revisions":false,"apply":false},` +
+					`{"project":"two","accounts":[],"revisions":false,"apply":false}]}` + "\n",
+			},
+		},
+		{
+			name:      "a directory named twice is one project",
+			dirs:      []string{"one", "o*", "./one"},
+			project:   two,
+			tool:      "list_files",
+			arguments: `{}`,
+			exp: []string{
+				"adfile.yaml\n",
+			},
+		},
+		{
+			name:      "a tool of a project by its name",
+			dirs:      []string{"one", "two"},
+			project:   two,
+			tool:      "list_files",
+			arguments: `{"project":"two"}`,
+			exp: []string{
+				"adfile.yaml\nadfile.d/more.yaml\n",
+			},
+		},
+		{
+			name:      "a file is written in the project that is named",
+			dirs:      []string{"one", "two"},
+			project:   two,
+			tool:      "write_file",
+			arguments: `{"project":"one","name":"adfile.yaml","content":"# written\n"}`,
+			exp: []string{
+				"Wrote adfile.yaml. The configuration is valid.",
+			},
+			expFiles: map[string]string{
+				"one/adfile.yaml": "# written\n",
+				"two/adfile.yaml": "# two\n",
+			},
+		},
+		{
+			name:      "a tool of no project, where there are several",
+			dirs:      []string{"one", "two"},
+			project:   two,
+			tool:      "list_files",
+			arguments: `{}`,
+			exp: []string{
+				`project: several projects are served, so the name of one is needed: "one", "two"`,
+			},
+			expError: true,
+		},
+		{
+			name:      "a tool of a project that is not served",
+			dirs:      []string{"one", "two"},
+			project:   two,
+			tool:      "list_files",
+			arguments: `{"project":"three"}`,
+			exp: []string{
+				`project: there is no project "three" for this agent; there is "one", "two"`,
+			},
+			expError: true,
+		},
+		{
+			// The name is all an agent has of a project.
+			name: "two projects of one name",
+			dirs: []string{"a/site", "b/site"},
+			project: map[string]string{
+				"a/site/adfile.yaml": "# a\n",
+				"b/site/adfile.yaml": "# b\n",
+			},
+			expExit: 2,
+			expStderr: "two projects are named \"site\", <dir>/a/site and <dir>/b/site:" +
+				" an agent tells projects apart by the names of their directories," +
+				" so serve the two with a command each, or rename one\n",
+		},
+		{
+			name:    "a pattern that matches no project",
+			dirs:    []string{"n*"},
+			project: two,
+			expExit: 2,
+			expStderr: "no project matches \"n*\": a project is a directory with" +
+				" an adfile.yaml or an adfile.d\n",
+		},
+		{
+			name:      "what is no directory",
+			dirs:      []string{"three"},
+			project:   two,
+			expExit:   2,
+			expStderr: "three is not a directory: a project is one\n",
+		},
+		{
+			name:      "the option given twice",
+			dirs:      []string{"one"},
+			args:      []string{"--projects", "two"},
+			project:   two,
+			tool:      "list_projects",
+			arguments: `{}`,
+			exp: []string{
+				`{"profile":"default","projects":[` +
+					`{"project":"one","accounts":[],"revisions":false,"apply":false},` +
+					`{"project":"two","accounts":[],"revisions":false,"apply":false}]}` + "\n",
+			},
+		},
+		{
+			name:      "a directory that is no option's",
+			args:      []string{"one"},
+			project:   two,
+			expExit:   2,
+			expStderr: "unexpected argument \"one\": pass --projects\n",
+		},
+		{
+			// The credentials of one profile are opened.
+			name: "projects of two profiles",
+			dirs: []string{"one", "two"},
+			project: map[string]string{
+				"one/adfile.yaml":     "# one\n",
+				"one/.adfile/profile": "agency\n",
+				"two/adfile.yaml":     "# two\n",
+			},
+			expExit: 2,
+			expStderr: "the projects are worked on with different profiles," +
+				" \"agency\" in one and \"default\" in two: serve those of each" +
+				" profile with a command of its own, or pass --profile\n",
+		},
+		{
+			name: "projects of one profile, which is theirs",
+			dirs: []string{"one", "two"},
+			project: map[string]string{
+				"one/adfile.yaml":     "# one\n",
+				"one/.adfile/profile": "agency\n",
+				"two/adfile.yaml":     "# two\n",
+				"two/.adfile/profile": "agency\n",
+			},
+			tool:      "list_projects",
+			arguments: `{}`,
+			exp: []string{
+				`{"profile":"agency","projects":[` +
+					`{"project":"one","accounts":[],"revisions":false,"apply":false},` +
+					`{"project":"two","accounts":[],"revisions":false,"apply":false}]}` + "\n",
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var requests string
+			if test.tool != "" {
+				requests = fmt.Sprintf(
+					`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s,"_meta":{`+
+						`"io.modelcontextprotocol/protocolVersion":"2026-07-28",`+
+						`"io.modelcontextprotocol/clientCapabilities":{}}}}`+"\n",
+					test.tool, test.arguments,
+				)
+			}
+			var (
+				agent = newAgent(requests)
+				dir   string
+			)
+			args := []string{"mcp", "--log-level", "off"}
+			if len(test.dirs) > 0 {
+				args = append(args, "--projects", strings.Join(test.dirs, ","))
+			}
+			args = append(args, test.args...)
+			out := run(t, scenario{
+				args:       args,
+				project:    test.project,
+				noTerminal: true,
+				stdin:      agent,
+				stdout:     agent,
+				setup: func(cwd string) {
+					var err error
+					dir, err = projectPath(filepath.Join(cwd, defaultFile))
+					if err != nil {
+						t.Fatal(err)
+					}
+				},
+			})
+			if out.exit != test.expExit {
+				t.Fatalf("exit: %d; want %d; stderr: %s", out.exit, test.expExit, out.stderr)
+			}
+			if test.expExit != 0 {
+				if act, exp := strings.ReplaceAll(out.stderr, dir, "<dir>"), test.expStderr; act != exp {
+					t.Errorf("stderr: %q; want %q", act, exp)
+				}
+				return
+			}
+			var res struct {
+				Result struct {
+					Content []struct {
+						Text string `json:"text"`
+					} `json:"content"`
+					IsError bool `json:"isError"`
+				} `json:"result"`
+			}
+			if err := json.Unmarshal([]byte(out.stdout), &res); err != nil {
+				t.Fatalf("stdout: %v: %q", err, out.stdout)
+			}
+			var act []string
+			for _, c := range res.Result.Content {
+				act = append(act, c.Text)
+			}
+			if !cmp.Equal(test.exp, act) {
+				t.Errorf(
+					"texts: %s",
+					cmp.Diff(test.exp, act),
+				)
+			}
+			if act, exp := res.Result.IsError, test.expError; act != exp {
+				t.Errorf("failed: %t; want %t", act, exp)
+			}
+			for name, exp := range test.expFiles {
+				if act := out.files[name]; act != exp {
+					t.Errorf("%s: %q; want %q", name, act, exp)
+				}
+			}
+		})
+	}
+}
+
 // TestMCPRevisions holds that a project kept in a git repository has its
 // past as a tool: the commits that changed its files are listed, a file
 // is read as one had it, and what no commit holds yet is said. A project
@@ -890,9 +1162,9 @@ func TestMCPTools(t *testing.T) {
 		"edit_file",
 		"list_accounts",
 		"list_files",
+		"list_projects",
 		"list_revisions",
 		"plan",
-		"project",
 		"read_file",
 		"stats",
 		"write_file",
@@ -1167,12 +1439,17 @@ func TestMCPHandler(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var log bytes.Buffer
-			tools := &tools{
-				config: &config{},
-				file:   filepath.Join(t.TempDir(), "adfile.yaml"),
-				log:    slog.New(slog.NewTextHandler(&log, nil)),
+			served, err := newServed(
+				&config{},
+				[]string{
+					filepath.Join(t.TempDir(), "adfile.yaml"),
+				},
+				slog.New(slog.NewTextHandler(&log, nil)),
+			)
+			if err != nil {
+				t.Fatal(err)
 			}
-			srv := httptest.NewServer(tools.handler("secret"))
+			srv := httptest.NewServer(served.handler("secret"))
 			defer srv.Close()
 
 			req, err := http.NewRequestWithContext(t.Context(), "POST", srv.URL+test.path, strings.NewReader(body))

@@ -27,12 +27,19 @@ import (
 	"github.com/lmittmann/tint"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"adfile.dev/adfile/internal/flagvars"
 	"adfile.dev/adfile/internal/history"
 	"adfile.dev/adfile/internal/history/git"
 )
 
 type mcpCommand struct {
 	config *config
+
+	// projects are the directories of the projects that are served,
+	// each a path or a pattern of paths.
+	//
+	// Zero means the project the command works in.
+	projects []string
 
 	// listen is the address the agents are answered at over HTTP, empty
 	// for standard input and output, and token what they are to send
@@ -48,6 +55,21 @@ type mcpCommand struct {
 	//
 	// Zero means info.
 	logLevel slog.Level
+}
+
+// defineProjectsFlag defines the flag that names the directories of the
+// projects a command serves.
+func defineProjectsFlag(p *[]string, fs *flag.FlagSet) {
+	conv := func(s string) (string, error) {
+		return s, nil
+	}
+	fs.Var(flagvars.SliceVar(p, conv),
+		"projects",
+		"`directories` of the projects to serve, with commas between,"+
+			" each a path or a pattern of paths, as 'clients/*', which"+
+			" is read here. The project of the current directory,"+
+			" unless given",
+	)
 }
 
 func defineLevelFlag(p *slog.Level, fs *flag.FlagSet) {
@@ -118,6 +140,7 @@ func (c *mcpCommand) Description() string {
 }
 
 func (c *mcpCommand) DefineFlags(fs *flag.FlagSet) {
+	defineProjectsFlag(&c.projects, fs)
 	fs.StringVar(&c.listen,
 		"listen", "",
 		"`address` of this machine to answer agents at over HTTP, as"+
@@ -138,8 +161,15 @@ func (c *mcpCommand) DefineFlags(fs *flag.FlagSet) {
 }
 
 func (c *mcpCommand) Run(ctx context.Context, args []string) error {
-	if len(args) != 0 {
-		return cli.Exitf(2, "it takes no arguments")
+	if len(args) > 0 {
+		return cli.Exitf(2,
+			"unexpected argument %q: pass --projects",
+			args[0],
+		)
+	}
+	files, err := c.config.servedFiles(c.projects)
+	if err != nil {
+		return err
 	}
 	// Where an agent started the command, whoever is at the terminal is
 	// not who writes to standard input, and a question there would be in
@@ -150,6 +180,11 @@ func (c *mcpCommand) Run(ctx context.Context, args []string) error {
 	cfg := *c.config
 	if c.listen == "" && !isTerminal(cfg.stdin) {
 		cfg.term = nil
+	}
+	if len(c.projects) > 0 {
+		if err := cfg.settleProfile(files); err != nil {
+			return err
+		}
 	}
 	var ln net.Listener
 	if c.listen != "" {
@@ -167,16 +202,17 @@ func (c *mcpCommand) Run(ctx context.Context, args []string) error {
 	cfg.term = nil
 	// What is asked is logged on standard error, which is nobody's
 	// stream: the protocol leaves it to the server for this.
-	tools := &tools{
-		config: &cfg,
-		file:   cfg.file,
-		log:    newLogger(&cfg, c.logLevel),
-		mayApply: func(context.Context) bool {
+	served, err := newServed(&cfg, files, newLogger(&cfg, c.logLevel))
+	if err != nil {
+		return err
+	}
+	for _, t := range served.projects {
+		t.mayApply = func(context.Context) bool {
 			return c.allowApply
-		},
+		}
 	}
 	if ln != nil {
-		return c.serve(ctx, ln, tools)
+		return c.serve(ctx, ln, served)
 	}
 	// The stream is closed when the server is done with it, which is
 	// what ends a read of it that nothing answers.
@@ -184,7 +220,7 @@ func (c *mcpCommand) Run(ctx context.Context, args []string) error {
 	if !ok {
 		in = io.NopCloser(cfg.stdin)
 	}
-	err := tools.server().Run(ctx, &mcp.IOTransport{
+	err = served.server().Run(ctx, &mcp.IOTransport{
 		Reader: in,
 		Writer: keepOpen{cfg.stdout},
 	})
@@ -218,8 +254,8 @@ func listenLocal(addr string) (net.Listener, error) {
 const mcpPath = "/mcp"
 
 // serve answers agents over HTTP on a listener until ctx is done.
-func (c *mcpCommand) serve(ctx context.Context, ln net.Listener, tools *tools) error {
-	cfg := tools.config
+func (c *mcpCommand) serve(ctx context.Context, ln net.Listener, served *served) error {
+	cfg := served.config
 	token := c.token
 	if token == "" {
 		token = rand.Text()
@@ -243,7 +279,7 @@ func (c *mcpCommand) serve(ctx context.Context, ln net.Listener, tools *tools) e
 		)
 	}
 	srv := &http.Server{
-		Handler: tools.handler(token),
+		Handler: served.handler(token),
 	}
 	stopped := make(chan struct{})
 	go func() {
@@ -264,8 +300,8 @@ func (c *mcpCommand) serve(ctx context.Context, ln net.Listener, tools *tools) e
 // handler returns the tools as an HTTP handler, which answers a request
 // that has the token, comes from this machine by its name, and is not a
 // web page's.
-func (t *tools) handler(token string) http.Handler {
-	server := t.server()
+func (sv *served) handler(token string) http.Handler {
+	server := sv.server()
 	// The library refuses a request whose Host is not this machine's,
 	// which is how a web page that has a name resolve here is told.
 	var h http.Handler = mcp.NewStreamableHTTPHandler(
@@ -284,7 +320,7 @@ func (t *tools) handler(token string) http.Handler {
 
 	mux := http.NewServeMux()
 	mux.Handle(mcpPath, h)
-	return t.logHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return sv.logHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sent, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok || subtle.ConstantTimeCompare([]byte(sent), []byte(token)) != 1 {
 			w.Header().Set("WWW-Authenticate", "Bearer")
@@ -298,7 +334,7 @@ func (t *tools) handler(token string) http.Handler {
 // logHTTP logs each request that next answered, those it refused too: a
 // line with what was asked, by whom, and what it was answered with. No
 // header is logged, as one of them is the token.
-func (t *tools) logHTTP(next http.Handler) http.Handler {
+func (sv *served) logHTTP(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &responseRecorder{
@@ -306,7 +342,7 @@ func (t *tools) logHTTP(next http.Handler) http.Handler {
 			status:         http.StatusOK,
 		}
 		next.ServeHTTP(rec, r)
-		t.log.LogAttrs(r.Context(), slog.LevelDebug, "http",
+		sv.log.LogAttrs(r.Context(), slog.LevelDebug, "http",
 			slog.String("method", r.Method),
 			slog.String("path", r.URL.Path),
 			slog.Int("status", rec.status),
@@ -356,6 +392,7 @@ var logged = map[string]bool{
 	"name":      true,
 	"plan":      true,
 	"platforms": true,
+	"project":   true,
 	"revision":  true,
 	"since":     true,
 	"until":     true,
@@ -394,7 +431,7 @@ func loggedArguments(data json.RawMessage) []slog.Attr {
 // method, the tool where it calls one with the arguments that are
 // [logged], and whether it failed. What a tool gave is not logged: it is
 // the configuration.
-func (t *tools) logMCP(next mcp.MethodHandler) mcp.MethodHandler {
+func (sv *served) logMCP(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		start := time.Now()
 		res, err := next(ctx, method, req)
@@ -424,7 +461,7 @@ func (t *tools) logMCP(next mcp.MethodHandler) mcp.MethodHandler {
 		if err != nil {
 			attrs = append(attrs, slog.String("error", err.Error()))
 		}
-		t.log.LogAttrs(ctx, slog.LevelInfo, "mcp", attrs...)
+		sv.log.LogAttrs(ctx, slog.LevelInfo, "mcp", attrs...)
 		return res, err
 	}
 }
@@ -446,7 +483,9 @@ func (keepOpen) Close() error {
 type tools struct {
 	config *config
 
-	// file is the configuration file of the project.
+	// name is what an agent calls the project: the name of its
+	// directory. file is the configuration file of the project.
+	name string
 	file string
 
 	// log is where each request and each call of a tool is logged.
@@ -469,6 +508,18 @@ type tools struct {
 	// Zero means no agent may, and none has a name.
 	mayApply func(ctx context.Context) bool
 	agent    func(ctx context.Context) string
+
+	// enters reports whether the agent a request is of was let in to
+	// the project. It is optional.
+	//
+	// Zero means every agent is.
+	enters func(ctx context.Context) bool
+
+	// allows reports whether the agent a request is of may call a tool
+	// of the project, as its grant has it. It is optional.
+	//
+	// Zero means what a tool says itself.
+	allows func(ctx context.Context, tool string) bool
 }
 
 // instructions is what a model is told of the tools together.
@@ -479,7 +530,10 @@ const instructions = "adfile manages ad campaigns declared in YAML: the" +
 	" call plan to see what that would do to the accounts. Only apply changes" +
 	" an account, and only where a person allowed this agent to: show" +
 	" the person the plan and have their word before calling it. Where" +
-	" it is not allowed, a person runs `ad apply`."
+	" it is not allowed, a person runs `ad apply`. Several projects may" +
+	" be served, each a configuration of its own with its own accounts:" +
+	" list_projects names them, and every other tool takes the name as" +
+	" project, which may be left out where there is one project."
 
 // notAllowed is what apply answers an agent that may not change the
 // accounts.
@@ -490,8 +544,9 @@ const notAllowed = "This agent is not allowed to change the accounts," +
 	" otherwise they run `ad apply`" +
 	" themselves, which makes the plan as it is shown."
 
-// server returns the tools as a server of the protocol.
-func (t *tools) server() *mcp.Server {
+// server returns the tools of the projects as one server of the
+// protocol.
+func (sv *served) server() *mcp.Server {
 	s := mcp.NewServer(
 		&mcp.Implementation{
 			Name:    "adfile",
@@ -501,7 +556,7 @@ func (t *tools) server() *mcp.Server {
 			Instructions: instructions,
 		},
 	)
-	s.AddReceivingMiddleware(t.logMCP)
+	s.AddReceivingMiddleware(sv.logMCP)
 	// Every tool says all of what it is, as those that list agents' tools
 	// ask: whether it only reads, and whether it reaches anything beyond
 	// this machine, which the accounts are and the files are not.
@@ -533,7 +588,7 @@ func (t *tools) server() *mcp.Server {
 				" apply takes.",
 			Annotations: readAccounts,
 		},
-		t.plan,
+		route(sv, (*tools).plan),
 	)
 	mcp.AddTool(s,
 		&mcp.Tool{
@@ -545,7 +600,7 @@ func (t *tools) server() *mcp.Server {
 				" accounts and changes nothing.",
 			Annotations: readAccounts,
 		},
-		t.stats,
+		route(sv, (*tools).stats),
 	)
 	mcp.AddTool(s,
 		&mcp.Tool{
@@ -559,7 +614,7 @@ func (t *tools) server() *mcp.Server {
 				" reads the platforms and changes nothing.",
 			Annotations: readAccounts,
 		},
-		t.listAccounts,
+		route(sv, (*tools).listAccounts),
 	)
 	mcp.AddTool(s,
 		&mcp.Tool{
@@ -570,7 +625,7 @@ func (t *tools) server() *mcp.Server {
 				" drop-in directory and the lock file.",
 			Annotations: readFiles,
 		},
-		t.listFiles,
+		route(sv, (*tools).listFiles),
 	)
 	mcp.AddTool(s,
 		&mcp.Tool{
@@ -580,7 +635,7 @@ func (t *tools) server() *mcp.Server {
 				" its name as list_files returns it.",
 			Annotations: readFiles,
 		},
-		t.readFile,
+		route(sv, (*tools).readFile),
 	)
 	mcp.AddTool(s,
 		&mcp.Tool{
@@ -593,7 +648,7 @@ func (t *tools) server() *mcp.Server {
 				" are returned. It changes no ad account.",
 			Annotations: writeFiles,
 		},
-		t.writeFile,
+		route(sv, (*tools).writeFile),
 	)
 	mcp.AddTool(s,
 		&mcp.Tool{
@@ -612,28 +667,31 @@ func (t *tools) server() *mcp.Server {
 				OpenWorldHint:   &no,
 			},
 		},
-		t.editFile,
+		route(sv, (*tools).editFile),
 	)
 	mcp.AddTool(s,
 		&mcp.Tool{
-			Name:  "project",
-			Title: "Project",
-			Description: "Describes the project this agent is connected" +
-				" to, as one JSON object: the name of its directory," +
-				" the profile of credentials it is worked on with, the" +
-				" accounts its configuration names with their" +
-				" platforms, whether revisions of its files are kept," +
-				" and whether this agent is allowed to apply plans. It" +
-				" reads the files and changes nothing.",
+			Name:  "list_projects",
+			Title: "List projects",
+			Description: "Lists the projects this agent may use, as one" +
+				" JSON object: the profile of credentials they are" +
+				" worked on with and, for each project, its name, which" +
+				" the other tools take as project, the accounts its" +
+				" configuration names with their platforms, whether" +
+				" revisions of its files are kept, and whether this" +
+				" agent is allowed to apply plans there. It reads the" +
+				" files and changes nothing.",
 			Annotations: readFiles,
 		},
-		t.project,
+		sv.listProjects,
 	)
 	// The past of the files is a tool wherever the project is, also
 	// where none is kept, and says so there when it is called: the tools
 	// are the same on every machine, which those that list an agent's
 	// tools once, for all who use it, take them to be.
-	t.history = t.openHistory()
+	for _, t := range sv.projects {
+		t.history = t.openHistory()
+	}
 	mcp.AddTool(s,
 		&mcp.Tool{
 			Name:  "list_revisions",
@@ -648,13 +706,13 @@ func (t *tools) server() *mcp.Server {
 				" in a git repository.",
 			Annotations: readFiles,
 		},
-		t.listRevisions,
+		route(sv, (*tools).listRevisions),
 	)
 	// The one tool that changes an account. It is a tool everywhere, as
 	// the others are, and says so where a person has not allowed it.
 	mcp.AddTool(s,
 		&mcp.Tool{
-			Name:  "apply",
+			Name:  applyTool,
 			Title: "Apply",
 			Description: "Applies a plan to the live ad accounts: creates," +
 				" changes and removes exactly what the plan showed. It" +
@@ -675,7 +733,7 @@ func (t *tools) server() *mcp.Server {
 				OpenWorldHint:   &yes,
 			},
 		},
-		t.apply,
+		route(sv, (*tools).apply),
 	)
 	return s
 }
@@ -703,11 +761,20 @@ func (t *tools) openHistory() history.History {
 // The arguments of each tool. A field's jsonschema tag is what a model is
 // told of it.
 type (
+	// projectArgument is the argument every tool of a project has.
+	projectArgument struct {
+		Project string `json:"project,omitempty" jsonschema:"the name of the project, as list_projects returns it; it may be left out when this agent may use exactly one project"`
+	}
+
 	planArguments struct {
+		projectArgument
+
 		Platforms []string `json:"platforms,omitempty" jsonschema:"read only these platforms: google, reddit or openai; by default every platform in the configuration"`
 	}
 
 	statsArguments struct {
+		projectArgument
+
 		By    string `json:"by,omitempty" jsonschema:"the level of each row: campaign, group or ad; by default campaign"`
 		Since string `json:"since,omitempty" jsonschema:"the start of the period: a time ago (2d), a date (2026-11-01), a date and time (2026-11-01 15:00), or yesterday; by default 30 days before until"`
 		Until string `json:"until,omitempty" jsonschema:"the end of the period, not included, in the same formats as since; by default now"`
@@ -717,27 +784,39 @@ type (
 	}
 
 	listAccountsArguments struct {
+		projectArgument
+
 		Platforms []string `json:"platforms,omitempty" jsonschema:"ask only these platforms: google, reddit or openai; by default every platform"`
 	}
 
-	listFilesArguments struct{}
+	listFilesArguments struct {
+		projectArgument
+	}
 
 	readFileArguments struct {
+		projectArgument
+
 		Name     string `json:"name" jsonschema:"the file's name as list_files returns it, for example adfile.d/google.yaml"`
 		Revision string `json:"revision,omitempty" jsonschema:"a revision id from list_revisions, to read the file as it was in that revision; by default the current file"`
 	}
 
 	listRevisionsArguments struct {
+		projectArgument
+
 		Name  string `json:"name,omitempty" jsonschema:"list only the revisions that changed this file, named as list_files returns it; by default those of any file"`
 		Limit int    `json:"limit,omitempty" jsonschema:"the maximum number of revisions to list, up to 100; by default 20"`
 	}
 
 	writeFileArguments struct {
+		projectArgument
+
 		Name    string `json:"name" jsonschema:"the file's name as list_files returns it, or the name of a new .yaml file in the drop-in directory"`
 		Content string `json:"content" jsonschema:"the complete new content of the file"`
 	}
 
 	editFileArguments struct {
+		projectArgument
+
 		Name  string         `json:"name" jsonschema:"the file's name as list_files returns it"`
 		Edits []editArgument `json:"edits" jsonschema:"the replacements, applied in order, each to the file as the ones before it left it"`
 	}
@@ -747,9 +826,11 @@ type (
 		NewText string `json:"new_text" jsonschema:"the text to put in its place; empty deletes old_text"`
 	}
 
-	projectArguments struct{}
+	listProjectsArguments struct{}
 
 	applyArguments struct {
+		projectArgument
+
 		Plan    string `json:"plan" jsonschema:"the id of the plan to apply, which the result of plan ends with when plan is called with no arguments"`
 		Commit  bool   `json:"commit,omitempty" jsonschema:"after applying, save the configuration and its lock file as a revision, a git commit; it needs the project to be in a git repository, and nothing is applied if a revision cannot be saved"`
 		Message string `json:"message,omitempty" jsonschema:"with commit, one line saying why the change was made, used as the first line of the revision's message; by default a line that names the plan"`
@@ -1433,80 +1514,4 @@ func writeChanged(w *strings.Builder, req changedRequest) {
 			w.WriteString("\n")
 		}
 	}
-}
-
-// projectOutput is what the project tool says of the project an agent
-// is connected to.
-type projectOutput struct {
-	// Project is the name of the project's directory, and not its
-	// path: where it is on the machine is not the agent's to know.
-	Project string `json:"project"`
-	Profile string `json:"profile"`
-
-	Accounts []projectAccount `json:"accounts"`
-
-	// Problem is why the configuration cannot be read, and so why no
-	// account is named.
-	Problem string `json:"problem,omitempty"`
-
-	// Revisions says that revisions of the files are kept, and Apply
-	// that this agent may change the accounts.
-	Revisions bool `json:"revisions"`
-	Apply     bool `json:"apply"`
-
-	// Agent is the agent as it is known here, where it has a name.
-	Agent string `json:"agent,omitempty"`
-}
-
-// projectAccount is an account the configuration names, and the
-// platforms it has a block of.
-type projectAccount struct {
-	Name      string   `json:"name"`
-	Platforms []string `json:"platforms"`
-}
-
-func (t *tools) project(ctx context.Context, _ *mcp.CallToolRequest, _ projectArguments) (*mcp.CallToolResult, any, error) {
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-
-	dir, err := projectPath(t.file)
-	if err != nil {
-		return nil, nil, err
-	}
-	out := projectOutput{
-		Project:   filepath.Base(dir),
-		Profile:   t.config.profile,
-		Accounts:  []projectAccount{},
-		Revisions: t.history != nil,
-	}
-	if t.mayApply != nil {
-		out.Apply = t.mayApply(ctx)
-	}
-	if t.agent != nil {
-		out.Agent = t.agent(ctx)
-	}
-	// A project with no file yet has no account and nothing wrong; one
-	// whose files do not read is said to be so, and is still described.
-	files, err := configFiles(t.file)
-	if err != nil {
-		return nil, nil, err
-	}
-	if len(files) > 0 {
-		_, schemas := t.config.platforms()
-		p, err := readProject(t.file, schemas)
-		if err != nil {
-			out.Problem = err.Error()
-		}
-		for _, name := range slices.Sorted(maps.Keys(p.config.Accounts)) {
-			out.Accounts = append(out.Accounts, projectAccount{
-				Name:      name,
-				Platforms: slices.Sorted(maps.Keys(p.config.Accounts[name].Platforms)),
-			})
-		}
-	}
-	data, err := json.Marshal(out)
-	if err != nil {
-		return nil, nil, err
-	}
-	return result(string(data) + "\n"), nil, nil
 }

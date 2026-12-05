@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -94,9 +95,16 @@ type pairing struct {
 	state       string
 	challenge   string
 
+	// endpoint is the id of the endpoint the agent asked for a token
+	// of, empty where it named none: then it is the one the machine
+	// named when the code was typed at it.
+	endpoint string
+
 	// key is the key of the machine the code was typed at, empty until
-	// it was. From then the code is that key's alone.
-	key string
+	// it was. From then the code is that key's alone. nonce is made
+	// then, and is what the machine's answer is signed with.
+	key   string
+	nonce string
 
 	// location is where the person is sent back to, empty until the
 	// machine answered.
@@ -112,9 +120,10 @@ type exchange struct {
 	redirectURI string
 	challenge   string
 
-	// key and grant are the tunnel and the grant the token is of.
-	key   string
-	grant string
+	// endpoint and grant are the endpoint's id and the grant the token
+	// is of.
+	endpoint string
+	grant    string
 }
 
 func (r *Relay) now() time.Time {
@@ -124,17 +133,36 @@ func (r *Relay) now() time.Time {
 	return time.Now()
 }
 
-// resource returns the address of the MCP endpoint, which is what a token
-// is for.
-func (r *Relay) resource() string {
-	return r.url() + MCPPath
+// resource returns the address of an endpoint, which is what a token is
+// for.
+func (r *Relay) resource(endpoint string) string {
+	return r.url() + EndpointPath(endpoint)
 }
 
-// serveResourceMetadata says which authorization server the tokens of the
-// MCP endpoint are from: this one (RFC 9728).
-func (r *Relay) serveResourceMetadata(w http.ResponseWriter, _ *http.Request) {
+// endpointOf returns the id of the endpoint an address is of, as an
+// agent names what it wants a token for (RFC 8707), and whether it is
+// one of this relay's.
+func (r *Relay) endpointOf(resource string) (string, bool) {
+	id, ok := strings.CutPrefix(resource, r.url()+MCPPath+"/")
+	if !ok {
+		return "", false
+	}
+	if _, ok := tunnel.DecodeEndpointID(id); !ok {
+		return "", false
+	}
+	return id, true
+}
+
+// serveResourceMetadata says which authorization server the tokens of an
+// endpoint are from: this one (RFC 9728).
+func (r *Relay) serveResourceMetadata(w http.ResponseWriter, hr *http.Request) {
+	endpoint := hr.PathValue("endpoint")
+	if _, ok := tunnel.DecodeEndpointID(endpoint); !ok {
+		http.NotFound(w, hr)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"resource":                 r.resource(),
+		"resource":                 r.resource(endpoint),
 		"authorization_servers":    []string{r.url()},
 		"bearer_methods_supported": []string{"header"},
 	})
@@ -220,13 +248,22 @@ func (r *Relay) serveAuthorize(w http.ResponseWriter, hr *http.Request) {
 		return
 	}
 	state := q.Get("state")
+	// An agent that names no endpoint is let in to the one the machine
+	// names, and is refused at any other.
+	var (
+		endpoint string
+		known    = true
+	)
+	if res := q.Get("resource"); res != "" {
+		endpoint, known = r.endpointOf(res)
+	}
 	var problem string
 	switch {
 	case q.Get("response_type") != "code":
 		problem = "unsupported_response_type"
 	case q.Get("code_challenge") == "" || q.Get("code_challenge_method") != "S256":
 		problem = "invalid_request"
-	case q.Get("resource") != "" && q.Get("resource") != r.resource():
+	case !known:
 		problem = "invalid_target"
 	}
 	if problem != "" {
@@ -241,6 +278,7 @@ func (r *Relay) serveAuthorize(w http.ResponseWriter, hr *http.Request) {
 		redirectURI: redirect,
 		state:       state,
 		challenge:   q.Get("code_challenge"),
+		endpoint:    endpoint,
 	}
 	if !r.auth.addPairing(p, r.now()) {
 		r.writePage(w, http.StatusServiceUnavailable, page{
@@ -345,10 +383,6 @@ func (r *Relay) serveToken(w http.ResponseWriter, hr *http.Request) {
 		writeJSON(w, http.StatusBadRequest, oauthError("unsupported_grant_type"))
 		return
 	}
-	if res := form.Get("resource"); res != "" && res != r.resource() {
-		writeJSON(w, http.StatusBadRequest, oauthError("invalid_target"))
-		return
-	}
 	a := &r.auth
 	a.mu.Lock()
 	x := a.codes[form.Get("code")]
@@ -367,14 +401,20 @@ func (r *Relay) serveToken(w http.ResponseWriter, hr *http.Request) {
 		writeJSON(w, http.StatusBadRequest, oauthError("invalid_grant"))
 		return
 	}
+	// The token is of the endpoint the machine let the agent in to,
+	// and of no other the agent may name here.
+	if res := form.Get("resource"); res != "" && res != r.resource(x.endpoint) {
+		writeJSON(w, http.StatusBadRequest, oauthError("invalid_target"))
+		return
+	}
 	if r.Signing == nil {
 		writeJSON(w, http.StatusServiceUnavailable, oauthError("server_error"))
 		return
 	}
 	token, err := r.Signing.Sign(r.Host, Token{
-		Key:     x.key,
-		Grant:   x.grant,
-		Expires: r.now().Add(TokenLifetime),
+		Endpoint: x.endpoint,
+		Grant:    x.grant,
+		Expires:  r.now().Add(TokenLifetime),
 	})
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, oauthError("server_error"))

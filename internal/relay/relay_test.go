@@ -3,6 +3,7 @@ package relay
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -132,9 +133,9 @@ func TestDo(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := newFixture(t, test.timeout)
-			key := f.key
+			endpoint := f.endpoint
 			if test.away {
-				key = tunnel.EncodeKey(make(ed25519.PublicKey, ed25519.PublicKeySize))
+				endpoint = endpointID(t, make(ed25519.PublicKey, ed25519.PublicKeySize), testName)
 			}
 			protocol := test.protocol
 			switch protocol {
@@ -144,7 +145,7 @@ func TestDo(t *testing.T) {
 				protocol = ""
 			}
 			act, err := f.relay.Do(t.Context(), DoRequest{
-				Key:      key,
+				Endpoint: endpoint,
 				Grant:    test.grant,
 				Protocol: protocol,
 				Message:  []byte(test.message),
@@ -173,9 +174,9 @@ func TestDoSameID(t *testing.T) {
 	for _, text := range []string{"one", "two", "three"} {
 		wg.Go(func() {
 			act, err := f.relay.Do(t.Context(), DoRequest{
-				Key:     f.key,
-				Grant:   "g1",
-				Message: []byte(call(1, "echo", text)),
+				Endpoint: f.endpoint,
+				Grant:    "g1",
+				Message:  []byte(call(1, "echo", text)),
 			})
 			if err != nil {
 				t.Errorf("error: %v", err)
@@ -197,9 +198,9 @@ func TestDoLeft(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		_, err := f.relay.Do(ctx, DoRequest{
-			Key:     f.key,
-			Grant:   "g1",
-			Message: []byte(call(1, "wait", "")),
+			Endpoint: f.endpoint,
+			Grant:    "g1",
+			Message:  []byte(call(1, "wait", "")),
 		})
 		done <- err
 	}()
@@ -219,9 +220,9 @@ func TestDoGone(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		_, err := f.relay.Do(t.Context(), DoRequest{
-			Key:     f.key,
-			Grant:   "g1",
-			Message: []byte(call(1, "wait", "")),
+			Endpoint: f.endpoint,
+			Grant:    "g1",
+			Message:  []byte(call(1, "wait", "")),
 		})
 		done <- err
 	}()
@@ -249,11 +250,10 @@ func TestHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := &tunnel.Client{
-		Key:    key,
-		Host:   relay.Host,
-		Server: newServer(nil, nil),
-		HasGrant: func(string) bool {
-			return true
+		Key:  key,
+		Host: relay.Host,
+		Endpoints: []tunnel.Endpoint{
+			newEndpoint(testName),
 		},
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -261,14 +261,15 @@ func TestHandler(t *testing.T) {
 	go func() {
 		done <- client.Serve(ctx, conn)
 	}()
-	waitConnected(t, relay, tunnel.EncodeKey(pub))
+	endpoint := endpointID(t, pub, testName)
+	waitConnected(t, relay, endpoint)
 
 	// A message larger than one read of the connection.
 	text := strings.Repeat("long ", 20000)
 	act, err := relay.Do(t.Context(), DoRequest{
-		Key:     tunnel.EncodeKey(pub),
-		Grant:   "g1",
-		Message: []byte(call(1, "echo", text)),
+		Endpoint: endpoint,
+		Grant:    "g1",
+		Message:  []byte(call(1, "echo", text)),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -317,6 +318,10 @@ func TestServeTunnel(t *testing.T) {
 		// host is the relay the tunnel takes itself to have dialed.
 		host string
 
+		// names are the endpoints a tunnel names that is no client of
+		// this package's, nil for one that is.
+		names [][]string
+
 		expReason string
 	}{
 		{
@@ -325,9 +330,23 @@ func TestServeTunnel(t *testing.T) {
 			expReason: tunnel.ReasonProof,
 		},
 		{
-			name:      "a second tunnel of the key",
+			name:      "a second tunnel of the endpoint",
 			host:      "relay.example",
 			expReason: tunnel.ReasonReplaced,
+		},
+		{
+			name:      "no endpoint",
+			host:      "relay.example",
+			names:     [][]string{},
+			expReason: tunnel.ReasonEndpoint,
+		},
+		{
+			name: "a name with a word of nothing",
+			host: "relay.example",
+			names: [][]string{
+				{"test", ""},
+			},
+			expReason: tunnel.ReasonEndpoint,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -338,18 +357,28 @@ func TestServeTunnel(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if test.names != nil {
+				// What a client of this package would not send.
+				act := prove(t, relay, key, tunnel.AlgorithmEd25519, test.names)
+				if act.Type != tunnel.TypeBye || act.Reason != test.expReason {
+					t.Errorf(
+						"answer: %q %q; want %q %q",
+						act.Type, act.Reason, tunnel.TypeBye, test.expReason,
+					)
+				}
+				return
+			}
 			client := &tunnel.Client{
-				Key:    key,
-				Host:   test.host,
-				Server: newServer(nil, nil),
-				HasGrant: func(string) bool {
-					return true
+				Key:  key,
+				Host: test.host,
+				Endpoints: []tunnel.Endpoint{
+					newEndpoint(testName),
 				},
 			}
 			first := connect(t, relay, client)
 			if test.expReason == tunnel.ReasonReplaced {
 				// The second is the one that connects after the first.
-				waitConnected(t, relay, tunnel.EncodeKey(pub))
+				waitConnected(t, relay, endpointID(t, pub, testName))
 				connect(t, relay, client)
 			}
 			var bye *tunnel.ByeError
@@ -363,8 +392,85 @@ func TestServeTunnel(t *testing.T) {
 	}
 }
 
-// fixture is a relay with one tunnel connected, whose machine gave the
-// grant g1.
+// TestServeTunnelEndpoints holds that two tunnels of one key serve at
+// once where their endpoints are others, each asked what is its own,
+// and that a tunnel is not asked for an endpoint of another key.
+func TestServeTunnelEndpoints(t *testing.T) {
+	relay := &Relay{
+		Host: "relay.example",
+	}
+	pub, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := [][]string{
+		{"one"},
+		{"two", "three"},
+		{},
+	}
+	var ends []<-chan error
+	for _, name := range names {
+		e := newEndpoint(name)
+		// Each says which it is by the grant it has.
+		e.HasGrant = func(grant string) bool {
+			return grant == strings.Join(name, "/")
+		}
+		ends = append(ends, connect(t, relay, &tunnel.Client{
+			Key:  key,
+			Host: relay.Host,
+			Endpoints: []tunnel.Endpoint{
+				e,
+			},
+		}))
+	}
+	message := []byte(call(1, "echo", "hello"))
+	for _, name := range names {
+		endpoint := endpointID(t, pub, name)
+		for {
+			_, err := relay.Do(t.Context(), DoRequest{
+				Endpoint: endpoint,
+				Grant:    strings.Join(name, "/"),
+				Message:  message,
+			})
+			if err == nil {
+				break
+			}
+			if !errors.Is(err, ErrAway) {
+				t.Fatalf("endpoint %q: %v", name, err)
+			}
+			time.Sleep(time.Millisecond)
+		}
+		// The grant of another endpoint is none of this one's.
+		_, err := relay.Do(t.Context(), DoRequest{
+			Endpoint: endpoint,
+			Grant:    "another",
+			Message:  message,
+		})
+		if !errors.Is(err, ErrRefused) {
+			t.Errorf("endpoint %q: %v; want %v", name, err, ErrRefused)
+		}
+	}
+	other, _, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = relay.Do(t.Context(), DoRequest{
+		Endpoint: endpointID(t, other, names[0]),
+		Grant:    "one",
+		Message:  message,
+	})
+	if !errors.Is(err, ErrAway) {
+		t.Errorf("another key's endpoint: %v; want %v", err, ErrAway)
+	}
+	for _, end := range ends {
+		select {
+		case err := <-end:
+			t.Errorf("a tunnel ended: %v", err)
+		default:
+		}
+	}
+}
+
 // TestServeTunnelAlgorithm holds that a tunnel says what its key is a
 // key of, and that a relay ends one whose algorithm it does not take,
 // with that as the reason, whatever the proof.
@@ -388,30 +494,13 @@ func TestServeTunnelAlgorithm(t *testing.T) {
 			relay := &Relay{
 				Host: "relay.example",
 			}
-			pub, key, err := ed25519.GenerateKey(nil)
+			_, key, err := ed25519.GenerateKey(nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			a, b := tunnel.Pipe()
-			go relay.ServeTunnel(t.Context(), a)
-
-			hello, err := b.Read()
-			if err != nil {
-				t.Fatal(err)
-			}
-			err = b.Write(&tunnel.Message{
-				Type:      tunnel.TypeAuth,
-				Algorithm: test.algorithm,
-				Key:       tunnel.EncodeKey(pub),
-				Signature: tunnel.Prove(key, relay.Host, hello.Nonce),
+			bye := prove(t, relay, key, test.algorithm, [][]string{
+				testName,
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			bye, err := b.Read()
-			if err != nil {
-				t.Fatal(err)
-			}
 			if bye.Type != tunnel.TypeBye || bye.Reason != test.expReason {
 				t.Errorf(
 					"answer: %q %q; want %q %q",
@@ -422,10 +511,213 @@ func TestServeTunnelAlgorithm(t *testing.T) {
 	}
 }
 
+// TestServeTunnelAllows holds that a tunnel asks its endpoint whether a
+// grant may call a tool, with the tool's name and arguments, and that a
+// call it does not allow is answered as a tool that failed and does
+// not reach the server, while the tools are listed as the server has
+// them.
+func TestServeTunnelAllows(t *testing.T) {
+	for _, test := range []struct {
+		name string
+
+		grant   string
+		message string
+
+		// exp is the text of the tool's result, and expError that the
+		// tool failed. expTools are the tools that are listed.
+		exp      string
+		expError bool
+		expTools string
+	}{
+		{
+			name:    "a tool the grant may call",
+			grant:   "reader",
+			message: call(1, "echo", "hello"),
+			exp:     "echo: hello",
+		},
+		{
+			name:    "a tool the grant may not call",
+			grant:   "reader",
+			message: call(1, "grant", ""),
+			exp: "The tunnel did not pass this call on: what this agent was" +
+				" granted does not allow the tool \"grant\". The person who" +
+				" let the agent in decides what it may call.",
+			expError: true,
+		},
+		{
+			name:    "the same tool of another grant",
+			grant:   "owner",
+			message: call(1, "grant", ""),
+			exp:     "grant: owner",
+		},
+		{
+			name:    "a tool that is refused for its arguments",
+			grant:   "reader",
+			message: call(1, "echo", "secret"),
+			exp: "The tunnel did not pass this call on: what this agent was" +
+				" granted does not allow the tool \"echo\". The person who" +
+				" let the agent in decides what it may call.",
+			expError: true,
+		},
+		{
+			name:  "the tools are listed whole",
+			grant: "reader",
+			message: `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{` +
+				`"io.modelcontextprotocol/protocolVersion":"2026-07-28",` +
+				`"io.modelcontextprotocol/clientCapabilities":{}}}}`,
+			expTools: "echo grant wait",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			relay := &Relay{
+				Host: "relay.example",
+			}
+			pub, key, err := ed25519.GenerateKey(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e := newEndpoint(testName)
+			e.Allows = func(ctx context.Context, req tunnel.AllowsRequest) bool {
+				if tunnel.Grant(ctx) == "owner" {
+					return true
+				}
+				return req.Tool == "echo" && !strings.Contains(string(req.Arguments), "secret")
+			}
+			connect(t, relay, &tunnel.Client{
+				Key:  key,
+				Host: relay.Host,
+				Endpoints: []tunnel.Endpoint{
+					e,
+				},
+			})
+			var data json.RawMessage
+			for {
+				data, err = relay.Do(t.Context(), DoRequest{
+					Endpoint: endpointID(t, pub, testName),
+					Grant:    test.grant,
+					Message:  []byte(test.message),
+				})
+				if err == nil {
+					break
+				}
+				if !errors.Is(err, ErrAway) {
+					t.Fatal(err)
+				}
+				time.Sleep(time.Millisecond)
+			}
+			var res struct {
+				ID     int `json:"id"`
+				Result struct {
+					Content []struct {
+						Text string `json:"text"`
+					} `json:"content"`
+					IsError bool `json:"isError"`
+					Tools   []struct {
+						Name string `json:"name"`
+					} `json:"tools"`
+				} `json:"result"`
+			}
+			if err := json.Unmarshal(data, &res); err != nil {
+				t.Fatalf("response: %v: %s", err, data)
+			}
+			if act, exp := res.ID, 1; act != exp {
+				t.Errorf("id: %d; want %d", act, exp)
+			}
+			var act string
+			if len(res.Result.Content) > 0 {
+				act = res.Result.Content[0].Text
+			}
+			if act != test.exp {
+				t.Errorf("text: %q; want %q", act, test.exp)
+			}
+			if act, exp := res.Result.IsError, test.expError; act != exp {
+				t.Errorf("failed: %t; want %t", act, exp)
+			}
+			var tools []string
+			for _, tool := range res.Result.Tools {
+				tools = append(tools, tool.Name)
+			}
+			if act, exp := strings.Join(tools, " "), test.expTools; act != exp {
+				t.Errorf("tools: %q; want %q", act, exp)
+			}
+		})
+	}
+}
+
+// testName is the name of the endpoint a test's tunnel serves.
+var testName = []string{"test"}
+
+// endpointID returns the id of an endpoint of a key.
+func endpointID(t *testing.T, key ed25519.PublicKey, name []string) string {
+	t.Helper()
+	id, err := tunnel.EndpointID(key, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// newEndpoint returns an endpoint that answers with the tools of
+// [newServer] and has every grant.
+func newEndpoint(name []string) tunnel.Endpoint {
+	return tunnel.Endpoint{
+		Name:   name,
+		Server: newServer(nil, nil),
+		HasGrant: func(string) bool {
+			return true
+		},
+	}
+}
+
+// prove connects to a relay as a tunnel that names endpoints as they
+// are given, proves its key, and returns what the relay answers.
+func prove(t *testing.T, relay *Relay, key ed25519.PrivateKey, algorithm string, names [][]string) *tunnel.Message {
+	t.Helper()
+	a, b := tunnel.Pipe()
+	go relay.ServeTunnel(t.Context(), a)
+
+	hello, err := b.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := key.Public().(ed25519.PublicKey)
+	var ids []string
+	for _, name := range names {
+		// A name that is none has no id, and is signed as nothing.
+		id, _ := tunnel.EndpointID(pub, name)
+		ids = append(ids, id)
+	}
+	err = b.Write(&tunnel.Message{
+		Type:      tunnel.TypeAuth,
+		Algorithm: algorithm,
+		Key:       tunnel.EncodeKey(pub),
+		Endpoints: names,
+		Signature: tunnel.Prove(key, tunnel.ProveRequest{
+			Host:      relay.Host,
+			Nonce:     hello.Nonce,
+			Endpoints: ids,
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, err := b.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return answer
+}
+
+// fixture is a relay with one tunnel connected, whose machine gave the
+// grant g1.
 type fixture struct {
 	relay *Relay
-	key   string
 	stop  context.CancelFunc
+
+	// key is the tunnel's public key, as it is written, and endpoint
+	// the id of the endpoint it serves, which is named [testName].
+	key      string
+	endpoint string
 
 	// waiting has a value when the wait tool was called, and cancelled
 	// when it learned that nobody waits.
@@ -456,6 +748,7 @@ func newFixture(t *testing.T, timeout time.Duration) *fixture {
 		t.Fatal(err)
 	}
 	f.key = tunnel.EncodeKey(pub)
+	f.endpoint = endpointID(t, pub, testName)
 	f.private = key
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -465,28 +758,33 @@ func newFixture(t *testing.T, timeout time.Duration) *fixture {
 	a, b := tunnel.Pipe()
 	go f.relay.ServeTunnel(ctx, a)
 	client := &tunnel.Client{
-		Key:    key,
-		Host:   f.relay.Host,
-		Server: newServer(f.waiting, f.cancelled),
-		HasGrant: func(grant string) bool {
-			return grant == "g1"
+		Key:  key,
+		Host: f.relay.Host,
+		Endpoints: []tunnel.Endpoint{
+			{
+				Name:   testName,
+				Server: newServer(f.waiting, f.cancelled),
+				HasGrant: func(grant string) bool {
+					return grant == "g1"
+				},
+			},
 		},
 	}
 	go client.Serve(ctx, b)
 
-	waitConnected(t, f.relay, f.key)
+	waitConnected(t, f.relay, f.endpoint)
 	return f
 }
 
-// waitConnected returns when a relay has the tunnel of a key: when a
-// message is passed on to it.
-func waitConnected(t *testing.T, relay *Relay, key string) {
+// waitConnected returns when a relay has the tunnel that serves an
+// endpoint: when a message is passed on to it.
+func waitConnected(t *testing.T, relay *Relay, endpoint string) {
 	t.Helper()
 	for {
 		_, err := relay.Do(t.Context(), DoRequest{
-			Key:     key,
-			Grant:   "g1",
-			Message: []byte(`{"jsonrpc":"2.0","method":"notifications/cancelled"}`),
+			Endpoint: endpoint,
+			Grant:    "g1",
+			Message:  []byte(`{"jsonrpc":"2.0","method":"notifications/cancelled"}`),
 		})
 		if err == nil {
 			return

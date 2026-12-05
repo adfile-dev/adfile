@@ -14,13 +14,31 @@ import (
 )
 
 // Client is the machine's end of a tunnel: it proves its key to a relay
-// and answers the requests the relay passes on with an MCP server.
+// and answers the requests the relay passes on, each with the MCP
+// server of the endpoint it is to.
 type Client struct {
 	// Key is the tunnel's key, whose public half is its identity.
 	Key ed25519.PrivateKey
 
 	// Host is the relay as it was dialed, which the proof covers.
 	Host string
+
+	// Endpoints are what the tunnel serves, one at least.
+	Endpoints []Endpoint
+
+	// Ready is called when the relay took the proof and passes requests
+	// on. It is optional.
+	//
+	// Zero means nobody is told.
+	Ready func()
+}
+
+// Endpoint is one MCP server a tunnel serves, which an agent reaches at
+// an address of its own ([EndpointID]).
+type Endpoint struct {
+	// Name is the endpoint's among those of the key: words in order,
+	// which may be none.
+	Name []string
 
 	// Server answers the requests. Each is answered by a session of its
 	// own, as a request over HTTP is: an agent's ids are its own, and two
@@ -31,11 +49,76 @@ type Client struct {
 	// not taken back. A request of any other is refused.
 	HasGrant func(grant string) bool
 
-	// Ready is called when the relay took the proof and passes requests
-	// on. It is optional.
+	// Allows reports whether the grant a request came with, which ctx
+	// has ([Grant]), may call a tool. A call it does not allow never
+	// reaches the server and is answered as a tool that failed. The
+	// tools an agent lists are the server's, whatever it may call. It
+	// is optional.
 	//
-	// Zero means nobody is told.
-	Ready func()
+	// Zero means a grant may call every tool.
+	Allows func(ctx context.Context, req AllowsRequest) bool
+}
+
+// AllowsRequest is the call of a tool that a grant is asked of.
+type AllowsRequest struct {
+	// Tool is the tool's name.
+	Tool string
+
+	// Arguments are what it is called with, as JSON. It is optional.
+	//
+	// Zero means none were given.
+	Arguments json.RawMessage
+}
+
+// methodCallTool is the method of MCP that calls a tool.
+const methodCallTool = "tools/call"
+
+// notAllowed is what a model is told of a tool its grant does not
+// allow.
+const notAllowed = "The tunnel did not pass this call on: what this" +
+	" agent was granted does not allow the tool %q. The person who" +
+	" let the agent in decides what it may call."
+
+// refuse returns the response to a call of a tool that a grant does not
+// allow, nil where the request is no such call.
+func (e *Endpoint) refuse(ctx context.Context, req *jsonrpc.Request) []byte {
+	if e.Allows == nil || req.Method != methodCallTool {
+		return nil
+	}
+	var params struct {
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+	}
+	// A call that cannot be read is the server's to refuse.
+	if err := json.Unmarshal(req.Params, &params); err != nil {
+		return nil
+	}
+	allowed := e.Allows(ctx, AllowsRequest{
+		Tool:      params.Name,
+		Arguments: params.Arguments,
+	})
+	if allowed {
+		return nil
+	}
+	result, err := json.Marshal(&mcp.CallToolResult{
+		Content: []mcp.Content{
+			&mcp.TextContent{
+				Text: fmt.Sprintf(notAllowed, params.Name),
+			},
+		},
+		IsError: true,
+	})
+	if err != nil {
+		panic(err)
+	}
+	data, err := jsonrpc.EncodeMessage(&jsonrpc.Response{
+		ID:     req.ID,
+		Result: result,
+	})
+	if err != nil {
+		panic(err)
+	}
+	return data
 }
 
 // grantKey is the key of a request's grant in the context its tool is
@@ -86,11 +169,39 @@ func (c *Client) serve(ctx context.Context, conn Conn) error {
 			hello.Version, Version,
 		)
 	}
+	var (
+		public    = c.Key.Public().(ed25519.PublicKey)
+		names     = make([][]string, len(c.Endpoints))
+		ids       = make([]string, len(c.Endpoints))
+		endpoints = make(map[string]*Endpoint, len(c.Endpoints))
+	)
+	for i := range c.Endpoints {
+		e := &c.Endpoints[i]
+		id, err := EndpointID(public, e.Name)
+		if err != nil {
+			return err
+		}
+		if endpoints[id] != nil {
+			return fmt.Errorf(
+				"tunnel: two endpoints are named %q",
+				e.Name,
+			)
+		}
+		// A name of no words is written as a list of none.
+		names[i] = append([]string{}, e.Name...)
+		ids[i] = id
+		endpoints[id] = e
+	}
 	err = conn.Write(&Message{
 		Type:      TypeAuth,
 		Algorithm: AlgorithmEd25519,
-		Key:       EncodeKey(c.Key.Public().(ed25519.PublicKey)),
-		Signature: Prove(c.Key, c.Host, hello.Nonce),
+		Key:       EncodeKey(public),
+		Endpoints: names,
+		Signature: Prove(c.Key, ProveRequest{
+			Host:      c.Host,
+			Nonce:     hello.Nonce,
+			Endpoints: ids,
+		}),
 	})
 	if err != nil {
 		return err
@@ -112,9 +223,9 @@ func (c *Client) serve(ctx context.Context, conn Conn) error {
 	}
 
 	s := &session{
-		client:   c,
-		conn:     conn,
-		inflight: make(map[uint64]context.CancelFunc),
+		endpoints: endpoints,
+		conn:      conn,
+		inflight:  make(map[uint64]context.CancelFunc),
 	}
 	if c.Ready != nil {
 		c.Ready()
@@ -141,8 +252,9 @@ func (c *Client) serve(ctx context.Context, conn Conn) error {
 
 // session is a connection that proved its key.
 type session struct {
-	client *Client
-	conn   Conn
+	// endpoints are what is served, by id.
+	endpoints map[string]*Endpoint
+	conn      Conn
 
 	// wmu has one message written at a time.
 	wmu sync.Mutex
@@ -189,7 +301,9 @@ func (s *session) cancel(id uint64) {
 // answer ends a request with one message: refused, or a response. A
 // request that was cancelled is not answered, as nobody waits.
 func (s *session) answer(ctx context.Context, m *Message) {
-	if !s.client.HasGrant(m.Grant) {
+	// An endpoint that is not served here has no grant of anybody's.
+	endpoint := s.endpoints[m.Endpoint]
+	if endpoint == nil || !endpoint.HasGrant(m.Grant) {
 		s.write(&Message{
 			Type: TypeRefused,
 			ID:   m.ID,
@@ -232,7 +346,12 @@ func (s *session) answer(ctx context.Context, m *Message) {
 	// The tools are told whose request it is: what a grant may do is
 	// theirs to know.
 	sctx := context.WithValue(context.WithoutCancel(ctx), grantKey{}, m.Grant)
-	ss, err := s.client.Server.Connect(sctx, c, &mcp.ServerSessionOptions{
+	if refused := endpoint.refuse(sctx, req); refused != nil {
+		res.Message = refused
+		s.write(res)
+		return
+	}
+	ss, err := endpoint.Server.Connect(sctx, c, &mcp.ServerSessionOptions{
 		State: sessionState(m.Protocol, req.Method),
 	})
 	if err != nil {

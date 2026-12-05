@@ -5,10 +5,11 @@ are built: the messages, the proof of the key and the passing of requests
 (`internal/tunnel`, `internal/relay`), the WebSocket that carries them,
 `ad tunnel serve`, which makes and keeps its key, connects and connects
 again, `adrelay`, which takes tunnels at `/tunnel`, the agent's endpoint
-`/mcp`, the tokens it takes, and pairing: the relay as an authorization
-server, its page, the codes, `ad tunnel pair`, and the grants it keeps
-until `ad tunnel forget`. The limits by address are built too. This is not: the tool that
-applies. Pairing is proven by tests that play
+`/mcp/<id>`, the tokens it takes, and pairing: the relay as an
+authorization server, its page, the codes, `ad tunnel pair`, the grants
+it keeps until `ad tunnel forget`, and `ad tunnel allow` for another
+project of an agent that is paired. The limits by address are built
+too, and so is the tool that applies. Pairing is proven by tests that play
 the agent; no agent of a vendor was paired yet, as that needs a relay at
 a public address. Nothing here is a released contract yet.
 
@@ -23,15 +24,20 @@ talks to the relay, and the relay passes messages between them.
 
 ## The parts
 
-- **`ad mcp`** is an MCP server on standard input and output, for an agent
-  on the same machine. It needs no relay and no pairing.
-- **`ad tunnel serve [--relay https://relay.adfile.dev]`** is the same
-  server, reached through a relay. It runs in the directory of the
-  configuration until it is stopped, and asks nothing once it runs.
-  `ad tunnel pair --code <code>` lets an agent in and `ad tunnel forget
-  <host>...` takes that back, each a command that ends, run beside it.
-  `ad tunnel serve --pair-code <code>` lets an agent in and then
-  serves, for where no tunnel runs yet.
+- **`ad mcp [--projects <dirs>]`** is an MCP server on standard input and
+  output, for an agent on the same machine. It needs no relay and no
+  pairing.
+- **`ad tunnel serve [--relay https://relay.adfile.dev] [--projects <dirs>]`** is
+  the same server, reached through a relay at an address of its own,
+  which it prints, as `ad tunnel url` does with nothing served: an
+  agent is given that address as a connector. It
+  serves the projects of the directories, or the one it runs in, until
+  it is stopped, and asks nothing once it runs.
+  `ad tunnel pair --code <code>` lets an agent in, `ad tunnel allow
+  <host>...` lets one that is paired in to another project, and
+  `ad tunnel forget <host>...` takes that back, each a command that
+  ends, run beside it. `ad tunnel serve --pair-code <code>` lets an
+  agent in and then serves, for where no tunnel runs yet.
 - **`adrelay`** is the relay, a command of its own (`cmd/adrelay`). It is
   an MCP endpoint and an OAuth authorization server for agents, and a
   WebSocket endpoint for tunnels. Anyone may run one; `--relay` names it.
@@ -48,10 +54,16 @@ the `ad` at the other end.
 - **The running tunnel is the consent.** Nothing reaches the machine while
   `ad tunnel` is not running. Stopping it is the off switch.
 - **The machine is the authority.** Which agents are paired is recorded by
-  `ad`, in the user's settings. The relay keeps no record of grants, so a
+  `ad`, beside the settings, and which of them may enter a project by
+  the project. The relay keeps no record of grants, so a
   relay that is restarted, or replaced by another instance with the same
   signing key, loses nothing.
 - **No accounts.** A tunnel is known by its key. Nobody signs up.
+- **The protocol knows no adfile.** `internal/tunnel` and
+  `internal/relay` are to be a library of their own some day, for any
+  MCP server behind a relay: they are given a key, the names of what is
+  served and a question to ask of a grant, and know neither a profile
+  nor a project nor a tool. What asks a person is the command's.
 - **What changes an account is agreed to at the terminal, once.** At the
   pairing a person is asked, of its own, whether the agent may also
   apply, and it may not unless they type a phrase that says it may
@@ -66,22 +78,39 @@ the `ad` at the other end.
 ## Identities
 
 **The tunnel's key.** An Ed25519 key pair, made the first time
-`ad tunnel serve` or `ad tunnel pair` runs and kept in the user's
-settings with everything else there. The public key is the tunnel's
+`ad tunnel serve` or `ad tunnel pair` runs and kept in the profile's
+settings with everything else there, so a profile is what a relay
+takes for a machine. The public key is the tunnel's
 identity. A new one would orphan every token bound to the old; no
-command makes one yet.
+command makes one yet. The protocol is given a key and does not ask
+where it is kept: another program may have one for the machine.
 
-**A grant.** One paired agent of one project: an id the CLI makes at
-pairing, with the agent's client id. Grants are kept in the project, in
-`.adfile/tunnel.yaml`. `ad tunnel forget <host>...` removes those of
-the agents at the hosts.
+**An endpoint.** One MCP server behind a key, which an agent has as one
+connector: the key and a name, which is a list of words in order and
+may be of none. Its id is a hash of the two, 26 letters and digits, and
+its address at a relay is `/mcp/<id>`. The id says nothing of the name,
+is the same at every run, and is made by the machine with no word from
+a relay; a relay that is told a key and a name makes it again, and so
+holds no list of them. `ad` has one endpoint of a key, named `adfile`,
+and tells the projects behind it apart itself (below). Another program
+may have an endpoint for each server it has.
+
+**A grant.** One paired agent of one key: an id the CLI makes at
+pairing, with the agent's client id. The grants of a profile's key are
+kept beside its settings, in `tunnel.yaml`, in the clear. A project
+keeps which of them may enter it, and the tools each may call beside
+those every agent may (`allow`, which is `apply` or nothing today), in
+its `.adfile/tunnel.yaml`. `ad tunnel forget <host>...` removes those of
+the agents at the hosts from the project, and with `--all` from the
+profile, which ends them everywhere.
 
 **An access token.** A value the relay signs with its own secret, opaque to
-the agent. It states the tunnel's public key, the grant's id and when it
+the agent. It states the endpoint's id, the grant's id and when it
 expires, and its signature covers the relay's host, so that it is good at
-no other relay (the audience). Which agent it was given to is in the
-grant, which the CLI keeps. The relay checks its signature and expiry on
-every request; the CLI checks that it still has the grant.
+no other relay (the audience) and at no other endpoint. Which agent it
+was given to is in the grant, which the CLI keeps. The relay checks its
+signature and expiry on every request, and that it is of the endpoint
+asked; the CLI checks that it still has the grant.
 
 ## Pairing
 
@@ -89,21 +118,26 @@ The agent side is MCP's authorization, which is OAuth 2.1 with PKCE
 ([spec](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)).
 The page a person is sent to for consent is where the code is shown.
 
-1. The agent posts to `/mcp` with no token. The relay answers 401 with
+1. The agent posts to the endpoint's address, `/mcp/<id>`, with no
+   token. The relay answers 401 with
    `WWW-Authenticate: Bearer resource_metadata="…"`.
-2. The agent's client reads the protected resource metadata and the
-   authorization server metadata, both served by the relay, and opens
-   `/authorize` in the person's browser.
+2. The agent's client reads the protected resource metadata, which is
+   the endpoint's, and the authorization server metadata, both served
+   by the relay, and opens `/authorize` in the person's browser with
+   the endpoint's address as the `resource` (RFC 8707).
 3. The page shows the agent's name, the host of its redirect URI, and a
    pairing code, and waits. A code is 8 characters of an alphabet without
    look-alikes, is good for one use and for 5 minutes.
 4. The person runs `ad tunnel pair --code <code>`, the command the page
-   shows whole, which posts the code to the relay, signed by the machine's key.
-5. The relay answers which agent the code belongs to. The CLI shows the
-   name and the redirect host and asks yes or no.
+   shows whole, which posts the code to the relay with the name of its
+   endpoint, signed by the machine's key.
+5. The relay answers which agent the code belongs to, or that the agent
+   asked for another endpoint than this key's: a connector of another
+   machine. The CLI shows the name and the redirect host and asks yes
+   or no.
 6. On yes, the CLI makes a grant and saves it. The relay redirects the
    browser back to the agent with an authorization code, and the agent
-   exchanges it for an access token bound to this tunnel and grant.
+   exchanges it for an access token bound to this endpoint and grant.
 
 The code is never shown in the chat: the model and the transcript would
 read it.
@@ -130,11 +164,15 @@ Opening:
 | From  | Message | Fields |
 | ----- | ------- | ------ |
 | relay | `hello` | `nonce`, `version` |
-| CLI   | `auth`  | `algorithm`, which is `ed25519`; `key`, the public key; `signature` over the algorithm, the host the CLI dialed and the nonce |
+| CLI   | `auth`  | `algorithm`, which is `ed25519`; `key`, the public key; `endpoints`, the names of what is served, each a list of words; `signature` over the algorithm, the host the CLI dialed, the nonce and the endpoints' ids |
 | relay | `ready` | |
 
 At any time the relay may end the connection with `bye` and a `reason`:
-`version`, `algorithm`, `proof`, `replaced`, or `codes`.
+`version`, `algorithm`, `proof`, `endpoint`, `replaced`, or `codes`.
+
+A name is of 8 words at most, each of 1 to 128 bytes, and a connection
+serves 64 endpoints at most; a relay says `endpoint` of what is not so,
+and of a connection that names none.
 
 The tunnel names its key's algorithm so that a key of another, as ML-DSA
 when Ed25519 is no longer enough, is a new name and no new protocol. A
@@ -152,7 +190,7 @@ Requests:
 
 | From  | Message    | Fields |
 | ----- | ---------- | ------ |
-| relay | `request`  | `id`, `grant`, `message`: the agent's JSON-RPC request, as sent; `protocol`: the revision its header named, if any |
+| relay | `request`  | `id`, `endpoint`: the id of the one asked, `grant`, `message`: the agent's JSON-RPC request, as sent; `protocol`: the revision its header named, if any |
 | CLI   | `notify`   | `id`, `message`: a notification about that request |
 | CLI   | `response` | `id`, `message`: the JSON-RPC response, which ends the request; no `message` where the agent's was a notification |
 | CLI   | `refused`  | `id`: the CLI does not have the grant, which ends the request |
@@ -164,14 +202,20 @@ the CLI answers each request with an MCP session of its own. A `request`
 whose `grant` the CLI does not have is `refused`, and the relay tells the
 agent to pair again.
 
-One connection per key: a second `ad tunnel` with the same key replaces the
-first, which is told so and exits. WebSocket pings keep the connection
-open.
+One connection per endpoint: a connection that serves an endpoint
+another has replaces that one whole, which is told so and exits. So a
+tunnel that comes back takes over from the connection it lost, which
+the relay may not know is gone yet. Refusing the second in place of
+the first was weighed and left (2026-12-05): it is safe only with a
+probe of the first, a wait and a reason more, and who starts a second
+has the key. Several connections of one key
+serve at once where their endpoints are others. WebSocket pings keep
+the connection open.
 
 ## The agent's connection
 
 The relay is an MCP server over Streamable HTTP as revision 2026-07-28
-has it: every request is its own POST to `/mcp`, there are no sessions,
+has it: every request is its own POST to `/mcp/<id>`, there are no sessions,
 and the server sends no requests of its own
 ([spec](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)).
 That is what lets a relay be this simple: one POST is one `request` down
@@ -190,8 +234,8 @@ Endpoints:
 
 | Path | What |
 | ---- | ---- |
-| `POST /mcp` | the MCP endpoint |
-| `GET /.well-known/oauth-protected-resource` | where the authorization server is |
+| `POST /mcp/<id>` | the MCP endpoint of an endpoint |
+| `GET /.well-known/oauth-protected-resource/mcp/<id>` | where the authorization server is |
 | `GET /.well-known/oauth-authorization-server` | its metadata |
 | `GET /authorize` | the pairing page |
 | `POST /token` | authorization code for access token |
@@ -325,11 +369,18 @@ and the size of a message.
   tunnel's connection (decided 2026-12-03, in place of a prompt where
   the tunnel runs, whose logs it was lost among). `POST /pair` has the
   code and is answered with the agent's client id, name and the host it
-  answers at; `POST /pair/answer` has the code and the grant, or none.
-  Each has the machine's key, its algorithm and a signature of the
-  relay's host, the path, the code and the grant, under a context of
-  its own. There is no nonce: the code is the relay's, is good once and
-  for 5 minutes. A code is the key's that claimed it first and no
+  answers at, and a nonce; `POST /pair/answer` has the code, the nonce
+  and the grant, or none.
+  Each has the machine's key, the name of its endpoint, its algorithm
+  and a signature of the relay's host, the path, the endpoint's id, the
+  code, the grant and the nonce, under a context of
+  its own. The code is said with no nonce: it is the relay's, is good
+  once and for 5 minutes, and saying it again changes nothing. The
+  answer is signed with the nonce the relay made for the pairing when
+  its code was said (decided 2026-12-05), one for a pairing and the
+  same however often the code is said: an answer kept from an earlier
+  pairing is of none that comes after, should a code ever be made
+  twice. A code is the key's that claimed it first and no
   other's. What the relay does not take is answered with a `reason`:
   `code` (404), `codes` (429, after 5 codes of no agent from one key in
   5 minutes), `proof` (401), `algorithm` (400). A key costs nothing to
@@ -374,24 +425,103 @@ and the size of a message.
   knows none); several relays would count where all of
   them see, behind the same interface, which is all that is designed
   of that.
-- **Grants are a project's, and the key is the machine's** (decided
-  2026-12-03). The key stays in the user's settings as `tunnel.key`, a
-  secret. A project's grants are in `.adfile/tunnel.yaml` beside its
-  configuration, each an id and the agent's client id, in the clear:
-  a grant lets in only who has the token the relay signed for it and
-  for this machine's key, so the file is no credential. `ad tunnel
-  serve` in another project does not have the grant, and the agent is
-  told to pair again; a project that is moved keeps its grants. The
-  directory has a `.gitignore` of `*`, written with it: a grant that
-  was taken back must not come back with an old revision. No tool of
-  the agent's reaches the directory. One machine has one key and so
-  one tunnel at a time, which serves one project; several at once is
-  not designed. `ad tunnel forget <host>...` takes them back. A
-  tunnel that runs reads the grants again where their file was written
-  since, at an agent's next request, so a pairing and a forgetting
-  both reach it with no restart.
-- **What an agent is answered**, at `/mcp`: 401 with where to begin for no
-  good token and for a grant the machine no longer has; 400 with the
+- **An agent's address is an endpoint's** (decided 2026-12-05, in place
+  of one address for every machine). An agent has a connector by its
+  address and one token for it, and takes no address twice: so what is
+  to be reached apart has an address apart. It is `/mcp/<id>`, the id
+  a hash (SHA-256, the first 16 bytes, in base32) of the key and the
+  name's words, each with its length, so that no two names read as
+  one. A hash and not the two written out: the address is then of one
+  shape whatever is behind it, a name is seen by nobody who has the
+  address, and the relay does not have to read it back, as whoever
+  serves or pairs says the key and the name and the relay makes the id
+  again. Not a name the relay gives out, which it would have to keep.
+  A token is of the id, and is refused at another. An agent that asks
+  at `/mcp` alone, as before, is answered with an error that says to
+  add the address `ad tunnel serve` prints.
+- **The agent says which endpoint it wants a token of** with
+  `resource`, as the protocol has a client do since 2025-06-18, and the
+  relay holds the machine that claims the code to it. An agent that
+  says none is paired with whatever endpoint the machine names, and is
+  refused at its own address where that is another: there is one
+  authorization server for all endpoints, and it is not told otherwise.
+  One for each endpoint would be, at the price of an issuer with a
+  path, which agents find in several ways.
+- **Projects are behind one endpoint, and a tool is told which**
+  (decided 2026-12-05). The protocol has no servers within a server,
+  and a connector for each project is a connector to add and a pairing
+  for each, with the same ten tools in every one. So `ad` has one
+  endpoint of a key, and every tool takes `project`, the name of a
+  project's directory, which may be left out where the agent may use
+  one project alone; `list_projects` names them. Nothing is
+  remembered between calls. `ad tunnel serve` and `ad mcp`
+  take the directories as `--projects`, with commas between, and no
+  argument: each a path or a pattern of paths (`clients/*`,
+  read by `ad`, as an agent starts a command with no shell): a
+  pattern's directories that are no projects are left out. Two
+  projects of one name are refused, and so are projects that are
+  worked on with different profiles: the credentials of one are
+  opened, which is the one the projects remember where `--profile`
+  names none. A plan's id is of one project, and so is what an agent
+  may apply. Where a tunnel serves a project is not the agent's to
+  know: it has the name and no path.
+- **Grants are the key's, and who may enter is the project's** (decided
+  2026-12-05; before, a grant was a project's alone, and a tunnel
+  served one project). The key stays in the profile's settings as
+  `tunnel.key`, a secret. The grants of the key are in `tunnel.yaml`
+  beside the settings, each an id and the agent's client id, in the
+  clear: a grant lets in only who has the token the relay signed for
+  it and for this key's endpoint, so the file is no credential. A
+  project's `.adfile/tunnel.yaml` has the grants that may enter it,
+  the same way, and which of them may apply: a grant the key no longer
+  has enters nothing, whatever a project says. `ad tunnel pair` makes
+  a grant and lets it in to the project it is run in, and
+  `ad tunnel serve --pair-code` to the projects it serves, with one
+  answer for them all; `ad tunnel allow
+  <host>...` lets the grants the key has of an agent in to another
+  project, asks as the pairing does, and reaches no relay, so the
+  agent keeps its connector and its token. A project that is moved
+  keeps who may enter it. The directory has a `.gitignore` of `*`,
+  written with it: a grant that was taken back must not come back with
+  an old revision. No tool of the agent's reaches the directory.
+  `ad tunnel forget <host>...` takes a project's back, and with
+  `--all` the key's. A tunnel that runs reads the grants again where
+  their file was written since, at an agent's next request, so a
+  pairing, an allowing and a forgetting reach it with no restart.
+- **What a grant may call is asked by the tool's name, in the tunnel**
+  (decided 2026-12-05; before, a project's file listed the grants that
+  may apply, and the tool checked). A server the tunnel did not write
+  knows nothing of grants, so the one thing that holds for any server
+  is the name of the tool that is called. An endpoint is given
+  `Allows`, asked of each `tools/call` with the grant, the tool's name
+  and its arguments; a call it does not allow never reaches the server
+  and is answered as a tool that failed, with a text that says the
+  grant does not allow the tool. The list of tools is passed as the
+  server gives it: nothing is taken out of it, so an agent sees one
+  list whatever it may call, and a model is told why a call was not
+  made. Resources and prompts are not asked about. Where the answer is
+  kept is the command's. A program that serves a server of another's
+  would keep the names a grant may call, and no other. `ad` has its
+  own tools, so it keeps the reverse: a tool is every agent's unless
+  it is gated (`gatedTools`, which is `apply`), and a grant names the
+  gated ones it may call, as `allow` in the project's file, by what
+  the person answered at the pairing or to `ad tunnel allow`. A new
+  tool that only reads needs no grant written again. The arguments
+  are asked with the name because what a grant may call is a
+  project's, which they name. `ad mcp` has no grant: `--allow-apply`
+  is its whole answer.
+- **What is to be a library**, and what is not. The protocol, the
+  machine's end and the relay take: a key; endpoints, each a name, an
+  MCP server, whether it has a grant and what a grant may call; and for
+  the relay its keys,
+  its limits and the agents it pairs with. Asking a person, keeping a
+  key and keeping grants are a command's, here `ad`'s. Still of adfile
+  in the two packages, to be given names when they move: the contexts
+  of the signatures and of the id, and what the relay tells a model of
+  a tunnel that is away, which names `ad tunnel serve`.
+- **What an agent is answered**, at `/mcp/<id>`: 401 with where to begin
+  for no good token, for one of another endpoint and for a grant the
+  machine no longer has; 404 for what is no id; 400 with the
   protocol's error for another revision; 200 with an error of the relay's
   own for a tunnel that is away or late (below); 403 for a page of a browser; 413
   for a message over 2 MiB. The relay does not compare the `Mcp-Method`
@@ -404,8 +534,8 @@ and the size of a message.
   status for the error of a request. So a request is answered 200 with
   a JSON-RPC error of the relay's own (-32010, and -32011 for a tunnel
   that is connected and does not answer in time), whose message says
-  what the person is to do: run `ad tunnel serve`, or add the connector
-  again where the machine that runs is another. The call of a tool is
+  what the person is to do: run `ad tunnel serve`, or add the address
+  it prints where what runs is of another profile. The call of a tool is
   answered as a tool that failed (`isError`), with the same message,
   as that is what a model is given for certain: the one thing of the
   tools the relay knows. A notification, which has no response, is

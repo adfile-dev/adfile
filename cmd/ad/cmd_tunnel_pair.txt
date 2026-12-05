@@ -1,4 +1,4 @@
-Add the relay's address, with /mcp after it, to the agent as a
+Add the address that `ad tunnel url` prints to the agent as a
 connector; the agent sends you to a page of the relay's, which shows a
 code. Run this with --code in the project's directory, and answer
 whether the agent it names may reach that project. The page then sends
@@ -8,12 +8,15 @@ An agent that is let in is then let to apply the plan, to change the
 accounts with nobody asked here again, only if you type the phrase the
 command shows, which says that it may spend your money. With any other
 answer it edits the files and shows the plan, and you run `ad apply`.
-To change that, pair the agent again.
+To change that, run `ad tunnel allow` there.
 
-The answer is of the one project, and is kept in its .adfile directory,
-which is not committed, until `ad tunnel forget` takes it back. The
-agent is answered while `ad tunnel serve` runs in the same directory,
-which need not be started again.
+The pairing is of the profile, whose key the address is of, and is kept
+beside its settings. That the agent may enter the project, and what it
+may do there, is the project's, kept in its .adfile directory, which is
+not committed, until `ad tunnel forget` takes it back. The same agent is
+let in to another project of the profile with `ad tunnel allow`, run
+there: it keeps its connector. The agent is answered while
+`ad tunnel serve` serves the project, which need not be started again.
 
 A code is good once and for five minutes, and is no secret: it lets in
 nobody without the answer given here.

@@ -58,7 +58,7 @@ func (r *Relay) Handler(ctx context.Context, req HandlerRequest) http.Handler {
 	mcp := http.HandlerFunc(func(w http.ResponseWriter, hr *http.Request) {
 		r.serveMCP(w, hr, log)
 	})
-	mux.Handle(MCPPath, http.NewCrossOriginProtection().Handler(mcp))
+	mux.Handle(MCPPath+"/{endpoint}", http.NewCrossOriginProtection().Handler(mcp))
 
 	// What says where to get a token is read by anything, an agent that
 	// is a page of a browser too.
@@ -68,8 +68,8 @@ func (r *Relay) Handler(ctx context.Context, req HandlerRequest) http.Handler {
 	logged := func(h http.Handler) http.Handler {
 		return r.logRequests(log, h)
 	}
-	mux.Handle("GET "+ResourceMetadataPath, logged(open(r.serveResourceMetadata)))
-	mux.Handle("GET "+ResourceMetadataPath+MCPPath, logged(open(r.serveResourceMetadata)))
+	mux.Handle(MCPPath, logged(http.HandlerFunc(serveNoEndpoint)))
+	mux.Handle("GET "+ResourceMetadataPath+MCPPath+"/{endpoint}", logged(open(r.serveResourceMetadata)))
 	mux.Handle("GET "+AuthorizationMetadataPath, logged(open(r.serveAuthorizationMetadata)))
 	// What is limited by address is limited inside the log, so that
 	// what was refused is seen too.

@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"maps"
@@ -81,6 +82,315 @@ func TestTunnelServe(t *testing.T) {
 	}
 }
 
+// TestTunnelServeProjects holds that one tunnel serves several
+// projects at one address, and that an agent that is paired with the
+// profile reaches those it was let in to and no other, with what it
+// may do in each.
+func TestTunnelServeProjects(t *testing.T) {
+	const (
+		pairings = "g1=https://agent.example/client.json" +
+			" g2=https://other.example/client.json" +
+			" g4=https://nowhere.example/client.json"
+		one = "g1=https://agent.example/client.json" + mayApply
+		// A grant the profile does not have enters nothing, whatever
+		// a project keeps of it.
+		two = "g2=https://other.example/client.json g3=https://gone.example/client.json"
+	)
+	for _, test := range []struct {
+		name string
+
+		// grant is the grant the agent's token is of.
+		grant     string
+		tool      string
+		arguments string
+
+		expStatus int
+		exp       string
+		expError  bool
+	}{
+		{
+			name:      "the projects an agent was let in to",
+			grant:     "g1",
+			tool:      "list_projects",
+			arguments: `{}`,
+			expStatus: http.StatusOK,
+			exp: `{"profile":"default","agent":"https://agent.example/client.json","projects":[` +
+				`{"project":"one","accounts":[],"revisions":false,"apply":true}]}` + "\n",
+		},
+		{
+			name:      "those of another agent, which may not apply",
+			grant:     "g2",
+			tool:      "list_projects",
+			arguments: `{}`,
+			expStatus: http.StatusOK,
+			exp: `{"profile":"default","agent":"https://other.example/client.json","projects":[` +
+				`{"project":"two","accounts":[],"revisions":false,"apply":false}]}` + "\n",
+		},
+		{
+			name:      "a tool of the one project an agent has, which is not named",
+			grant:     "g2",
+			tool:      "list_files",
+			arguments: `{}`,
+			expStatus: http.StatusOK,
+			exp:       "adfile.yaml\nadfile.d/more.yaml\n",
+		},
+		{
+			name:      "a tool of a project the agent was not let in to",
+			grant:     "g1",
+			tool:      "list_files",
+			arguments: `{"project":"two"}`,
+			expStatus: http.StatusOK,
+			exp:       `project: there is no project "two" for this agent; there is "one"`,
+			expError:  true,
+		},
+		{
+			// The tunnel answers, and the tool is not called.
+			name:      "a tool the agent's grant does not allow in the project",
+			grant:     "g2",
+			tool:      "apply",
+			arguments: `{"plan":"p1"}`,
+			expStatus: http.StatusOK,
+			exp: "The tunnel did not pass this call on: what this agent was" +
+				" granted does not allow the tool \"apply\". The person who" +
+				" let the agent in decides what it may call.",
+			expError: true,
+		},
+		{
+			// The call reaches the tool, which finds no such plan.
+			name:      "the same tool of an agent whose grant allows it",
+			grant:     "g1",
+			tool:      "apply",
+			arguments: `{"plan":"p1"}`,
+			expStatus: http.StatusOK,
+			exp: "the plan is not the one that id is of: the configuration or" +
+				" the accounts changed since. Nothing is applied: see the plan again",
+			expError: true,
+		},
+		{
+			name:      "an agent that is paired and was let in to no project",
+			grant:     "g4",
+			tool:      "list_files",
+			arguments: `{}`,
+			expStatus: http.StatusOK,
+			exp: "This agent is let in to no project that is served now. The" +
+				" user lets it in by running `ad tunnel allow` with the" +
+				" agent's host in the project's directory, and serves" +
+				" the project with `ad tunnel serve`.",
+			expError: true,
+		},
+		{
+			name:      "a grant a project keeps and the profile does not",
+			grant:     "g3",
+			tool:      "list_files",
+			arguments: `{"project":"two"}`,
+			expStatus: http.StatusUnauthorized,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			signing := &relay.Signing{
+				Keys: relay.Keys{
+					1: []byte("a secret of thirty-two bytes, yes"),
+				},
+				Key: 1,
+			}
+			r := &relay.Relay{
+				Signing: signing,
+			}
+			srv := httptest.NewUnstartedServer(r.Handler(t.Context(), relay.HandlerRequest{}))
+			addr := srv.Listener.Addr().String()
+			r.Host = addr
+			srv.Start()
+			defer srv.Close()
+
+			// The key of the settings is the one of a seed of zeros.
+			key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+			endpoint, err := tunnel.EndpointID(key.Public().(ed25519.PublicKey), tunnelEndpoint)
+			if err != nil {
+				t.Fatal(err)
+			}
+			token, err := signing.Sign(addr, relay.Token{
+				Endpoint: endpoint,
+				Grant:    test.grant,
+				Expires:  time.Now().Add(time.Hour),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := fmt.Sprintf(
+				`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s,"_meta":{`+
+					`"io.modelcontextprotocol/protocolVersion":"2026-07-28",`+
+					`"io.modelcontextprotocol/clientCapabilities":{}}}}`,
+				test.tool, test.arguments,
+			)
+			type answer struct {
+				status int
+				text   string
+				failed bool
+			}
+			// The agent asks until the tunnel is there, and the command
+			// is stopped once it was answered.
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			answered := make(chan answer, 1)
+			go func() {
+				defer cancel()
+				for ctx.Err() == nil {
+					req, err := http.NewRequestWithContext(ctx, http.MethodPost, srv.URL+relay.EndpointPath(endpoint), strings.NewReader(body))
+					if err != nil {
+						return
+					}
+					req.Header.Set("Content-Type", "application/json")
+					req.Header.Set("MCP-Protocol-Version", relay.ProtocolVersion)
+					req.Header.Set("Authorization", "Bearer "+token)
+					res, err := http.DefaultClient.Do(req)
+					if err != nil {
+						return
+					}
+					var said struct {
+						Result struct {
+							Content []struct {
+								Text string `json:"text"`
+							} `json:"content"`
+							IsError bool `json:"isError"`
+						} `json:"result"`
+					}
+					json.NewDecoder(res.Body).Decode(&said)
+					res.Body.Close()
+					a := answer{
+						status: res.StatusCode,
+						failed: said.Result.IsError,
+					}
+					if len(said.Result.Content) > 0 {
+						a.text = said.Result.Content[0].Text
+					}
+					// A tunnel that is not there yet is said so by the
+					// relay, as a tool that failed.
+					if strings.Contains(a.text, "is not connected to the relay") {
+						time.Sleep(time.Millisecond)
+						continue
+					}
+					answered <- a
+					return
+				}
+			}()
+			out := run(t, scenario{
+				args: []string{
+					"tunnel", "serve", "--log-level", "off", "--relay", srv.URL, "--projects", "one,two",
+				},
+				ctx: ctx,
+				project: map[string]string{
+					"one/adfile.yaml":        "# one\n",
+					"two/adfile.yaml":        "# two\n",
+					"two/adfile.d/more.yaml": "# more\n",
+				},
+				setup: func(cwd string) {
+					writeGrants(t, filepath.Join(cwd, "one"), one)
+					writeGrants(t, filepath.Join(cwd, "two"), two)
+				},
+				file: map[string]map[string]string{
+					"tunnel": {
+						"key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+					},
+				},
+				pairings:   pairings,
+				noTerminal: true,
+			})
+			exp := "Serving \"one\", \"two\" at http://<relay>" + relay.EndpointPath(endpoint) + ".\n" +
+				"To pair an agent, add that address as a connector in it, and run" +
+				" `ad tunnel pair --code <code>` with the code it shows.\n"
+			if act := strings.ReplaceAll(out.stderr, addr, "<relay>"); act != exp {
+				t.Errorf("stderr: %q; want %q", act, exp)
+			}
+			var act answer
+			select {
+			case act = <-answered:
+			default:
+				t.Fatal("the agent was not answered")
+			}
+			if act.status != test.expStatus {
+				t.Errorf("status: %d; want %d", act.status, test.expStatus)
+			}
+			if act.text != test.exp {
+				t.Errorf("text: %q; want %q", act.text, test.exp)
+			}
+			if act.failed != test.expError {
+				t.Errorf("failed: %t; want %t", act.failed, test.expError)
+			}
+		})
+	}
+}
+
+// TestTunnelURL holds that url prints the address of what the
+// profile's key serves at a relay, which it does not reach.
+func TestTunnelURL(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		args []string
+
+		noSettings bool
+
+		expExit   int
+		expStdout string
+		expStderr string
+	}{
+		{
+			// The id is of the key of a seed of zeros.
+			name:      "at the relay that is dialed unless another is named",
+			expStdout: "https://relay.adfile.dev/mcp/drb7gncsvlc352mfa66cqebjz4\n",
+		},
+		{
+			name:      "at another relay",
+			args:      []string{"--relay", "http://127.0.0.1:8888"},
+			expStdout: "http://127.0.0.1:8888/mcp/drb7gncsvlc352mfa66cqebjz4\n",
+		},
+		{
+			name:      "what is no relay's address",
+			args:      []string{"--relay", "relay.example"},
+			expExit:   2,
+			expStderr: "--relay: \"relay.example\" is not a relay's URL: write it as https://relay.example\n",
+		},
+		{
+			name:      "an argument",
+			args:      []string{"one"},
+			expExit:   2,
+			expStderr: "unexpected argument: \"one\"\n",
+		},
+		{
+			name:       "no settings to keep a key in, and nobody to ask",
+			noSettings: true,
+			expExit:    2,
+			expStderr: "there is no <config> to keep the tunnel's key in, and nobody to" +
+				" ask for a passphrase to encrypt it with: set" +
+				" ADFILE_PASSPHRASE, or pass --identity\n",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			settings := map[string]map[string]string{
+				"tunnel": {
+					"key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+				},
+			}
+			if test.noSettings {
+				settings = nil
+			}
+			out := run(t, scenario{
+				args:       append([]string{"tunnel", "url"}, test.args...),
+				file:       settings,
+				noTerminal: true,
+			})
+			if out.exit != test.expExit {
+				t.Errorf("exit: %d; want %d", out.exit, test.expExit)
+			}
+			if act, exp := out.stdout, test.expStdout; act != exp {
+				t.Errorf("stdout: %q; want %q", act, exp)
+			}
+			if act, exp := out.stderr, test.expStderr; act != exp {
+				t.Errorf("stderr: %q; want %q", act, exp)
+			}
+		})
+	}
+}
+
 // TestTunnelForget holds that forget takes back what the agents it
 // names were given of the project it runs in and keeps what the others
 // were. It opens no settings and dials no relay.
@@ -88,17 +398,53 @@ func TestTunnelForget(t *testing.T) {
 	const (
 		claude  = "one=https://claude.ai/oauth/client.json"
 		chatgpt = "two=https://chatgpt.com/oauth/client.json"
+		other   = "zed=https://agent.example/client.json"
 	)
 	for _, test := range []struct {
 		name  string
 		hosts []string
 
+		// all is that the pairing is to be forgotten, with --all.
+		all bool
+
 		expExit   int
 		expStderr string
 
-		// expGrants is what the project keeps, "" for none.
-		expGrants string
+		// expGrants is what the project keeps, "" for none, and
+		// expPairings what the profile does, which has both before
+		// and a third agent that was let in to no project.
+		expGrants   string
+		expPairings string
 	}{
+		{
+			// What another project has of the agent lets it in
+			// nowhere: the profile's grant is gone.
+			name:  "the pairing, with --all",
+			all:   true,
+			hosts: []string{"chatgpt.com"},
+			expStderr: "Forgot https://chatgpt.com/oauth/client.json," +
+				" which was paired with the profile \"default\".\n",
+			expGrants:   claude,
+			expPairings: claude + " " + other,
+		},
+		{
+			name:  "the pairing of an agent that was let in to no project here",
+			all:   true,
+			hosts: []string{"agent.example"},
+			expStderr: "Forgot https://agent.example/client.json," +
+				" which was paired with the profile \"default\".\n",
+			expGrants:   claude + " " + chatgpt,
+			expPairings: claude + " " + chatgpt,
+		},
+		{
+			name:        "the pairing of an agent that is not paired",
+			all:         true,
+			hosts:       []string{"gemini.google.com"},
+			expExit:     1,
+			expStderr:   "no agent that is paired with the profile \"default\" matches \"gemini.google.com\"\n",
+			expGrants:   claude + " " + chatgpt,
+			expPairings: claude + " " + chatgpt + " " + other,
+		},
 		{
 			name:      "an agent by its host",
 			hosts:     []string{"chatgpt.com"},
@@ -161,9 +507,22 @@ func TestTunnelForget(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			dir := newProjectDir(t)
 			writeGrants(t, dir, claude+" "+chatgpt)
+			args := []string{"-C", dir, "tunnel", "forget"}
+			if test.all {
+				args = append(args, "--all")
+			}
 			out := run(t, scenario{
-				args: append([]string{"-C", dir, "tunnel", "forget"}, test.hosts...),
+				args:     append(args, test.hosts...),
+				pairings: claude + " " + chatgpt + " " + other,
 			})
+			// A project's forgetting leaves the profile's as it was.
+			expPairings := test.expPairings
+			if !test.all {
+				expPairings = claude + " " + chatgpt + " " + other
+			}
+			if act := pairingsOf(t, out.path); act != expPairings {
+				t.Errorf("pairings: %q; want %q", act, expPairings)
+			}
 			if out.exit != test.expExit {
 				t.Errorf("exit: %d; want %d", out.exit, test.expExit)
 			}
@@ -174,6 +533,152 @@ func TestTunnelForget(t *testing.T) {
 			}
 			if act, exp := grantsOf(t, dir), test.expGrants; act != exp {
 				t.Errorf("grants: %q; want %q", act, exp)
+			}
+		})
+	}
+}
+
+// TestTunnelAllow holds that allow lets agents that are paired with
+// the profile in to the project it runs in, asking of each what a
+// pairing asks, and that it opens no settings and dials no relay.
+func TestTunnelAllow(t *testing.T) {
+	const (
+		claude  = "one=https://claude.ai/oauth/client.json"
+		chatgpt = "two=https://chatgpt.com/oauth/client.json"
+	)
+	const (
+		ask = "\n" +
+			"An agent that is paired can be let in to this project:\n" +
+			"\n" +
+			"  Agent:   https://claude.ai/oauth/client.json\n" +
+			"  Project: <dir>\n" +
+			"\n" +
+			"It will read and write the project's configuration, and see its\n" +
+			"plan and statistics. Changing the accounts is asked next, of its own.\n" +
+			"\n" +
+			"Let it in? [y/N]: "
+		in = "\n" +
+			"An agent is let in to this project already:\n" +
+			"\n" +
+			"  Agent:   https://claude.ai/oauth/client.json\n" +
+			"  Project: <dir>\n"
+		apply = "\n" +
+			"It can also be let to apply the plan: to change the accounts, with\n" +
+			"no confirmations here again. What it changes can spend money.\n" +
+			"On any other answer it changes nothing, so you run `ad apply` yourself.\n" +
+			"\n" +
+			"Allow the agent to apply plans? Type \"it may spend my money\" to confirm: "
+	)
+	for _, test := range []struct {
+		name  string
+		hosts []string
+
+		// grants is what the project keeps before, "" for none.
+		grants  string
+		answers []string
+
+		noTerminal bool
+
+		expExit   int
+		expStderr string
+		expGrants string
+	}{
+		{
+			name:    "an agent that is paired, which may not apply",
+			hosts:   []string{"claude.ai"},
+			answers: []string{"y", ""},
+			expStderr: ask + "y\n" + apply + "\n" +
+				"Let https://claude.ai/oauth/client.json in to the project in <dir>." +
+				" It may not change the accounts: you run `ad apply`.\n",
+			expGrants: claude,
+		},
+		{
+			name:    "an agent that is paired, which may apply",
+			hosts:   []string{"claude.*"},
+			answers: []string{"y", "it may spend my money"},
+			expStderr: ask + "y\n" + apply + "it may spend my money\n" +
+				"Let https://claude.ai/oauth/client.json in to the project in <dir>." +
+				" It may apply the plan to the accounts.\n",
+			expGrants: claude + mayApply,
+		},
+		{
+			name:      "the person says no",
+			hosts:     []string{"claude.ai"},
+			grants:    chatgpt,
+			answers:   []string{"n"},
+			expStderr: ask + "n\nNot let in.\n",
+			expGrants: chatgpt,
+		},
+		{
+			name:    "an agent that is let in already is asked only whether it may apply",
+			hosts:   []string{"claude.ai"},
+			grants:  claude,
+			answers: []string{"it may spend my money"},
+			expStderr: in + apply + "it may spend my money\n" +
+				"Let https://claude.ai/oauth/client.json in to the project in <dir>." +
+				" It may apply the plan to the accounts.\n",
+			expGrants: claude + mayApply,
+		},
+		{
+			name:    "an agent that is let in already, and the answer is no",
+			hosts:   []string{"claude.ai"},
+			grants:  claude,
+			answers: []string{"no"},
+			expStderr: in + apply + "no\n" +
+				"Nothing is changed: it may not change the accounts.\n",
+			expGrants: claude,
+		},
+		{
+			name:   "an agent that may apply already",
+			hosts:  []string{"claude.ai"},
+			grants: claude + mayApply,
+			expStderr: "https://claude.ai/oauth/client.json is let in to the project" +
+				" in <dir> already, and may apply the plan.\n",
+			expGrants: claude + mayApply,
+		},
+		{
+			name:    "an agent that is not paired",
+			hosts:   []string{"agent.example"},
+			expExit: 1,
+			expStderr: "no agent that is paired with the profile \"default\" matches" +
+				" \"agent.example\": one is paired with `ad tunnel pair`\n",
+		},
+		{
+			name:       "nobody to ask",
+			hosts:      []string{"claude.ai"},
+			noTerminal: true,
+			expExit:    2,
+			expStderr:  "an agent is let in by a person, and there is no terminal to ask on\n",
+		},
+		{
+			name:      "no host",
+			expExit:   2,
+			expStderr: "it takes the hosts of the agents: ad tunnel allow chatgpt.com\n",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := newProjectDir(t)
+			if test.grants != "" {
+				writeGrants(t, dir, test.grants)
+			}
+			out := run(t, scenario{
+				args:       append([]string{"-C", dir, "tunnel", "allow"}, test.hosts...),
+				pairings:   claude + " " + chatgpt,
+				answers:    test.answers,
+				noTerminal: test.noTerminal,
+			})
+			if out.exit != test.expExit {
+				t.Errorf("exit: %d; want %d", out.exit, test.expExit)
+			}
+			if act, exp := strings.ReplaceAll(out.stderr, dir, "<dir>"), test.expStderr; act != exp {
+				t.Errorf("stderr: %q; want %q", act, exp)
+			}
+			if act, exp := grantsOf(t, dir), test.expGrants; act != exp {
+				t.Errorf("grants: %q; want %q", act, exp)
+			}
+			// The pairings are the profile's, and are as they were.
+			if act, exp := pairingsOf(t, out.path), claude+" "+chatgpt; act != exp {
+				t.Errorf("pairings: %q; want %q", act, exp)
 			}
 		})
 	}
@@ -206,13 +711,18 @@ func TestTunnelPair(t *testing.T) {
 		applies  = "It may apply the plan to the accounts.\n"
 		appliesN = "It may not change the accounts: you run `ad apply`.\n"
 		stored   = "\n" +
-			"✓ Paired with Agent. The grant is stored in <dir>/.adfile/tunnel.yaml.\n"
+			"✓ Paired with Agent. The pairing is stored in <profile>/tunnel.yaml.\n"
+		allow = "To let it in to another project, with the connector it has, there:\n" +
+			"\n" +
+			"  ad tunnel allow agent.example\n" +
+			"\n"
 	)
 	const next = "\n" +
 		"The agent is answered only while this runs:\n" +
 		"\n" +
 		"  ad -C <dir> tunnel serve --relay http://<relay>\n" +
 		"\n" +
+		allow +
 		"To take it back:\n" +
 		"\n" +
 		"  ad -C <dir> tunnel forget agent.example\n" +
@@ -303,6 +813,7 @@ func TestTunnelPair(t *testing.T) {
 				"\n" +
 				"  ad tunnel serve --relay http://<relay>\n" +
 				"\n" +
+				allow +
 				"To take it back:\n" +
 				"\n" +
 				"  ad tunnel forget agent.example\n" +
@@ -335,6 +846,7 @@ func TestTunnelPair(t *testing.T) {
 				"\n" +
 				"The agent is answered only while this command runs.\n" +
 				"\n" +
+				allow +
 				"To take it back:\n" +
 				"\n" +
 				"  ad -C <dir> tunnel forget agent.example\n" +
@@ -520,9 +1032,18 @@ func TestTunnelPair(t *testing.T) {
 			if test.expApply {
 				expGrant += mayApply
 			}
-			_, grant, _ := strings.Cut(grantsOf(t, dir), "=")
+			grantID, grant, _ := strings.Cut(grantsOf(t, dir), "=")
 			if grant != expGrant {
 				t.Errorf("grant: %q; want %q", grant, expGrant)
+			}
+			// The pairing is the profile's, under the same id, and says
+			// nothing of what the agent may do in a project.
+			var expPairing string
+			if test.expGrant {
+				expPairing = grantID + "=https://agent.example/client.json"
+			}
+			if act := pairingsOf(t, out.path); act != expPairing {
+				t.Errorf("pairing: %q; want %q", act, expPairing)
 			}
 
 			if act, exp := location(), test.expLocation; !strings.HasPrefix(act, exp) || exp == "" && act != "" {
@@ -711,8 +1232,14 @@ func newProjectDir(t *testing.T) string {
 
 // grantsDoc is a project's file of grants, as the documentation has it.
 type grantsDoc struct {
-	Grants map[string]string `yaml:"grants"`
-	Apply  []string          `yaml:"apply,omitempty"`
+	Grants map[string]grantDoc `yaml:"grants"`
+}
+
+// grantDoc is a grant as its file has it: the agent's client id, and
+// the tools it may call beside those every agent may.
+type grantDoc struct {
+	Client string   `yaml:"client"`
+	Allow  []string `yaml:"allow,omitempty"`
 }
 
 // mayApply is what follows the client id of a grant that may apply,
@@ -723,26 +1250,35 @@ const mayApply = "+apply"
 // client id with = between, and a space between two.
 func writeGrants(t *testing.T, dir, grants string) {
 	t.Helper()
+	writeGrantsFile(t, filepath.Join(dir, ".adfile", "tunnel.yaml"), grants)
+}
+
+// writeGrantsFile writes a file of grants, a project's or a profile's,
+// as writeGrants takes them.
+func writeGrantsFile(t *testing.T, path, grants string) {
+	t.Helper()
 	doc := grantsDoc{
-		Grants: make(map[string]string),
+		Grants: make(map[string]grantDoc),
 	}
 	for s := range strings.FieldsSeq(grants) {
 		id, clientID, _ := strings.Cut(s, "=")
 		clientID, apply := strings.CutSuffix(clientID, mayApply)
-		doc.Grants[id] = clientID
-		if apply {
-			doc.Apply = append(doc.Apply, id)
+		grant := grantDoc{
+			Client: clientID,
 		}
+		if apply {
+			grant.Allow = []string{"apply"}
+		}
+		doc.Grants[id] = grant
 	}
 	data, err := yaml.Dump(doc)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(dir, ".adfile"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		t.Fatal(err)
 	}
-	err = os.WriteFile(filepath.Join(dir, ".adfile", "tunnel.yaml"), data, 0600)
-	if err != nil {
+	if err := os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -751,7 +1287,20 @@ func writeGrants(t *testing.T, dir, grants string) {
 // takes them and by their ids, empty for none and for no file.
 func grantsOf(t *testing.T, dir string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(dir, ".adfile", "tunnel.yaml"))
+	return grantsIn(t, filepath.Join(dir, ".adfile", "tunnel.yaml"))
+}
+
+// pairingsOf returns the grants the profile keeps whose settings are
+// at a path, as grantsOf does a project's.
+func pairingsOf(t *testing.T, settings string) string {
+	t.Helper()
+	return grantsIn(t, filepath.Join(filepath.Dir(settings), pairingsFile))
+}
+
+// grantsIn returns the grants a file keeps.
+func grantsIn(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return ""
 	}
@@ -764,8 +1313,8 @@ func grantsOf(t *testing.T, dir string) string {
 	}
 	var grants []string
 	for _, id := range slices.Sorted(maps.Keys(doc.Grants)) {
-		grant := id + "=" + doc.Grants[id]
-		if slices.Contains(doc.Apply, id) {
+		grant := id + "=" + doc.Grants[id].Client
+		if slices.Contains(doc.Grants[id].Allow, "apply") {
 			grant += mayApply
 		}
 		grants = append(grants, grant)

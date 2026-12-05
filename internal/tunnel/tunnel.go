@@ -6,10 +6,13 @@ package tunnel
 
 import (
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base32"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 	"sync"
 )
 
@@ -67,7 +70,13 @@ const (
 	// the tunnel named.
 	ReasonAlgorithm = "algorithm"
 
-	// ReasonReplaced says that another connection proved the same key.
+	// ReasonEndpoint says that a tunnel named no endpoint, too many, or
+	// one whose name is none ([EndpointID]); and, of a pairing, that
+	// the agent asked for another endpoint than the machine's.
+	ReasonEndpoint = "endpoint"
+
+	// ReasonReplaced says that another connection serves an endpoint
+	// this one did.
 	ReasonReplaced = "replaced"
 
 	// ReasonCode says that a pairing code is of no agent that waits: it
@@ -94,9 +103,17 @@ type Message struct {
 	Signature string `json:"signature,omitempty"`
 	Reason    string `json:"reason,omitempty"`
 
+	// Endpoints are the names of the endpoints a tunnel serves, with
+	// its proof.
+	Endpoints [][]string `json:"endpoints,omitempty"`
+
 	// ID is the relay's name for a request in flight. The ids of JSON-RPC
 	// are the agent's and are inside Message.
 	ID uint64 `json:"id,omitempty"`
+
+	// Endpoint is the id of the endpoint a request is to, as
+	// [EndpointID] makes it.
+	Endpoint string `json:"endpoint,omitempty"`
 
 	Grant string `json:"grant,omitempty"`
 
@@ -129,6 +146,75 @@ func (e *ByeError) Error() string {
 // else the key signs.
 const proofContext = "adfile tunnel v1\n"
 
+const (
+	// MaxEndpoints is the most endpoints one connection serves.
+	MaxEndpoints = 64
+
+	// maxNameWords and maxNameWord are the most words an endpoint's
+	// name has, and the most bytes a word.
+	maxNameWords = 8
+	maxNameWord  = 128
+
+	// endpointContext keeps the hash an id is from being one of
+	// anything else.
+	endpointContext = "adfile tunnel endpoint v1\n"
+
+	// endpointIDSize is the bytes of the hash an id is written of.
+	endpointIDSize = 16
+)
+
+// endpointEncoding is how an id is written: letters and digits that an
+// address has as they are, in lower case.
+var endpointEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
+
+// ErrEndpointName is the error of a name that is none of an endpoint.
+var ErrEndpointName = errors.New(
+	"tunnel: an endpoint's name is of 8 words at most, each of 1 to 128 bytes",
+)
+
+// EndpointID returns the id of an endpoint: of one MCP server behind a
+// key, which an agent reaches at an address of its own. It is a hash of
+// the key and the name, a list of words in order that may be of none,
+// each hashed with its length so that no two names read as one. The id
+// says nothing of the name, is the same every time, and is made again
+// by whoever is told the key and the name. The error is
+// [ErrEndpointName].
+func EndpointID(key ed25519.PublicKey, name []string) (string, error) {
+	if len(name) > maxNameWords {
+		return "", ErrEndpointName
+	}
+	h := sha256.New()
+	h.Write([]byte(endpointContext))
+	h.Write([]byte(AlgorithmEd25519))
+	h.Write([]byte{'\n'})
+	h.Write(key)
+	h.Write([]byte{byte(len(name))})
+	for _, word := range name {
+		if len(word) == 0 || len(word) > maxNameWord {
+			return "", ErrEndpointName
+		}
+		h.Write([]byte{byte(len(word))})
+		h.Write([]byte(word))
+	}
+	return endpointEncoding.EncodeToString(h.Sum(nil)[:endpointIDSize]), nil
+}
+
+// DecodeEndpointID returns the bytes an id is written of, and whether
+// it is one: a token has them.
+func DecodeEndpointID(id string) ([]byte, bool) {
+	b, err := endpointEncoding.DecodeString(id)
+	if err != nil || len(b) != endpointIDSize || endpointEncoding.EncodeToString(b) != id {
+		return nil, false
+	}
+	return b, true
+}
+
+// EncodeEndpointID returns the id that is written of bytes, as
+// [DecodeEndpointID] returns them.
+func EncodeEndpointID(b []byte) string {
+	return endpointEncoding.EncodeToString(b)
+}
+
 // EncodeKey returns a public key as a message has it.
 func EncodeKey(key ed25519.PublicKey) string {
 	return base64.RawURLEncoding.EncodeToString(key)
@@ -143,27 +229,42 @@ func DecodeKey(s string) (ed25519.PublicKey, error) {
 	return key, nil
 }
 
-// Prove signs a relay's nonce and the host the relay was dialed at. The
-// host is signed so that a relay cannot pass the proof on to another and
-// stand in for the tunnel there.
-func Prove(key ed25519.PrivateKey, host, nonce string) string {
-	sig := ed25519.Sign(key, proofText(host, nonce))
+// ProveRequest is what a tunnel's proof is of.
+type ProveRequest struct {
+	// Host is the relay as it was dialed, and Nonce what the relay
+	// said in its hello. The host is signed so that a relay cannot
+	// pass the proof on to another and stand in for the tunnel there.
+	Host  string
+	Nonce string
+
+	// Endpoints are the ids of the endpoints the tunnel serves, in the
+	// order it names them.
+	Endpoints []string
+}
+
+// Prove signs what a tunnel says to a relay when it connects.
+func Prove(key ed25519.PrivateKey, req ProveRequest) string {
+	sig := ed25519.Sign(key, proofText(req))
 	return base64.RawURLEncoding.EncodeToString(sig)
 }
 
-// Verify reports whether proof is the key's, of the nonce and the host.
-func Verify(key ed25519.PublicKey, host, nonce, proof string) bool {
+// Verify reports whether proof is the key's, of the request.
+func Verify(key ed25519.PublicKey, req ProveRequest, proof string) bool {
 	sig, err := base64.RawURLEncoding.DecodeString(proof)
 	if err != nil {
 		return false
 	}
-	return ed25519.Verify(key, proofText(host, nonce), sig)
+	return ed25519.Verify(key, proofText(req), sig)
 }
 
 // proofText is what a proof signs. The algorithm is in it, so that a
-// signature is of no use as one by another.
-func proofText(host, nonce string) []byte {
-	return []byte(proofContext + AlgorithmEd25519 + "\n" + host + "\n" + nonce)
+// signature is of no use as one by another. An id has no line break in
+// it, and a host and a nonce are the relay's own.
+func proofText(req ProveRequest) []byte {
+	lines := append([]string{
+		AlgorithmEd25519, req.Host, req.Nonce,
+	}, req.Endpoints...)
+	return []byte(proofContext + strings.Join(lines, "\n"))
 }
 
 // Pipe returns the two ends of a connection in memory, as [net.Pipe]

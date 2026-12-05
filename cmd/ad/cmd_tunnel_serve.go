@@ -10,7 +10,6 @@ import (
 
 	"github.com/gobwas/cli"
 
-	"adfile.dev/adfile/internal/relay"
 	"adfile.dev/adfile/internal/tunnel"
 	"adfile.dev/adfile/internal/tunnel/ws"
 )
@@ -19,6 +18,12 @@ import (
 // through a relay it dials.
 type tunnelServeCommand struct {
 	config *config
+
+	// projects are the directories of the projects that are served,
+	// each a path or a pattern of paths.
+	//
+	// Zero means the project the command works in.
+	projects []string
 
 	relay    string
 	logLevel slog.Level
@@ -37,6 +42,7 @@ func (c *tunnelServeCommand) Description() string {
 }
 
 func (c *tunnelServeCommand) DefineFlags(fs *flag.FlagSet) {
+	defineProjectsFlag(&c.projects, fs)
 	defineRelayFlag(&c.relay, fs)
 	defineLevelFlag(&c.logLevel, fs)
 	fs.StringVar(&c.pairCode,
@@ -46,9 +52,20 @@ func (c *tunnelServeCommand) DefineFlags(fs *flag.FlagSet) {
 	)
 }
 
+func (c *tunnelServeCommand) Synopsis() string {
+	return "[<options>]"
+}
+
 func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
-	if len(args) != 0 {
-		return cli.Exitf(2, "it takes no arguments")
+	if len(args) > 0 {
+		return cli.Exitf(2,
+			"unexpected argument %q: pass --projects",
+			args[0],
+		)
+	}
+	files, err := c.config.servedFiles(c.projects)
+	if err != nil {
+		return err
 	}
 	addr, err := relayURL(c.relay)
 	if err != nil {
@@ -66,15 +83,38 @@ func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
 				" terminal to ask on",
 		)
 	}
-	cfg, err := c.config.tunnelSettings(ctx)
+	base := *c.config
+	if len(c.projects) > 0 {
+		if err := base.settleProfile(files); err != nil {
+			return err
+		}
+	}
+	cfg, err := base.tunnelSettings(ctx)
 	if err != nil {
 		return err
 	}
-	grants, err := openGrants(cfg.file)
+	// Two projects of one name are known before anybody is asked
+	// anything.
+	served, err := newServed(cfg, files, newLogger(cfg, c.logLevel))
 	if err != nil {
 		return err
+	}
+	pairings, err := openPairings(cfg.path)
+	if err != nil {
+		return err
+	}
+	projects := make([]*grants, len(served.projects))
+	for i, t := range served.projects {
+		projects[i], err = openGrants(t.file)
+		if err != nil {
+			return err
+		}
 	}
 	key, err := cfg.tunnelKey()
+	if err != nil {
+		return err
+	}
+	connector, err := connectorURL(addr, key)
 	if err != nil {
 		return err
 	}
@@ -84,12 +124,13 @@ func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
 	var pending *pairing
 	if code != "" {
 		pending, err = cfg.pair(ctx, pairRequest{
-			Code:    code,
-			Relay:   c.relay,
-			Addr:    addr,
-			Key:     key,
-			Grants:  grants,
-			Serving: true,
+			Code:     code,
+			Relay:    c.relay,
+			Addr:     addr,
+			Key:      key,
+			Pairings: pairings,
+			Projects: projects,
+			Serving:  true,
 		})
 		if err != nil {
 			return err
@@ -106,27 +147,44 @@ func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
 	// person who said no knows how one is.
 	pairing := code != ""
 	// The settings are open, and nobody is asked anything from here.
+	// A project's settings were copied before this: each is told too.
 	cfg.term = nil
-	tools := &tools{
-		config: cfg,
-		file:   cfg.file,
-		log:    newLogger(cfg, c.logLevel),
-		// What an agent may do is its grant's, as the project's file
-		// has it at the request.
-		mayApply: func(ctx context.Context) bool {
-			grant, ok := grants.Get(tunnel.Grant(ctx))
-			return ok && grant.apply
-		},
-		agent: func(ctx context.Context) string {
-			grant, _ := grants.Get(tunnel.Grant(ctx))
-			return grant.clientID
-		},
+	served.agent = func(ctx context.Context) string {
+		grant, _ := pairings.Get(tunnel.Grant(ctx))
+		return grant.clientID
 	}
+	for i, t := range served.projects {
+		grants := projects[i]
+		t.config.term = nil
+		// Which projects an agent enters and what it may do there are
+		// its grant's, as each project's file has it at the request.
+		t.enters = func(ctx context.Context) bool {
+			return grants.Has(tunnel.Grant(ctx))
+		}
+		t.mayApply = func(ctx context.Context) bool {
+			grant, ok := grants.Get(tunnel.Grant(ctx))
+			return ok && grant.allows(applyTool)
+		}
+		t.allows = func(ctx context.Context, tool string) bool {
+			grant, ok := grants.Get(tunnel.Grant(ctx))
+			return ok && grant.allows(tool)
+		}
+		t.agent = served.agent
+	}
+	log := served.log
 	client := &tunnel.Client{
-		Key:      key,
-		Host:     addr.host,
-		Server:   tools.server(),
-		HasGrant: grants.Has,
+		Key:  key,
+		Host: addr.host,
+		Endpoints: []tunnel.Endpoint{
+			{
+				Name:   tunnelEndpoint,
+				Server: served.server(),
+				// A grant is the key's, whatever projects it enters:
+				// one that enters none is told so by the tools.
+				HasGrant: pairings.Has,
+				Allows:   served.allows,
+			},
+		},
 	}
 
 	// The connection is made again when it breaks, after a second at
@@ -148,7 +206,7 @@ func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
 	defer stop()
 	client.Ready = func() {
 		delay = minDelay
-		tools.log.LogAttrs(ctx, slog.LevelInfo, "connected",
+		log.LogAttrs(ctx, slog.LevelInfo, "connected",
 			slog.String("relay", addr.host),
 		)
 		if connected {
@@ -163,13 +221,15 @@ func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
 				stop()
 			}
 		}
+		// Who pairs has the address already: the agent asked at it.
 		if pairing {
 			return
 		}
 		fmt.Fprintf(cfg.stderr,
-			"To pair an agent, add %s as a connector in it, and run"+
+			"Serving %s at %s.\n"+
+				"To pair an agent, add that address as a connector in it, and run"+
 				" `ad tunnel pair --code <code>` with the code it shows.\n",
-			addr.url+relay.MCPPath,
+			served.names(), connector,
 		)
 	}
 	for {
@@ -183,8 +243,10 @@ func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
 		var bye *tunnel.ByeError
 		if errors.As(err, &bye) && bye.Reason == tunnel.ReasonReplaced {
 			return fmt.Errorf(
-				"another `ad tunnel serve` with this machine's key connected to %q",
-				addr.host,
+				"another `ad tunnel serve` with the key of the profile %q"+
+					" connected to %q: one command serves the projects"+
+					" of a profile, each named as a directory",
+				cfg.profile, addr.host,
 			)
 		}
 		if errors.As(err, &bye) || !connected {
@@ -193,7 +255,7 @@ func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
 				addr.host, err,
 			)
 		}
-		tools.log.LogAttrs(ctx, slog.LevelWarn, "disconnected",
+		log.LogAttrs(ctx, slog.LevelWarn, "disconnected",
 			slog.String("relay", addr.host),
 			slog.String("error", err.Error()),
 			slog.Duration("retry", delay),

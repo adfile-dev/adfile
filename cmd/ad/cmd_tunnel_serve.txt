@@ -3,20 +3,30 @@ of `ad mcp`, until it is stopped: nothing reaches this machine while it
 does not run. The credentials stay here; the relay sees what the tools
 are asked and what they answer.
 
+It serves the project of the current directory, or those of the
+directories --projects names, each a path or a pattern of paths, as
+'clients/*': of what a pattern matches, the directories that are
+projects. An agent names a project by the name of its directory, so no
+two may share one, and all are worked on with one profile.
+
 The relay knows this machine by a key, which is made the first time and
 kept in the settings file `ad connect` writes. Where there is none yet,
 it is made here, encrypted with a passphrase that is asked for, or to
-the key file --identity names. The connection is made again by itself
+the key file --identity names. Agents reach what the key serves at one
+address, which the command prints and an agent is given as a connector:
+it is the same every time, whatever the projects, and `ad tunnel url`
+prints it with nothing served. The connection is made again by itself
 when it breaks.
 
 It asks nothing once it serves, and needs no terminal then. An agent is
-let in to a project with `ad tunnel pair`, run in the same directory in
-another terminal, before or while this runs, and `ad tunnel forget`
-takes that back: either is known here at the agent's next request. An
-agent that was let in to another project is not answered here.
+paired with `ad tunnel pair`, run in a project's directory in another
+terminal, before or while this runs, and is let in to another project
+with `ad tunnel allow`; `ad tunnel forget` takes that back. Each is
+known here at the agent's next request. An agent is answered for the
+projects it was let in to, and for no other.
 
 With --pair-code and the code the relay's page shows, it lets that agent
-in first, asking what `ad tunnel pair` asks, and then serves: one
-command where no tunnel runs yet. The page sends you back to the agent
-once the tunnel is connected. Where you answer no, it serves all the
-same.
+in first, to the projects it serves, asking what `ad tunnel pair` asks,
+and then serves: one command where no tunnel runs yet. The page sends
+you back to the agent once the tunnel is connected. Where you answer
+no, it serves all the same.

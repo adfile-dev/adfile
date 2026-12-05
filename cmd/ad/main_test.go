@@ -1944,6 +1944,10 @@ type scenario struct {
 	// something.
 	refuseMutations bool
 
+	// pairings is the grants the profile's key has before the run, as
+	// writeGrantsFile takes them, empty for none.
+	pairings string
+
 	// setup is called with the directory adfile runs in, after the
 	// project's files are written and before it runs. It is optional.
 	setup func(dir string)
@@ -1953,8 +1957,9 @@ type outcome struct {
 	exit   int
 	stdout string
 
-	// stderr has "<config>" for the configuration file's path and "<url>"
-	// for the page to sign in on.
+	// stderr has "<config>" for the configuration file's path,
+	// "<profile>" for the directory it is in, and "<url>" for the page
+	// to sign in on.
 	stderr string
 
 	// path is the configuration file's.
@@ -2111,6 +2116,9 @@ func run(t *testing.T, s scenario) outcome {
 			t.Fatal(err)
 		}
 	}
+	if s.pairings != "" {
+		writeGrantsFile(t, filepath.Join(filepath.Dir(path), pairingsFile), s.pairings)
+	}
 	keyPath := filepath.Join(filepath.Dir(path), "key.txt")
 	if s.key != "" {
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
@@ -2173,6 +2181,7 @@ func run(t *testing.T, s scenario) outcome {
 	}
 	transcript := strings.ReplaceAll(stderr.String(), path, "<config>")
 	transcript = strings.ReplaceAll(transcript, keyPath, "<key>")
+	transcript = strings.ReplaceAll(transcript, filepath.Dir(path), "<profile>")
 	transcript = signInURL.ReplaceAllString(transcript, "  <url>")
 	files := make(map[string]string)
 	err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {

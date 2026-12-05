@@ -1,0 +1,10 @@
+
+{{if .In}}An agent is let in to this project already:{{else}}An agent that is paired can be let in to this project:{{end}}
+
+  Agent:   {{bold .ClientID}}
+  Project: {{bold .Project}}
+{{if not .In}}
+{{grey "It will read and write the project's configuration, and see its"}}
+{{grey "plan and statistics. Changing the accounts is asked next, of its own."}}
+
+{{end}}
