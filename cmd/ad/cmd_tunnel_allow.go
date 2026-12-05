@@ -62,7 +62,7 @@ func (c *tunnelAllowCommand) Run(ctx context.Context, args []string) error {
 	// The grants are no secret: no settings are opened, and no
 	// passphrase is asked for. No relay is told either: the agent has
 	// its token, which is of the grant.
-	pairings, err := openPairings(cfg.path)
+	pairings, err := openPairings()
 	if err != nil {
 		return err
 	}
@@ -78,9 +78,9 @@ func (c *tunnelAllowCommand) Run(ctx context.Context, args []string) error {
 	}
 	if len(paired) == 0 {
 		return fmt.Errorf(
-			"no agent that is paired with the profile %q matches %q:"+
+			"no agent that is paired with this machine matches %q:"+
 				" one is paired with `ad tunnel pair`",
-			cfg.profile, strings.Join(args, " "),
+			strings.Join(args, " "),
 		)
 	}
 	for _, g := range paired {

@@ -4,7 +4,7 @@ who it is, as chatgpt.com, or a glob of such, as '*' for all. The agents
 stay paired, and reach the other projects they were let in to.
 
 With --all the pairing itself is forgotten: the agents reach no project
-of the profile, and the tokens the relay gave them are of no use from
+on this machine, and the tokens the relay gave them are of no use from
 then.
 
 An `ad tunnel serve` that runs knows at the agent's next request. No

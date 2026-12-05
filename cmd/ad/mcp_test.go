@@ -340,7 +340,7 @@ func TestMCP(t *testing.T) {
 			tool:      "list_projects",
 			arguments: `{}`,
 			exp: []string{
-				`{"profile":"default","projects":[{"project":"<dir>","accounts":[` +
+				`{"projects":[{"project":"<dir>","profile":"default","accounts":[` +
 					`{"name":"last","platforms":["google"]},` +
 					`{"name":"main","platforms":["google"]},` +
 					`{"name":"other","platforms":["google"]},` +
@@ -353,7 +353,7 @@ func TestMCP(t *testing.T) {
 			tool:      "list_projects",
 			arguments: `{}`,
 			exp: []string{
-				`{"profile":"default","projects":[{"project":"<dir>","accounts":[],"revisions":false,"apply":false}]}` + "\n",
+				`{"projects":[{"project":"<dir>","profile":"default","accounts":[],"revisions":false,"apply":false}]}` + "\n",
 			},
 		},
 		{
@@ -364,7 +364,7 @@ func TestMCP(t *testing.T) {
 			tool:      "list_projects",
 			arguments: `{}`,
 			exp: []string{
-				`{"profile":"default","projects":[{"project":"<dir>","accounts":[],` +
+				`{"projects":[{"project":"<dir>","profile":"default","accounts":[],` +
 					`"problem":"adfile.yaml: line 1: campains: unknown section",` +
 					`"revisions":false,"apply":false}]}` + "\n",
 			},
@@ -701,9 +701,11 @@ func TestMCPProjects(t *testing.T) {
 	for _, test := range []struct {
 		name string
 
-		// dirs are what --projects names, with commas between, args
-		// what the command is given after it, and project the files it
-		// runs among.
+		// root is what the command is given before its name. dirs are
+		// what --projects names, with commas between, args what the
+		// command is given after it, and project the files it runs
+		// among.
+		root    []string
 		dirs    []string
 		args    []string
 		project map[string]string
@@ -731,9 +733,9 @@ func TestMCPProjects(t *testing.T) {
 			tool:      "list_projects",
 			arguments: `{}`,
 			exp: []string{
-				`{"profile":"default","projects":[` +
-					`{"project":"one","accounts":[],"revisions":false,"apply":false},` +
-					`{"project":"two","accounts":[],"revisions":false,"apply":false}]}` + "\n",
+				`{"projects":[` +
+					`{"project":"one","profile":"default","accounts":[],"revisions":false,"apply":false},` +
+					`{"project":"two","profile":"default","accounts":[],"revisions":false,"apply":false}]}` + "\n",
 			},
 		},
 		{
@@ -744,9 +746,9 @@ func TestMCPProjects(t *testing.T) {
 			tool:      "list_projects",
 			arguments: `{}`,
 			exp: []string{
-				`{"profile":"default","projects":[` +
-					`{"project":"one","accounts":[],"revisions":false,"apply":false},` +
-					`{"project":"two","accounts":[],"revisions":false,"apply":false}]}` + "\n",
+				`{"projects":[` +
+					`{"project":"one","profile":"default","accounts":[],"revisions":false,"apply":false},` +
+					`{"project":"two","profile":"default","accounts":[],"revisions":false,"apply":false}]}` + "\n",
 			},
 		},
 		{
@@ -841,9 +843,9 @@ func TestMCPProjects(t *testing.T) {
 			tool:      "list_projects",
 			arguments: `{}`,
 			exp: []string{
-				`{"profile":"default","projects":[` +
-					`{"project":"one","accounts":[],"revisions":false,"apply":false},` +
-					`{"project":"two","accounts":[],"revisions":false,"apply":false}]}` + "\n",
+				`{"projects":[` +
+					`{"project":"one","profile":"default","accounts":[],"revisions":false,"apply":false},` +
+					`{"project":"two","profile":"default","accounts":[],"revisions":false,"apply":false}]}` + "\n",
 			},
 		},
 		{
@@ -854,7 +856,7 @@ func TestMCPProjects(t *testing.T) {
 			expStderr: "unexpected argument \"one\": pass --projects\n",
 		},
 		{
-			// The credentials of one profile are opened.
+			// Each is worked on with the profile that is its own.
 			name: "projects of two profiles",
 			dirs: []string{"one", "two"},
 			project: map[string]string{
@@ -862,10 +864,31 @@ func TestMCPProjects(t *testing.T) {
 				"one/.adfile/profile": "agency\n",
 				"two/adfile.yaml":     "# two\n",
 			},
-			expExit: 2,
-			expStderr: "the projects are worked on with different profiles," +
-				" \"agency\" in one and \"default\" in two: serve those of each" +
-				" profile with a command of its own, or pass --profile\n",
+			tool:      "list_projects",
+			arguments: `{}`,
+			exp: []string{
+				`{"projects":[` +
+					`{"project":"one","profile":"agency","accounts":[],"revisions":false,"apply":false},` +
+					`{"project":"two","profile":"default","accounts":[],"revisions":false,"apply":false}]}` + "\n",
+			},
+		},
+		{
+			// The profile that is named is every project's.
+			name: "projects of two profiles, and a profile that is named",
+			root: []string{"--profile", "other"},
+			dirs: []string{"one", "two"},
+			project: map[string]string{
+				"one/adfile.yaml":     "# one\n",
+				"one/.adfile/profile": "agency\n",
+				"two/adfile.yaml":     "# two\n",
+			},
+			tool:      "list_projects",
+			arguments: `{}`,
+			exp: []string{
+				`{"projects":[` +
+					`{"project":"one","profile":"other","accounts":[],"revisions":false,"apply":false},` +
+					`{"project":"two","profile":"other","accounts":[],"revisions":false,"apply":false}]}` + "\n",
+			},
 		},
 		{
 			name: "projects of one profile, which is theirs",
@@ -879,9 +902,9 @@ func TestMCPProjects(t *testing.T) {
 			tool:      "list_projects",
 			arguments: `{}`,
 			exp: []string{
-				`{"profile":"agency","projects":[` +
-					`{"project":"one","accounts":[],"revisions":false,"apply":false},` +
-					`{"project":"two","accounts":[],"revisions":false,"apply":false}]}` + "\n",
+				`{"projects":[` +
+					`{"project":"one","profile":"agency","accounts":[],"revisions":false,"apply":false},` +
+					`{"project":"two","profile":"agency","accounts":[],"revisions":false,"apply":false}]}` + "\n",
 			},
 		},
 	} {
@@ -899,7 +922,7 @@ func TestMCPProjects(t *testing.T) {
 				agent = newAgent(requests)
 				dir   string
 			)
-			args := []string{"mcp", "--log-level", "off"}
+			args := append(slices.Clone(test.root), "mcp", "--log-level", "off")
 			if len(test.dirs) > 0 {
 				args = append(args, "--projects", strings.Join(test.dirs, ","))
 			}
@@ -1438,8 +1461,12 @@ func TestMCPHandler(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			// The settings are of a machine nobody set up, and not of
+			// the one the test runs on.
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			var log bytes.Buffer
 			served, err := newServed(
+				t.Context(),
 				&config{},
 				[]string{
 					filepath.Join(t.TempDir(), "adfile.yaml"),

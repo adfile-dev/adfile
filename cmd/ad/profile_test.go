@@ -116,6 +116,7 @@ func TestProfile(t *testing.T) {
 			profiles := filepath.Dir(filepath.Dir(act.path))
 			stderr := strings.ReplaceAll(act.stderr, "<config>", act.path)
 			stderr = strings.ReplaceAll(stderr, profiles, "<profiles>")
+			stderr = strings.ReplaceAll(stderr, "<machine>/profiles", "<profiles>")
 			if stderr != test.expStderr {
 				t.Errorf(
 					"stderr: %s",

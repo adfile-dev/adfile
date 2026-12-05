@@ -11,7 +11,9 @@ directories --projects names, each a path or a pattern of paths, as
 'clients/*', which is read here: of what a pattern matches, the
 directories that are projects. Every tool takes the name of a project's
 directory, which may be left out where there is one project. No two
-projects may share a name, and all are worked on with one profile.
+projects may share a name. Each is worked on with its own profile: the
+one --profile names, or else the one the project remembers, or else the
+default.
 
 With --allow-apply the agent makes the plan it was shown, and no other,
 without anybody being asked here: what `ad apply` would make of that
@@ -19,9 +21,11 @@ plan, with removing for good what was taken out of the configuration.
 Asked to, it saves what it applied as a commit, where the project is in
 a git repository.
 
-Started by an agent it asks nothing, as standard input is the agent's: a
-configuration file that is encrypted is opened with ADFILE_PASSPHRASE.
-Run by hand at a terminal, it asks for the passphrase as any command
+Started by an agent it asks nothing, as standard input is the agent's:
+settings that are encrypted with a passphrase are opened with
+ADFILE_PASSPHRASE, those of every profile with the one, and settings
+that are encrypted to an age key file with nothing. Run by hand at a
+terminal, it asks for the passphrase of each profile as any command
 does.
 
 With --listen a person starts it, is asked for the passphrase once, and

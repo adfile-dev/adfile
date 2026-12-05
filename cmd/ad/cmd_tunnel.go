@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
@@ -9,6 +8,8 @@ import (
 	"fmt"
 	"io/fs"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gobwas/cli"
@@ -21,8 +22,8 @@ import (
 const defaultRelay = "https://relay.adfile.dev"
 
 // tunnelEndpoint is the name of the one endpoint `ad` serves of a key:
-// an agent has one connector for a profile, and the projects are told
-// apart behind it.
+// an agent has one connector for a machine, and the projects are told
+// apart behind it, whatever profiles they are worked on with.
 var tunnelEndpoint = []string{"adfile"}
 
 // connectorURL returns the address an agent is given as a connector, to
@@ -67,56 +68,15 @@ func defineRelayFlag(p *string, fs *flag.FlagSet) {
 	)
 }
 
-// tunnelSettings returns the settings a command of `ad tunnel` works
-// with, read from the file `ad connect` writes. The person who started
-// the command is asked for the passphrase.
-func (c *config) tunnelSettings(ctx context.Context) (*config, error) {
-	cfg := *c
-	exists, err := cfg.load(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if exists {
-		return &cfg, nil
-	}
-	// The key is a secret, and there are no settings to keep it in
-	// yet: a project no account was connected to is let an agent in
-	// to all the same. The file is made as `ad connect` makes one,
-	// encrypted to the key file that was named or with a passphrase,
-	// and is written when the key is.
-	switch {
-	case cfg.identity != "":
-		err := cfg.loadKey()
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, cli.Exitf(2,
-				"no key file %s: make one with `age-keygen -o %s`",
-				cfg.identityPath(), cfg.identityPath(),
-			)
-		}
-		if err != nil {
-			return nil, err
-		}
-	case cfg.passphrase != "":
-	case cfg.term == nil:
-		return nil, cli.Exitf(2,
-			"there is no %s to keep the tunnel's key in, and nobody to"+
-				" ask for a passphrase to encrypt it with: set"+
-				" ADFILE_PASSPHRASE, or pass --identity",
-			cfg.path,
-		)
-	default:
-		fmt.Fprintf(cfg.stderr,
-			"There are no settings yet: %s is made, to keep this"+
-				" machine's tunnel key in.\n",
-			cfg.path,
-		)
-		err := cfg.newPassphrase(ctx, newPassphraseRequest{})
-		if err != nil {
-			return nil, err
-		}
-	}
-	return &cfg, nil
+// machineDir is the directory of what `ad` keeps of this machine and
+// of no profile: the profiles' directory is in it.
+func machineDir() string {
+	return filepath.Dir(profilesDir())
 }
+
+// tunnelKeyFile is the file of [machineDir] with the key a relay knows
+// this machine by.
+const tunnelKeyFile = "tunnel.key"
 
 // relayAddress is a relay as --relay names it.
 type relayAddress struct {
@@ -156,34 +116,54 @@ func relayURL(s string) (relayAddress, error) {
 	}, nil
 }
 
-// tunnelKey returns the key a relay knows this machine by, from the
-// settings, and makes and saves one where there is none.
+// tunnelKey returns the key a relay knows this machine by, and makes
+// and saves one where there is none. The key is the machine's and no
+// profile's: one address reaches the projects of every profile. It is
+// kept as an SSH key is, in a file that its owner alone reads, and is
+// opened with nothing asked.
 func (c *config) tunnelKey() (ed25519.PrivateKey, error) {
-	const name = "tunnel.key"
-	if s := c.flags.Lookup(name).Value.String(); s != "" {
-		seed, err := base64.RawURLEncoding.DecodeString(s)
+	path := filepath.Join(machineDir(), tunnelKeyFile)
+	data, err := os.ReadFile(path)
+	switch {
+	case err == nil:
+		seed, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(string(data)))
 		if err != nil || len(seed) != ed25519.SeedSize {
 			return nil, fmt.Errorf(
-				"%s: %s is not a key",
-				c.path, name,
+				"%s is not a key",
+				path,
 			)
 		}
 		return ed25519.NewKeyFromSeed(seed), nil
+	case !errors.Is(err, fs.ErrNotExist):
+		return nil, err
 	}
 	_, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
 		return nil, err
 	}
-	seed := base64.RawURLEncoding.EncodeToString(key.Seed())
-	if err := c.flags.Set(name, seed); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, err
 	}
-	if err := c.save(); err != nil {
+	// The file is made and not written over: another command that made
+	// a key in between has its key kept, and read.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if errors.Is(err, fs.ErrExist) {
+		return c.tunnelKey()
+	}
+	if err != nil {
+		return nil, err
+	}
+	seed := base64.RawURLEncoding.EncodeToString(key.Seed())
+	if _, err := f.WriteString(seed + "\n"); err != nil {
+		f.Close()
+		return nil, err
+	}
+	if err := f.Close(); err != nil {
 		return nil, err
 	}
 	fmt.Fprintf(c.stderr,
 		"Made this machine's tunnel key and saved it in %s.\n",
-		c.path,
+		path,
 	)
 	return key, nil
 }

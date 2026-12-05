@@ -30,12 +30,6 @@ type config struct {
 	reddit *reddit.Platform
 	openai *openai.Platform
 
-	// tunnel is what `ad tunnel` keeps: the seed of the key a relay knows
-	// this machine by.
-	tunnel struct {
-		key string
-	}
-
 	// file is the configuration file of the project a command works in,
 	// adfile.yaml in the directory -C names or in the current one. The
 	// project's other files are found from it.
@@ -115,6 +109,41 @@ func (c *config) ui() *ui.UI {
 		u.Term = c.term
 	}
 	return u
+}
+
+// forProfile returns settings of another profile, with nothing read
+// into them yet: what the command line and the environment set is
+// theirs too, and the profile's file fills the rest when they are
+// loaded. A command that works on projects of several profiles has
+// one for each. It is called before anything was loaded here.
+func (c *config) forProfile(name string) (*config, error) {
+	n := *c
+	n.google = new(google.Platform)
+	n.reddit = new(reddit.Platform)
+	n.openai = new(openai.Platform)
+	n.flags = flag.NewFlagSet("", flag.ContinueOnError)
+	n.definePlatformFlags(n.flags)
+
+	var err error
+	n.flags.VisitAll(func(f *flag.Flag) {
+		// Settings that were given no flags have none set.
+		if c.flags == nil || err != nil {
+			return
+		}
+		given := c.flags.Lookup(f.Name)
+		if given == nil || given.Value.String() == "" {
+			return
+		}
+		err = f.Value.Set(given.Value.String())
+	})
+	if err != nil {
+		return nil, err
+	}
+	n.profile = name
+	n.path = settingsPath(name)
+	n.key = nil
+	n.profileSaid = false
+	return &n, nil
 }
 
 // passphraseAttempts is how many times a passphrase is asked for.

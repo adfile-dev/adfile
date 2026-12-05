@@ -238,7 +238,7 @@ const (
 	awayMessage = "The user's machine is not connected to the relay, so" +
 		" nothing can be read or changed now. Ask the user to run" +
 		" `ad tunnel serve` in the project's directory, and try again." +
-		" If it runs already, it runs with another profile than this" +
+		" If it runs already, it runs on another machine than this" +
 		" agent was paired with, and prints another address: the user" +
 		" then adds that address as a connector, and pairs with it."
 

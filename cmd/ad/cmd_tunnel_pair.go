@@ -30,7 +30,7 @@ type tunnelPairText struct {
 	Host  string
 
 	// Projects are the directories of the projects the agent is let in
-	// to, and Pairings the file the pairing is kept in, the profile's.
+	// to, and Pairings the file the pairing is kept in, the machine's.
 	Projects []string
 	Pairings string
 
@@ -104,11 +104,10 @@ func (c *tunnelPairCommand) Run(ctx context.Context, args []string) error {
 	if c.config.term == nil {
 		return cli.Exitf(2, "an agent is let in by a person, and there is no terminal to ask on")
 	}
-	cfg, err := c.config.tunnelSettings(ctx)
-	if err != nil {
-		return err
-	}
-	pairings, err := openPairings(cfg.path)
+	// The key is the machine's and the grants are no secret: no
+	// profile's settings are opened, and no passphrase is asked for.
+	cfg := c.config
+	pairings, err := openPairings()
 	if err != nil {
 		return err
 	}
@@ -144,7 +143,7 @@ func typedCode(s string) string {
 }
 
 // pairRequest is a pairing to make: the code of the agent, and the
-// profile's key and grants, which are open.
+// machine's key and grants.
 type pairRequest struct {
 	Code string
 
@@ -152,7 +151,7 @@ type pairRequest struct {
 	Relay string
 	Addr  relayAddress
 
-	// Key is the profile's key, and Pairings the grants of it.
+	// Key is the machine's key, and Pairings the grants of it.
 	Key      ed25519.PrivateKey
 	Pairings *grants
 
@@ -171,7 +170,7 @@ type pairing struct {
 	config *config
 	pairer *tunnel.Pairer
 
-	// pairings are the profile's grants, and projects those of the
+	// pairings are the machine's grants, and projects those of the
 	// projects, which all have the grant.
 	pairings *grants
 	projects []*grants
@@ -318,7 +317,7 @@ func (p *pairing) answer(ctx context.Context) error {
 }
 
 // drop takes back the grant of a pairing the relay was not told of,
-// from the profile and from the projects.
+// from the machine and from the projects.
 func (p *pairing) drop() error {
 	errs := []error{
 		p.pairings.Remove(p.id),
@@ -355,9 +354,9 @@ func pairError(host string, err error) error {
 	case tunnel.ReasonEndpoint:
 		return fmt.Errorf(
 			"relay %q: that code is of an agent that was given another"+
-				" address than the one `ad tunnel serve` prints here:"+
-				" that of another profile, or of another machine. Give"+
-				" the agent this one's, or run this with that profile",
+				" address than the one `ad tunnel url` prints here:"+
+				" that of another machine. Give the agent this one's,"+
+				" or run this there",
 			host,
 		)
 	}

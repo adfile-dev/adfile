@@ -17,6 +17,7 @@ import (
 	"github.com/gobwas/cli"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"adfile.dev/adfile/internal/age"
 	"adfile.dev/adfile/internal/tunnel"
 )
 
@@ -24,9 +25,6 @@ import (
 // with its tools, as one server of the protocol. A tool is told which
 // project it is called of.
 type served struct {
-	// config is the settings the projects are worked on with.
-	config *config
-
 	// log is where each request and each call of a tool is logged.
 	log *slog.Logger
 
@@ -114,64 +112,64 @@ func rememberedProfile(file string) (string, error) {
 	return strings.TrimSpace(string(data)), nil
 }
 
-// settleProfile settles the profile the projects of some directories
-// are served with, where --profile named none: the one they are all
-// worked on with. The credentials of one profile are opened, so
-// projects of two are not served by one command.
-func (c *config) settleProfile(files []string) error {
-	if c.profileGiven {
-		return nil
-	}
-	var (
-		name       string
-		of         string
-		remembered bool
-	)
-	for i, file := range files {
-		n, err := rememberedProfile(file)
+// profileOf returns the settings of the profile a project is worked on
+// with, not read yet: the profile --profile names, or else the one the
+// project remembers, or else the default. A project is found from its
+// configuration file.
+func (c *config) profileOf(file string) (*config, error) {
+	name := c.profile
+	remembered := false
+	if !c.profileGiven {
+		var err error
+		name, err = rememberedProfile(file)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		r := n != ""
-		if !r {
-			n = defaultProfile
+		remembered = name != ""
+		if !remembered {
+			name = defaultProfile
 		}
-		if i > 0 && n != name {
-			return cli.Exitf(2,
-				"the projects are worked on with different profiles, %q"+
-					" in %s and %q in %s: serve those of each profile"+
-					" with a command of its own, or pass --profile",
-				name, filepath.Dir(of), n, filepath.Dir(file),
+		if !profileName.MatchString(name) {
+			return nil, cli.Exitf(2,
+				"%s: %q is no name of a profile",
+				profilePath(file), name,
 			)
 		}
-		name, of, remembered = n, file, r
 	}
-	if name == c.profile {
-		return nil
+	p, err := c.forProfile(name)
+	if err != nil {
+		return nil, err
 	}
-	if !profileName.MatchString(name) {
-		return cli.Exitf(2,
-			"%s: %q is no name of a profile",
-			profilePath(of), name,
-		)
-	}
-	c.profile = name
-	c.path = settingsPath(name)
-	c.profileRemembered = remembered
-	c.profileSaid = false
-	return nil
+	p.file = file
+	p.profileRemembered = remembered
+	return p, nil
+}
+
+// passphrased reports whether a profile's settings are there and are
+// opened with a passphrase.
+func (c *config) passphrased() bool {
+	data, err := os.ReadFile(c.path)
+	return err == nil && age.IsEncrypted(data) && age.IsPassphrase(data)
 }
 
 // newServed returns what a command serves of the projects whose
-// configuration files are given, with the settings that are open. Two
-// projects of one name are refused: the name is all an agent has of a
-// project.
-func newServed(cfg *config, files []string, log *slog.Logger) (*served, error) {
+// configuration files are given. Each is worked on with the profile
+// that is its own, and the settings of every profile are opened here,
+// before anything is served: a passphrase that is wrong is known now
+// and not at an agent's first request. Two projects of one name are
+// refused: the name is all an agent has of a project.
+func newServed(ctx context.Context, cfg *config, files []string, log *slog.Logger) (*served, error) {
 	sv := &served{
-		config: cfg,
-		log:    log,
+		log: log,
 	}
-	dirs := make(map[string]string)
+	// Two projects of one name are known before anybody is asked
+	// anything.
+	var (
+		dirs     = make(map[string]string)
+		profiles = make(map[string]*config)
+		order    []*config
+		of       = make(map[string]*config)
+	)
 	for _, file := range files {
 		dir, err := projectPath(file)
 		if err != nil {
@@ -191,11 +189,59 @@ func newServed(cfg *config, files []string, log *slog.Logger) (*served, error) {
 			)
 		}
 		dirs[name] = dir
-		project := *cfg
+		p, err := cfg.profileOf(file)
+		if err != nil {
+			return nil, err
+		}
+		// Projects of one profile have its settings as one: they are
+		// opened once, and a platform's token is fetched once.
+		if had := profiles[p.profile]; had != nil {
+			p = had
+		} else {
+			profiles[p.profile] = p
+			order = append(order, p)
+		}
+		of[file] = p
+	}
+	// Each passphrase is asked for, and none is tried on another's
+	// file. A key file asks nothing.
+	var asked int
+	for _, p := range order {
+		if p.passphrase == "" && p.passphrased() {
+			asked++
+		}
+	}
+	if asked > 1 && cfg.term != nil {
+		fmt.Fprintf(cfg.stderr,
+			"The projects are worked on with %d profiles that are each"+
+				" opened with a passphrase, asked for in turn. Settings"+
+				" that are encrypted to an age key file are opened with"+
+				" nothing asked: see --identity of `ad connect`.\n",
+			asked,
+		)
+	}
+	for _, p := range order {
+		if _, err := p.load(ctx); err != nil {
+			return nil, err
+		}
+	}
+	for _, file := range files {
+		p := of[file]
+		if p == nil {
+			continue
+		}
+		delete(of, file)
+		dir, err := projectPath(file)
+		if err != nil {
+			return nil, err
+		}
+		// The settings are the profile's as they were opened, and the
+		// project is this one.
+		project := *p
 		project.file = file
 		sv.projects = append(sv.projects, &tools{
 			config: &project,
-			name:   name,
+			name:   filepath.Base(dir),
 			file:   file,
 			log:    log,
 		})
@@ -302,10 +348,6 @@ func (a projectArgument) projectName() string {
 // projectsOutput is what the list_projects tool says: the projects an
 // agent may use.
 type projectsOutput struct {
-	// Profile is the profile of the credentials the projects are
-	// worked on with.
-	Profile string `json:"profile"`
-
 	// Agent is the agent as it is known here, where it has a name.
 	Agent string `json:"agent,omitempty"`
 
@@ -317,6 +359,10 @@ type projectOutput struct {
 	// Project is the name of the project's directory, and not its
 	// path: where it is on the machine is not the agent's to know.
 	Project string `json:"project"`
+
+	// Profile is the profile of the credentials the project is worked
+	// on with.
+	Profile string `json:"profile"`
 
 	Accounts []projectAccount `json:"accounts"`
 
@@ -339,7 +385,6 @@ type projectAccount struct {
 
 func (sv *served) listProjects(ctx context.Context, _ *mcp.CallToolRequest, _ listProjectsArguments) (*mcp.CallToolResult, any, error) {
 	out := projectsOutput{
-		Profile:  sv.config.profile,
 		Projects: []projectOutput{},
 	}
 	if sv.agent != nil {
@@ -367,6 +412,7 @@ func (t *tools) describe(ctx context.Context) (projectOutput, error) {
 
 	out := projectOutput{
 		Project:   t.name,
+		Profile:   t.config.profile,
 		Accounts:  []projectAccount{},
 		Revisions: t.history != nil,
 	}

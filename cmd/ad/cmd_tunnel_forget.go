@@ -16,8 +16,8 @@ import (
 type tunnelForgetCommand struct {
 	config *config
 
-	// all takes back the pairing with the profile, and so every
-	// project of it.
+	// all takes back the pairing with the machine, and so every
+	// project on it.
 	all bool
 }
 
@@ -37,7 +37,7 @@ func (c *tunnelForgetCommand) DefineFlags(fs *flag.FlagSet) {
 	fs.BoolVar(&c.all,
 		"all", false,
 		"forget the pairing itself, and not that the agents may enter"+
-			" this project alone: they then reach no project of the profile",
+			" this project alone: they then reach no project on this machine",
 	)
 }
 
@@ -79,9 +79,9 @@ func (c *tunnelForgetCommand) Run(ctx context.Context, args []string) error {
 		return nil
 	}
 	// What other projects keep of a pairing that is gone lets nobody
-	// in: a grant the profile does not have is refused before any
+	// in: a grant the machine does not have is refused before any
 	// project is asked.
-	pairings, err := openPairings(cfg.path)
+	pairings, err := openPairings()
 	if err != nil {
 		return err
 	}
@@ -91,14 +91,14 @@ func (c *tunnelForgetCommand) Run(ctx context.Context, args []string) error {
 	}
 	if len(gone) == 0 && len(unpaired) == 0 {
 		return fmt.Errorf(
-			"no agent that is paired with the profile %q matches %q",
-			cfg.profile, strings.Join(args, " "),
+			"no agent that is paired with this machine matches %q",
+			strings.Join(args, " "),
 		)
 	}
 	for _, g := range unpaired {
 		fmt.Fprintf(cfg.stderr,
-			"Forgot %s, which was paired with the profile %q.\n",
-			g.clientID, cfg.profile,
+			"Forgot %s, which was paired with this machine.\n",
+			g.clientID,
 		)
 	}
 	return nil

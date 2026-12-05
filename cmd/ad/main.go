@@ -104,22 +104,7 @@ func app(config *config) (*cli.Runner, cli.Command) {
 					" command opens the file with it. Without the option it"+
 					" is key.txt beside the configuration file",
 			)
-			flagutil.Subset(fs, google.Name, func(fs *flag.FlagSet) {
-				google.DefinePlatformFlags(config.google, fs)
-			})
-			flagutil.Subset(fs, reddit.Name, func(fs *flag.FlagSet) {
-				reddit.DefinePlatformFlags(config.reddit, fs)
-			})
-			flagutil.Subset(fs, openai.Name, func(fs *flag.FlagSet) {
-				openai.DefinePlatformFlags(config.openai, fs)
-			})
-			// What `ad tunnel` keeps is in the file with the platforms'.
-			flagutil.Subset(fs, "tunnel", func(fs *flag.FlagSet) {
-				fs.StringVar(&config.tunnel.key,
-					"key", "",
-					"key a relay knows this machine by, which 'ad tunnel' makes",
-				)
-			})
+			config.definePlatformFlags(fs)
 		},
 	}
 	r := cli.Runner{
@@ -150,6 +135,20 @@ func app(config *config) (*cli.Runner, cli.Command) {
 	return &r, &cmd
 }
 
+// definePlatformFlags defines the platforms' flags, each under its
+// platform's name: what a profile's settings are read into.
+func (c *config) definePlatformFlags(fs *flag.FlagSet) {
+	flagutil.Subset(fs, google.Name, func(fs *flag.FlagSet) {
+		google.DefinePlatformFlags(c.google, fs)
+	})
+	flagutil.Subset(fs, reddit.Name, func(fs *flag.FlagSet) {
+		reddit.DefinePlatformFlags(c.reddit, fs)
+	})
+	flagutil.Subset(fs, openai.Name, func(fs *flag.FlagSet) {
+		openai.DefinePlatformFlags(c.openai, fs)
+	})
+}
+
 // isSecret reports whether a flag holds a secret. A secret is read from the
 // environment or the configuration file and never from the command line,
 // which is visible in ps and kept in the shell's history.
@@ -161,7 +160,6 @@ func isSecret(name string) bool {
 		"reddit.client-secret",
 		"reddit.refresh-token",
 		"openai.api-key",
-		"tunnel.key",
 		"mcp-token",
 		"passphrase":
 		return true
@@ -252,7 +250,4 @@ var flagRank = map[string]int{
 
 	"openai.api-key":  30,
 	"openai.endpoint": 31,
-
-	// What `ad tunnel` keeps.
-	"tunnel.key": 40,
 }

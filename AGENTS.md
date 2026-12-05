@@ -154,7 +154,7 @@ the first as the asset's, the rest as copies (`adfile.AssetCopyPath`).
 - `.adfile/` in a project is what `ad` keeps of it on this machine: no
   configuration, no credential, and nothing committed, as the directory
   has a `.gitignore` of `*` written with it. Today that is
-  `tunnel.yaml`, which of the agents paired with the profile are let
+  `tunnel.yaml`, which of the agents paired with the machine are let
   in to the project and what each may call there, and `profile`, the
   name of the settings it is worked on with. No tool of an
   agent's reaches it.
@@ -327,9 +327,13 @@ path or a pattern of paths that `ad` reads itself, as an agent starts
 a command with no shell: of what a pattern matches, the directories
 that are projects (`config.servedFiles`). A project is named to an
 agent by the name of its directory and by no path, so two of one name
-are refused, and the projects are worked on with one profile: the one
-`--profile` names, or else the one they all remember, and where they
-remember different ones nothing is served. Every tool of a project
+are refused. A profile is a project's: each is worked on with the one
+`--profile` names, or else the one it remembers, or else `default`
+(`config.profileOf`), so one command serves projects of several. The
+settings of every profile are opened before anything is served
+(`newServed`), each passphrase asked for and none tried on another's
+file, and where more than one is asked a line says that a key file
+asks nothing. Every tool of a project
 takes its name as `project` (`route`), which may be left out where
 the agent may use one project alone; nothing is remembered between
 calls. `plan`, `stats` and `list_accounts` (`ad accounts`) run the command a person has, with its
@@ -339,9 +343,9 @@ the YAML files of its drop-in directory and the lock, which is not
 written. `write_file` replaces a file whole; `edit_file` replaces
 pieces of one, each a text that is to be in the file once, as it is
 written, and makes all of its edits or none (`findOnce`), and says the
-lines it changed. `list_projects` says what the agent may use: the
-profile, and of each project the name of its directory and no path,
-the accounts the configuration names, and whether the agent may apply
+lines it changed. `list_projects` says what the agent may use: of
+each project the name of its directory and no path, its profile, the
+accounts the configuration names, and whether the agent may apply
 there. Tools that
 only read run together; one that writes a file runs alone. The tools are the same
 on every machine, and each has a title and every hint of its
@@ -416,7 +420,7 @@ the two (`tunnel.EndpointID`) and whose address at the relay is
 under the ids of what it says it serves; a token is of one endpoint
 and is refused at another. `ad` has one endpoint of a key, named
 `adfile` (`tunnelEndpoint`), so an agent has one connector for a
-profile and the projects are told apart by the tools; the command
+machine and the projects are told apart by the tools; the command
 prints the address, and `ad tunnel url` prints it with nothing served
 and no relay reached, so that a connector can be added before a tunnel
 runs and `ad tunnel serve --pair-code` be the one command after. The two packages know no profile, project or
@@ -430,11 +434,11 @@ protocol's, one for each way: `internal/tunnel/ws` is the WebSocket, with
 `github.com/gobwas/ws`: the rules of frames are the library's
 (`wsutil.Reader`, with the limit of a message set on it and no setting of
 the package's), and a frame is written here, in one write. The machine is
-known by an Ed25519 key, made the first time and kept in the settings as
-`tunnel.key`, a secret; with no settings file the command makes one,
-as a project no account was connected to is let an agent in to all the
-same: encrypted with a passphrase it asks for, or to the key file
-`--identity` names, and never in the clear. An
+known by an Ed25519 key, made the first time and kept in
+`~/.config/adfile/tunnel.key` (`machineDir`, `config.tunnelKey`): it is
+the machine's and no profile's, a file its owner alone reads and not
+encrypted, as an SSH key is kept, so that no settings are opened to
+pair or to print the address. An
 agent is let in by pairing: the relay, which is the agent's OAuth
 authorization server, shows a code on its page, and a person runs
 `ad tunnel pair --code <code>` and says yes to the agent it names. That is two
@@ -444,8 +448,8 @@ touched and one need not run. `ad tunnel serve --pair-code <code>` is the
 two in one command: the person is asked first, the relay is dialed, and
 the relay is told their answer once it passes requests here
 (`pairing.answer`), so that the agent is answered from its first. The
-key is the profile's, and so is the grant a pairing makes: the grants
-of a key are kept beside its settings, in `tunnel.yaml`, in the clear,
+key is the machine's, and so is the grant a pairing makes: the grants
+of the key are kept beside it, in `tunnel.yaml`, in the clear,
 as they are no credential. Which of them may enter a project, and
 which gated tools each may call there (`allow: [apply]`), is the
 project's, in its `.adfile/tunnel.yaml`: `ad tunnel pair` lets the agent in to the
@@ -454,7 +458,7 @@ serves, and `ad tunnel allow <host>...` lets agents that are paired in
 to another project, asking what a pairing asks and reaching no relay,
 so that an agent keeps its connector. `ad tunnel forget <host>...`
 takes a project's back, and with `--all` the pairing; neither it nor
-`allow` opens the settings. A grant the profile no longer has enters
+`allow` opens the settings. A grant the machine no longer has enters
 nothing, whatever a project keeps. An agent is answered for the
 projects it was let in to and is told of no other; a tunnel that runs
 reads a file of grants again when it was written, so each of these

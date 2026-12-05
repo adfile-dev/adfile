@@ -31,18 +31,8 @@ func TestTunnelServe(t *testing.T) {
 		name  string
 		relay string
 
-		// file is the settings before the run, nil for none.
-		file map[string]map[string]string
-
 		expStderr string
 	}{
-		{
-			name:  "no settings to keep the key in, and nobody to ask",
-			relay: "https://relay.example",
-			expStderr: "there is no <config> to keep the tunnel's key in, and nobody to" +
-				" ask for a passphrase to encrypt it with: set" +
-				" ADFILE_PASSPHRASE, or pass --identity\n",
-		},
 		{
 			name:      "a host and no URL",
 			relay:     "relay.example",
@@ -69,7 +59,6 @@ func TestTunnelServe(t *testing.T) {
 				args: []string{
 					"tunnel", "serve", "--relay", test.relay,
 				},
-				file:       test.file,
 				noTerminal: true,
 			})
 			if exp := 2; out.exit != exp {
@@ -114,8 +103,8 @@ func TestTunnelServeProjects(t *testing.T) {
 			tool:      "list_projects",
 			arguments: `{}`,
 			expStatus: http.StatusOK,
-			exp: `{"profile":"default","agent":"https://agent.example/client.json","projects":[` +
-				`{"project":"one","accounts":[],"revisions":false,"apply":true}]}` + "\n",
+			exp: `{"agent":"https://agent.example/client.json","projects":[` +
+				`{"project":"one","profile":"default","accounts":[],"revisions":false,"apply":true}]}` + "\n",
 		},
 		{
 			name:      "those of another agent, which may not apply",
@@ -123,8 +112,8 @@ func TestTunnelServeProjects(t *testing.T) {
 			tool:      "list_projects",
 			arguments: `{}`,
 			expStatus: http.StatusOK,
-			exp: `{"profile":"default","agent":"https://other.example/client.json","projects":[` +
-				`{"project":"two","accounts":[],"revisions":false,"apply":false}]}` + "\n",
+			exp: `{"agent":"https://other.example/client.json","projects":[` +
+				`{"project":"two","profile":"default","accounts":[],"revisions":false,"apply":false}]}` + "\n",
 		},
 		{
 			name:      "a tool of the one project an agent has, which is not named",
@@ -287,11 +276,7 @@ func TestTunnelServeProjects(t *testing.T) {
 					writeGrants(t, filepath.Join(cwd, "one"), one)
 					writeGrants(t, filepath.Join(cwd, "two"), two)
 				},
-				file: map[string]map[string]string{
-					"tunnel": {
-						"key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-					},
-				},
+				tunnelKey:  zeroKey,
 				pairings:   pairings,
 				noTerminal: true,
 			})
@@ -321,13 +306,15 @@ func TestTunnelServeProjects(t *testing.T) {
 }
 
 // TestTunnelURL holds that url prints the address of what the
-// profile's key serves at a relay, which it does not reach.
+// machine's key serves at a relay, which it does not reach, and that
+// it opens no settings.
 func TestTunnelURL(t *testing.T) {
 	for _, test := range []struct {
 		name string
 		args []string
 
-		noSettings bool
+		// noKey says the machine has no key yet.
+		noKey bool
 
 		expExit   int
 		expStdout string
@@ -356,32 +343,41 @@ func TestTunnelURL(t *testing.T) {
 			expStderr: "unexpected argument: \"one\"\n",
 		},
 		{
-			name:       "no settings to keep a key in, and nobody to ask",
-			noSettings: true,
-			expExit:    2,
-			expStderr: "there is no <config> to keep the tunnel's key in, and nobody to" +
-				" ask for a passphrase to encrypt it with: set" +
-				" ADFILE_PASSPHRASE, or pass --identity\n",
+			// The key is nobody's to type: it is made with nothing
+			// asked, and kept for its owner alone to read.
+			name:      "no key yet",
+			noKey:     true,
+			expStderr: "Made this machine's tunnel key and saved it in <machine>/tunnel.key.\n",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			settings := map[string]map[string]string{
-				"tunnel": {
-					"key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-				},
-			}
-			if test.noSettings {
-				settings = nil
+			key := zeroKey
+			if test.noKey {
+				key = ""
 			}
 			out := run(t, scenario{
 				args:       append([]string{"tunnel", "url"}, test.args...),
-				file:       settings,
+				tunnelKey:  key,
 				noTerminal: true,
 			})
 			if out.exit != test.expExit {
 				t.Errorf("exit: %d; want %d", out.exit, test.expExit)
 			}
-			if act, exp := out.stdout, test.expStdout; act != exp {
+			if test.noKey {
+				// The address is of the key that was made.
+				const prefix = "https://relay.adfile.dev/mcp/"
+				id, _ := strings.CutPrefix(strings.TrimSuffix(out.stdout, "\n"), prefix)
+				if act, exp := len(id), 26; act != exp {
+					t.Errorf("stdout: %q; want %s and an id of %d letters", out.stdout, prefix, exp)
+				}
+				info, err := os.Stat(filepath.Join(out.machine, "tunnel.key"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if act, exp := info.Mode().Perm(), fs.FileMode(0600); act != exp {
+					t.Errorf("mode of the key's file: %v; want %v", act, exp)
+				}
+			} else if act, exp := out.stdout, test.expStdout; act != exp {
 				t.Errorf("stdout: %q; want %q", act, exp)
 			}
 			if act, exp := out.stderr, test.expStderr; act != exp {
@@ -423,7 +419,7 @@ func TestTunnelForget(t *testing.T) {
 			all:   true,
 			hosts: []string{"chatgpt.com"},
 			expStderr: "Forgot https://chatgpt.com/oauth/client.json," +
-				" which was paired with the profile \"default\".\n",
+				" which was paired with this machine.\n",
 			expGrants:   claude,
 			expPairings: claude + " " + other,
 		},
@@ -432,7 +428,7 @@ func TestTunnelForget(t *testing.T) {
 			all:   true,
 			hosts: []string{"agent.example"},
 			expStderr: "Forgot https://agent.example/client.json," +
-				" which was paired with the profile \"default\".\n",
+				" which was paired with this machine.\n",
 			expGrants:   claude + " " + chatgpt,
 			expPairings: claude + " " + chatgpt,
 		},
@@ -441,7 +437,7 @@ func TestTunnelForget(t *testing.T) {
 			all:         true,
 			hosts:       []string{"gemini.google.com"},
 			expExit:     1,
-			expStderr:   "no agent that is paired with the profile \"default\" matches \"gemini.google.com\"\n",
+			expStderr:   "no agent that is paired with this machine matches \"gemini.google.com\"\n",
 			expGrants:   claude + " " + chatgpt,
 			expPairings: claude + " " + chatgpt + " " + other,
 		},
@@ -520,7 +516,7 @@ func TestTunnelForget(t *testing.T) {
 			if !test.all {
 				expPairings = claude + " " + chatgpt + " " + other
 			}
-			if act := pairingsOf(t, out.path); act != expPairings {
+			if act := pairingsOf(t, out.machine); act != expPairings {
 				t.Errorf("pairings: %q; want %q", act, expPairings)
 			}
 			if out.exit != test.expExit {
@@ -640,7 +636,7 @@ func TestTunnelAllow(t *testing.T) {
 			name:    "an agent that is not paired",
 			hosts:   []string{"agent.example"},
 			expExit: 1,
-			expStderr: "no agent that is paired with the profile \"default\" matches" +
+			expStderr: "no agent that is paired with this machine matches" +
 				" \"agent.example\": one is paired with `ad tunnel pair`\n",
 		},
 		{
@@ -677,7 +673,7 @@ func TestTunnelAllow(t *testing.T) {
 				t.Errorf("grants: %q; want %q", act, exp)
 			}
 			// The pairings are the profile's, and are as they were.
-			if act, exp := pairingsOf(t, out.path), claude+" "+chatgpt; act != exp {
+			if act, exp := pairingsOf(t, out.machine), claude+" "+chatgpt; act != exp {
 				t.Errorf("pairings: %q; want %q", act, exp)
 			}
 		})
@@ -711,7 +707,7 @@ func TestTunnelPair(t *testing.T) {
 		applies  = "It may apply the plan to the accounts.\n"
 		appliesN = "It may not change the accounts: you run `ad apply`.\n"
 		stored   = "\n" +
-			"✓ Paired with Agent. The pairing is stored in <profile>/tunnel.yaml.\n"
+			"✓ Paired with Agent. The pairing is stored in <machine>/tunnel.yaml.\n"
 		allow = "To let it in to another project, with the connector it has, there:\n" +
 			"\n" +
 			"  ad tunnel allow agent.example\n" +
@@ -747,9 +743,9 @@ func TestTunnelPair(t *testing.T) {
 		answers    []string
 		noTerminal bool
 
-		// noSettings says there is no settings file yet, as on a
-		// machine no account was connected on.
-		noSettings bool
+		// noKey says the machine has no key yet, as one no agent was
+		// paired with.
+		noKey bool
 
 		expExit   int
 		expStderr string
@@ -822,14 +818,12 @@ func TestTunnelPair(t *testing.T) {
 			expLocation: "https://agent.example/callback?code=",
 		},
 		{
-			name:       "the settings are made where there are none",
-			noSettings: true,
-			answers:    []string{"pass", "pass", "y", ""},
-			expStderr: "There are no settings yet: <config> is made, to keep this machine's tunnel key in.\n" +
-				"The file is encrypted with a passphrase, asked for when a command reads it.\n" +
-				"New passphrase: \n" +
-				"Repeat passphrase: \n" +
-				"Made this machine's tunnel key and saved it in <config>.\n" +
+			// No settings are opened, and none are made: a project no
+			// account was connected to is let an agent in to.
+			name:    "the key is made where there is none",
+			noKey:   true,
+			answers: []string{"y", ""},
+			expStderr: "Made this machine's tunnel key and saved it in <machine>/tunnel.key.\n" +
 				question + "y\n" + apply + "\n" + paired,
 			expGrant:    true,
 			expLocation: "https://agent.example/callback?code=",
@@ -987,13 +981,9 @@ func TestTunnelPair(t *testing.T) {
 			if !test.here {
 				args = append([]string{"-C", dir}, args...)
 			}
-			settings := map[string]map[string]string{
-				"tunnel": {
-					"key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-				},
-			}
-			if test.noSettings {
-				settings = nil
+			key := zeroKey
+			if test.noKey {
+				key = ""
 			}
 			out := run(t, scenario{
 				args: args,
@@ -1008,7 +998,7 @@ func TestTunnelPair(t *testing.T) {
 						t.Fatal(err)
 					}
 				},
-				file:       settings,
+				tunnelKey:  key,
 				answers:    test.answers,
 				noTerminal: test.noTerminal,
 			})
@@ -1042,7 +1032,7 @@ func TestTunnelPair(t *testing.T) {
 			if test.expGrant {
 				expPairing = grantID + "=https://agent.example/client.json"
 			}
-			if act := pairingsOf(t, out.path); act != expPairing {
+			if act := pairingsOf(t, out.machine); act != expPairing {
 				t.Errorf("pairing: %q; want %q", act, expPairing)
 			}
 
@@ -1145,8 +1135,8 @@ func TestGrantsRefresh(t *testing.T) {
 }
 
 // TestTunnelKey holds that the first run makes the machine's key, keeps
-// it in the settings and proves it to the relay, and that a relay which
-// does not take the proof ends the command.
+// it in a file of the machine's and proves it to the relay, and that a
+// relay which does not take the proof ends the command.
 func TestTunnelKey(t *testing.T) {
 	// The relay takes itself to be at another name than it is dialed at,
 	// so no proof made for it holds.
@@ -1170,17 +1160,127 @@ func TestTunnelKey(t *testing.T) {
 	if exp := 1; out.exit != exp {
 		t.Errorf("exit: %d; want %d", out.exit, exp)
 	}
-	exp := "Made this machine's tunnel key and saved it in <config>.\n" +
+	exp := "Made this machine's tunnel key and saved it in <machine>/tunnel.key.\n" +
 		"relay \"<relay>\": the relay ended the connection: proof\n"
 	if act := strings.ReplaceAll(out.stderr, addr, "<relay>"); act != exp {
 		t.Errorf("stderr: %q; want %q", act, exp)
 	}
+	// The key is no setting of a profile's.
 	data, err := os.ReadFile(out.path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if act := string(data); !strings.Contains(act, "tunnel:\n") || !strings.Contains(act, "key: ") {
-		t.Errorf("settings: %q; want the tunnel's key in them", act)
+	if act := string(data); strings.Contains(act, "tunnel") {
+		t.Errorf("settings: %q; want no key of the tunnel's in them", act)
+	}
+	if _, err := os.Stat(filepath.Join(out.machine, "tunnel.key")); err != nil {
+		t.Errorf("the key's file: %v", err)
+	}
+}
+
+// TestTunnelServeProfiles holds that one tunnel serves projects of
+// several profiles, and opens the settings of each before it dials:
+// each passphrase is asked for, in the projects' order, and none is
+// tried on the file of another.
+func TestTunnelServeProfiles(t *testing.T) {
+	// The relay takes no proof, so the command ends once it dialed.
+	r := &relay.Relay{
+		Host: "relay.example",
+	}
+	srv := httptest.NewServer(r.Handler(t.Context(), relay.HandlerRequest{}))
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+
+	const hint = "The projects are worked on with 2 profiles that are each" +
+		" opened with a passphrase, asked for in turn. Settings that are" +
+		" encrypted to an age key file are opened with nothing asked: see" +
+		" --identity of `ad connect`.\n"
+	for _, test := range []struct {
+		name string
+
+		// agency is the passphrase of the profile one project
+		// remembers, empty for settings that are not encrypted. The
+		// default profile's is "one".
+		agency  string
+		answers []string
+
+		expExit   int
+		expStderr string
+	}{
+		{
+			name:    "two passphrases",
+			agency:  "two",
+			answers: []string{"two", "one"},
+			expExit: 1,
+			expStderr: hint +
+				"Profile: agency (agency/.adfile/profile)\n" +
+				"Passphrase for <machine>/profiles/agency/settings.yaml: \n" +
+				"Passphrase for <config>: \n" +
+				"relay \"<relay>\": the relay ended the connection: proof\n",
+		},
+		{
+			name:    "one passphrase, and settings in the clear",
+			answers: []string{"one"},
+			expExit: 1,
+			expStderr: "Profile: agency (agency/.adfile/profile)\n" +
+				"Passphrase for <config>: \n" +
+				"relay \"<relay>\": the relay ended the connection: proof\n",
+		},
+		{
+			// What opens one file is not tried on the other: it is
+			// asked for again.
+			name:    "the passphrase of the other profile first",
+			agency:  "two",
+			answers: []string{"one", "two", "one"},
+			expExit: 1,
+			expStderr: hint +
+				"Profile: agency (agency/.adfile/profile)\n" +
+				"Passphrase for <machine>/profiles/agency/settings.yaml: \n" +
+				"Incorrect passphrase.\n" +
+				"Passphrase for <machine>/profiles/agency/settings.yaml: \n" +
+				"Passphrase for <config>: \n" +
+				"relay \"<relay>\": the relay ended the connection: proof\n",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			out := run(t, scenario{
+				args: []string{
+					"tunnel", "serve", "--log-level", "off",
+					"--relay", "http://" + addr,
+					"--projects", "agency,own",
+				},
+				project: map[string]string{
+					"agency/adfile.yaml":     "# agency\n",
+					"agency/.adfile/profile": "agency\n",
+					"own/adfile.yaml":        "# own\n",
+				},
+				file: map[string]map[string]string{
+					"google": {
+						"client-id": "own",
+					},
+				},
+				passphrase: "one",
+				profiles: map[string]profileSettings{
+					"agency": {
+						file: map[string]map[string]string{
+							"google": {
+								"client-id": "agency",
+							},
+						},
+						passphrase: test.agency,
+					},
+				},
+				tunnelKey: zeroKey,
+				answers:   test.answers,
+			})
+			if out.exit != test.expExit {
+				t.Errorf("exit: %d; want %d", out.exit, test.expExit)
+			}
+			act := strings.ReplaceAll(out.stderr, addr, "<relay>")
+			if exp := test.expStderr; act != exp {
+				t.Errorf("stderr: %q; want %q", act, exp)
+			}
+		})
 	}
 }
 
@@ -1242,6 +1342,9 @@ type grantDoc struct {
 	Allow  []string `yaml:"allow,omitempty"`
 }
 
+// zeroKey is the machine's key of a seed of zeros, as its file has it.
+const zeroKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+
 // mayApply is what follows the client id of a grant that may apply,
 // where a test writes grants or reads them.
 const mayApply = "+apply"
@@ -1290,11 +1393,11 @@ func grantsOf(t *testing.T, dir string) string {
 	return grantsIn(t, filepath.Join(dir, ".adfile", "tunnel.yaml"))
 }
 
-// pairingsOf returns the grants the profile keeps whose settings are
-// at a path, as grantsOf does a project's.
-func pairingsOf(t *testing.T, settings string) string {
+// pairingsOf returns the grants the machine keeps, in the directory of
+// what is its own, as grantsOf does a project's.
+func pairingsOf(t *testing.T, machine string) string {
 	t.Helper()
-	return grantsIn(t, filepath.Join(filepath.Dir(settings), pairingsFile))
+	return grantsIn(t, filepath.Join(machine, pairingsFile))
 }
 
 // grantsIn returns the grants a file keeps.

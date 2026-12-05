@@ -1,11 +1,11 @@
 Prints the address to add to an agent as a connector: where the relay
-passes on what the profile's key serves. It is the same every time for
-a profile and a relay, whatever the projects, and is what
-`ad tunnel serve` prints when it connects.
+passes on what this machine's key serves. It is the same every time for
+a machine and a relay, whatever the projects and their profiles, and is
+what `ad tunnel serve` prints when it connects.
 
-Nothing is served and no relay is reached. The key is read from the
-settings, so the passphrase is asked for, and where there is no key yet
-it is made and saved, as `ad tunnel serve` would.
+Nothing is served, no relay is reached, no settings are opened and
+nothing is asked. Where the machine has no key yet it is made and
+saved, as `ad tunnel serve` would.
 
 To pair then, add the address to the agent, and run
 `ad tunnel serve --pair-code` with the code the relay's page shows.

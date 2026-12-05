@@ -54,7 +54,7 @@ the `ad` at the other end.
 - **The running tunnel is the consent.** Nothing reaches the machine while
   `ad tunnel` is not running. Stopping it is the off switch.
 - **The machine is the authority.** Which agents are paired is recorded by
-  `ad`, beside the settings, and which of them may enter a project by
+  `ad`, beside the machine's key, and which of them may enter a project by
   the project. The relay keeps no record of grants, so a
   relay that is restarted, or replaced by another instance with the same
   signing key, loses nothing.
@@ -78,9 +78,11 @@ the `ad` at the other end.
 ## Identities
 
 **The tunnel's key.** An Ed25519 key pair, made the first time
-`ad tunnel serve` or `ad tunnel pair` runs and kept in the profile's
-settings with everything else there, so a profile is what a relay
-takes for a machine. The public key is the tunnel's
+`ad tunnel serve`, `ad tunnel pair` or `ad tunnel url` runs and kept in
+`~/.config/adfile/tunnel.key`, beside the profiles and of none of them:
+a file its owner alone reads, not encrypted, as an SSH key is kept. A
+profile is a project's, what it reaches the platforms with, and the key
+is the machine's. The public key is the tunnel's
 identity. A new one would orphan every token bound to the old; no
 command makes one yet. The protocol is given a key and does not ask
 where it is kept: another program may have one for the machine.
@@ -96,13 +98,13 @@ and tells the projects behind it apart itself (below). Another program
 may have an endpoint for each server it has.
 
 **A grant.** One paired agent of one key: an id the CLI makes at
-pairing, with the agent's client id. The grants of a profile's key are
-kept beside its settings, in `tunnel.yaml`, in the clear. A project
+pairing, with the agent's client id. The grants of the machine's key are
+kept beside it, in `tunnel.yaml`, in the clear. A project
 keeps which of them may enter it, and the tools each may call beside
 those every agent may (`allow`, which is `apply` or nothing today), in
 its `.adfile/tunnel.yaml`. `ad tunnel forget <host>...` removes those of
 the agents at the hosts from the project, and with `--all` from the
-profile, which ends them everywhere.
+machine, which ends them everywhere.
 
 **An access token.** A value the relay signs with its own secret, opaque to
 the agent. It states the endpoint's id, the grant's id and when it
@@ -459,17 +461,35 @@ and the size of a message.
   argument: each a path or a pattern of paths (`clients/*`,
   read by `ad`, as an agent starts a command with no shell): a
   pattern's directories that are no projects are left out. Two
-  projects of one name are refused, and so are projects that are
-  worked on with different profiles: the credentials of one are
-  opened, which is the one the projects remember where `--profile`
-  names none. A plan's id is of one project, and so is what an agent
+  projects of one name are refused. A plan's id is of one project, and so is what an agent
   may apply. Where a tunnel serves a project is not the agent's to
   know: it has the name and no path.
+- **The key is the machine's, and a profile is a project's** (decided
+  2026-12-05; before, the key was a setting of a profile, encrypted
+  with it, and a tunnel served the projects of one profile). A profile
+  is what a project reaches the platforms with, as a connection is in
+  a hosted service; what a relay knows is the machine. So the key is
+  in `~/.config/adfile/tunnel.key`, a machine has one address at a
+  relay, and one `ad tunnel serve` or `ad mcp` serves projects of
+  several profiles, each with its own credentials: `--profile`, or
+  else what the project remembers, or else `default`. The key is not
+  encrypted: it is a file its owner alone reads, as an SSH key is,
+  since what it opens is less than what is beside it. It lets one
+  stand in for the machine at a relay, where agents that hold tokens
+  would send their requests, and it holds no platform's credential.
+  Pairing, `url`, `allow` and `forget` so open no settings and ask
+  nothing. The settings of every profile that is served are opened
+  when the command starts and not at the first request of a project,
+  so that a wrong passphrase is known then, and nothing is asked once
+  it serves. Each passphrase is asked for, by the file's name, and
+  none is tried on another's file; where more than one is asked, a
+  line says that settings encrypted to an age key file ask nothing.
+  With no terminal `ADFILE_PASSPHRASE` is every profile's.
+  `list_projects` says each project's profile.
 - **Grants are the key's, and who may enter is the project's** (decided
   2026-12-05; before, a grant was a project's alone, and a tunnel
-  served one project). The key stays in the profile's settings as
-  `tunnel.key`, a secret. The grants of the key are in `tunnel.yaml`
-  beside the settings, each an id and the agent's client id, in the
+  served one project). The grants of the key are in `tunnel.yaml`
+  beside it, each an id and the agent's client id, in the
   clear: a grant lets in only who has the token the relay signed for
   it and for this key's endpoint, so the file is no credential. A
   project's `.adfile/tunnel.yaml` has the grants that may enter it,
@@ -535,7 +555,7 @@ and the size of a message.
   a JSON-RPC error of the relay's own (-32010, and -32011 for a tunnel
   that is connected and does not answer in time), whose message says
   what the person is to do: run `ad tunnel serve`, or add the address
-  it prints where what runs is of another profile. The call of a tool is
+  it prints where what runs is on another machine. The call of a tool is
   answered as a tool that failed (`isError`), with the same message,
   as that is what a model is given for certain: the one thing of the
   tools the relay knows. A notification, which has no response, is

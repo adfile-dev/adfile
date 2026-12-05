@@ -10,13 +10,15 @@ command shows, which says that it may spend your money. With any other
 answer it edits the files and shows the plan, and you run `ad apply`.
 To change that, run `ad tunnel allow` there.
 
-The pairing is of the profile, whose key the address is of, and is kept
-beside its settings. That the agent may enter the project, and what it
-may do there, is the project's, kept in its .adfile directory, which is
-not committed, until `ad tunnel forget` takes it back. The same agent is
-let in to another project of the profile with `ad tunnel allow`, run
-there: it keeps its connector. The agent is answered while
-`ad tunnel serve` serves the project, which need not be started again.
+The pairing is of this machine, whose key the address is of, and is
+kept beside the key, whatever profile a project is worked on with: no
+settings are opened, and no passphrase is asked for. That the agent may
+enter the project, and what it may do there, is the project's, kept in
+its .adfile directory, which is not committed, until `ad tunnel forget`
+takes it back. The same agent is let in to another project with
+`ad tunnel allow`, run there: it keeps its connector. The agent is
+answered while `ad tunnel serve` serves the project, which need not be
+started again.
 
 A code is good once and for five minutes, and is no secret: it lets in
 nobody without the answer given here.

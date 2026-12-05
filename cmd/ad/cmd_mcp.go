@@ -181,11 +181,6 @@ func (c *mcpCommand) Run(ctx context.Context, args []string) error {
 	if c.listen == "" && !isTerminal(cfg.stdin) {
 		cfg.term = nil
 	}
-	if len(c.projects) > 0 {
-		if err := cfg.settleProfile(files); err != nil {
-			return err
-		}
-	}
 	var ln net.Listener
 	if c.listen != "" {
 		var err error
@@ -195,18 +190,15 @@ func (c *mcpCommand) Run(ctx context.Context, args []string) error {
 		}
 		defer ln.Close()
 	}
-	if _, err := cfg.load(ctx); err != nil {
-		return err
-	}
-	// The settings are open, and no tool asks a person anything.
-	cfg.term = nil
 	// What is asked is logged on standard error, which is nobody's
 	// stream: the protocol leaves it to the server for this.
-	served, err := newServed(&cfg, files, newLogger(&cfg, c.logLevel))
+	served, err := newServed(ctx, &cfg, files, newLogger(&cfg, c.logLevel))
 	if err != nil {
 		return err
 	}
 	for _, t := range served.projects {
+		// The settings are open, and no tool asks a person anything.
+		t.config.term = nil
 		t.mayApply = func(context.Context) bool {
 			return c.allowApply
 		}
@@ -255,7 +247,7 @@ const mcpPath = "/mcp"
 
 // serve answers agents over HTTP on a listener until ctx is done.
 func (c *mcpCommand) serve(ctx context.Context, ln net.Listener, served *served) error {
-	cfg := served.config
+	cfg := c.config
 	token := c.token
 	if token == "" {
 		token = rand.Text()

@@ -7,16 +7,23 @@ It serves the project of the current directory, or those of the
 directories --projects names, each a path or a pattern of paths, as
 'clients/*': of what a pattern matches, the directories that are
 projects. An agent names a project by the name of its directory, so no
-two may share one, and all are worked on with one profile.
+two may share one.
+
+Each project is worked on with its own profile: the one --profile
+names, or else the one the project remembers, or else the default. The
+settings of every profile are opened before the relay is dialed, and
+each passphrase is asked for then; settings that are encrypted to an
+age key file, as `ad connect --identity` writes them, are opened with
+nothing asked.
 
 The relay knows this machine by a key, which is made the first time and
-kept in the settings file `ad connect` writes. Where there is none yet,
-it is made here, encrypted with a passphrase that is asked for, or to
-the key file --identity names. Agents reach what the key serves at one
-address, which the command prints and an agent is given as a connector:
-it is the same every time, whatever the projects, and `ad tunnel url`
-prints it with nothing served. The connection is made again by itself
-when it breaks.
+kept in a file beside the profiles, tunnel.key, that its owner alone
+reads: it is no profile's, and is not encrypted, as an SSH key need not
+be. Agents reach what the key serves at one address, which the command
+prints and an agent is given as a connector: it is the same every time,
+whatever the projects and their profiles, and `ad tunnel url` prints it
+with nothing served. The connection is made again by itself when it
+breaks.
 
 It asks nothing once it serves, and needs no terminal then. An agent is
 paired with `ad tunnel pair`, run in a project's directory in another

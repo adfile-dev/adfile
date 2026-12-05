@@ -1944,13 +1944,26 @@ type scenario struct {
 	// something.
 	refuseMutations bool
 
-	// pairings is the grants the profile's key has before the run, as
-	// writeGrantsFile takes them, empty for none.
-	pairings string
+	// profiles are the settings of other profiles before the run, by
+	// the profiles' names.
+	profiles map[string]profileSettings
+
+	// tunnelKey is the machine's tunnel key before the run, as its
+	// file has it, empty for none. pairings is the grants the key has,
+	// as writeGrantsFile takes them, empty for none.
+	tunnelKey string
+	pairings  string
 
 	// setup is called with the directory adfile runs in, after the
 	// project's files are written and before it runs. It is optional.
 	setup func(dir string)
+}
+
+// profileSettings is the settings file of a profile, and the
+// passphrase it is encrypted with, empty for a file that is not.
+type profileSettings struct {
+	file       map[string]map[string]string
+	passphrase string
 }
 
 type outcome struct {
@@ -1958,12 +1971,15 @@ type outcome struct {
 	stdout string
 
 	// stderr has "<config>" for the configuration file's path,
-	// "<profile>" for the directory it is in, and "<url>" for the page
-	// to sign in on.
+	// "<profile>" for the directory it is in, "<machine>" for the
+	// directory of what is the machine's and no profile's, and "<url>"
+	// for the page to sign in on.
 	stderr string
 
-	// path is the configuration file's.
-	path string
+	// path is the configuration file's, and machine the directory of
+	// what is the machine's.
+	path    string
+	machine string
 
 	// files is the files of the directory adfile ran in, by name.
 	files map[string]string
@@ -2116,8 +2132,33 @@ func run(t *testing.T, s scenario) outcome {
 			t.Fatal(err)
 		}
 	}
+	machine := filepath.Join(settings, "adfile")
+	for name, p := range s.profiles {
+		data, err := yamlv4.Dump(p.file)
+		if err == nil && p.passphrase != "" {
+			data, err = age.Encrypt(data, p.passphrase)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(machine, "profiles", name)
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "settings.yaml"), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s.tunnelKey != "" {
+		if err := os.MkdirAll(machine, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(machine, tunnelKeyFile), []byte(s.tunnelKey+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if s.pairings != "" {
-		writeGrantsFile(t, filepath.Join(filepath.Dir(path), pairingsFile), s.pairings)
+		writeGrantsFile(t, filepath.Join(machine, pairingsFile), s.pairings)
 	}
 	keyPath := filepath.Join(filepath.Dir(path), "key.txt")
 	if s.key != "" {
@@ -2182,6 +2223,7 @@ func run(t *testing.T, s scenario) outcome {
 	transcript := strings.ReplaceAll(stderr.String(), path, "<config>")
 	transcript = strings.ReplaceAll(transcript, keyPath, "<key>")
 	transcript = strings.ReplaceAll(transcript, filepath.Dir(path), "<profile>")
+	transcript = strings.ReplaceAll(transcript, machine, "<machine>")
 	transcript = signInURL.ReplaceAllString(transcript, "  <url>")
 	files := make(map[string]string)
 	err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
@@ -2205,6 +2247,8 @@ func run(t *testing.T, s scenario) outcome {
 		stderr: transcript,
 		path:   path,
 		files:  files,
+
+		machine: machine,
 
 		mutations: fake.mutations,
 		reports:   fake.reports,

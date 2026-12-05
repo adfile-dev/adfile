@@ -84,22 +84,14 @@ func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
 		)
 	}
 	base := *c.config
-	if len(c.projects) > 0 {
-		if err := base.settleProfile(files); err != nil {
-			return err
-		}
-	}
-	cfg, err := base.tunnelSettings(ctx)
+	cfg := &base
+	// The settings of every profile the projects are worked on with
+	// are opened first: what is asked is asked before anything else.
+	served, err := newServed(ctx, cfg, files, newLogger(cfg, c.logLevel))
 	if err != nil {
 		return err
 	}
-	// Two projects of one name are known before anybody is asked
-	// anything.
-	served, err := newServed(cfg, files, newLogger(cfg, c.logLevel))
-	if err != nil {
-		return err
-	}
-	pairings, err := openPairings(cfg.path)
+	pairings, err := openPairings()
 	if err != nil {
 		return err
 	}
@@ -243,10 +235,10 @@ func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
 		var bye *tunnel.ByeError
 		if errors.As(err, &bye) && bye.Reason == tunnel.ReasonReplaced {
 			return fmt.Errorf(
-				"another `ad tunnel serve` with the key of the profile %q"+
-					" connected to %q: one command serves the projects"+
-					" of a profile, each named as a directory",
-				cfg.profile, addr.host,
+				"another `ad tunnel serve` of this machine connected to"+
+					" %q: one command serves the projects, each named"+
+					" in --projects",
+				addr.host,
 			)
 		}
 		if errors.As(err, &bye) || !connected {

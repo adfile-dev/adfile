@@ -42,12 +42,10 @@ func (c *tunnelURLCommand) Run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := c.config.tunnelSettings(ctx)
-	if err != nil {
-		return err
-	}
-	// The address is of the key, which is made here where there is
-	// none yet, as serve would make it.
+	// The address is of the machine's key, which is made here where
+	// there is none yet, as serve would make it. No settings are
+	// opened, and nothing is asked.
+	cfg := c.config
 	key, err := cfg.tunnelKey()
 	if err != nil {
 		return err

@@ -25,13 +25,13 @@ const stateDir = ".adfile"
 // grantsFile is the file of [stateDir] the grants are kept in.
 const grantsFile = "tunnel.yaml"
 
-// pairingsFile is the file beside a profile's settings that the grants
-// of the profile's key are kept in.
+// pairingsFile is the file of [machineDir] that the grants of the
+// machine's key are kept in.
 const pairingsFile = "tunnel.yaml"
 
 // grant is what a person gave an agent at a pairing: that it may reach
-// this machine through the tunnel, by the key of a profile. A relay's
-// token names one by its id. The profile keeps the grants of its key,
+// this machine through the tunnel, by the machine's key. A relay's
+// token names one by its id. The machine keeps the grants of its key,
 // and a project those that may enter it.
 type grant struct {
 	id string
@@ -42,7 +42,7 @@ type grant struct {
 
 	// allow are the tools the agent may call of those that are not
 	// every agent's ([gatedTools]), by their names, in order: a person
-	// is asked of each for each project. A profile's grant has none.
+	// is asked of each for each project. The machine's grant has none.
 	allow []string
 }
 
@@ -101,20 +101,20 @@ func projectPath(file string) (string, error) {
 	return dir, nil
 }
 
-// grants are the grants a file keeps: those of a profile's key, or
+// grants are the grants a file keeps: those of the machine's key, or
 // those of them that may enter one project. The file is no secret: a
 // grant lets in only who has the token a relay signed for it and for
 // the key's endpoint. A project's is not committed either, as a grant
 // that was taken back would come back with an old revision.
 type grants struct {
-	// dir is the project's directory, or the profile's, and path the
+	// dir is the project's directory, or the machine's, and path the
 	// file.
 	dir  string
 	path string
 
-	// profile says the grants are a profile's, whose directory is no
+	// machine says the grants are the machine's, whose directory is no
 	// project's state.
-	profile bool
+	machine bool
 
 	mu   sync.Mutex
 	list []grant
@@ -159,15 +159,14 @@ func openGrants(file string) (*grants, error) {
 	return g, nil
 }
 
-// openPairings returns the grants of the key of the profile whose
-// settings are at a path: the agents that were paired with it. A
-// profile with no file of them has none.
-func openPairings(settings string) (*grants, error) {
-	dir := filepath.Dir(settings)
+// openPairings returns the grants of the machine's key: the agents
+// that were paired with it. A machine with no file of them has none.
+func openPairings() (*grants, error) {
+	dir := machineDir()
 	g := &grants{
 		dir:     dir,
 		path:    filepath.Join(dir, pairingsFile),
-		profile: true,
+		machine: true,
 	}
 	if err := g.load(); err != nil {
 		return nil, err
@@ -266,7 +265,7 @@ func (g *grants) List() []grant {
 
 // addRequest says what a grant to keep is.
 type addRequest struct {
-	// ID is the grant's, where it is one a profile has and a project is
+	// ID is the grant's, where it is one the machine has and a project is
 	// to have too. It is optional.
 	//
 	// Zero means a new grant, whose id is made.
@@ -368,7 +367,7 @@ func (g *grants) save(list []grant) error {
 		return err
 	}
 	dir := filepath.Dir(g.path)
-	if g.profile {
+	if g.machine {
 		err = os.MkdirAll(dir, 0700)
 	} else {
 		err = makeStateDir(dir)
