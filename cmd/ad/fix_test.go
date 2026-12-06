@@ -11,7 +11,7 @@ import (
 // the files that have them, and changes no other line.
 func TestFix(t *testing.T) {
 	const (
-		campaigns = "" +
+		campaigns = named +
 			"accounts:\n" +
 			"  main:\n" +
 			"    reddit:\n" +
@@ -72,7 +72,7 @@ func TestFix(t *testing.T) {
 			"      type: text\n" +
 			"      headline: Four\n"
 
-		fixedCampaigns = "" +
+		fixedCampaigns = named +
 			"accounts:\n" +
 			"  main:\n" +
 			"    reddit:\n" +
@@ -359,14 +359,15 @@ func TestFix(t *testing.T) {
 			},
 		},
 		{
-			// There is no adfile.yaml: the defaults are written to
-			// it, and it is made.
+			// No file has defaults: they are written to adfile.yaml,
+			// after the project's name.
 			name: "countries that every campaign has, and languages that one has",
 			scenario: scenario{
 				args: []string{
 					"fix", "--yes",
 				},
 				project: map[string]string{
+					"adfile.yaml": named,
 					"adfile.d/reddit.yaml": "" +
 						"accounts:\n" +
 						"  main:\n" +
@@ -409,7 +410,7 @@ func TestFix(t *testing.T) {
 				"Wrote adfile.d/reddit.yaml.\n" +
 				"Wrote adfile.yaml.\n",
 			expFiles: map[string]string{
-				"adfile.yaml": "" +
+				"adfile.yaml": named +
 					"defaults:\n" +
 					"  geo:\n" +
 					"  - IT\n" +

@@ -59,6 +59,9 @@ func (c *tunnelAllowCommand) Run(ctx context.Context, args []string) error {
 	if cfg.term == nil {
 		return cli.Exitf(2, "an agent is let in by a person, and there is no terminal to ask on")
 	}
+	if _, err := projectName(cfg.file); err != nil {
+		return err
+	}
 	// The grants are no secret: no settings are opened, and no
 	// passphrase is asked for. No relay is told either: the agent has
 	// its token, which is of the grant.

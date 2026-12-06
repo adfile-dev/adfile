@@ -31,6 +31,48 @@ func TestSetDefault(t *testing.T) {
 				"  - NO\n",
 		},
 		{
+			name: "a file of the project's name and comments",
+			src: "" +
+				"name: ads\n" +
+				"\n" +
+				"# What every campaign has goes here.\n",
+			field:  "geo",
+			values: []string{"IT"},
+			exp: "" +
+				"name: ads\n" +
+				"\n" +
+				"# What every campaign has goes here.\n" +
+				"\n" +
+				"defaults:\n" +
+				"  geo:\n" +
+				"  - IT\n",
+		},
+		{
+			name: "a file of the project's name and a section",
+			src: "" +
+				"name: ads\n" +
+				"\n" +
+				"# The accounts.\n" +
+				"accounts:\n" +
+				"  main:\n" +
+				"    reddit:\n" +
+				"      ad_account_id: a2_main\n",
+			field:  "geo",
+			values: []string{"IT"},
+			exp: "" +
+				"name: ads\n" +
+				"\n" +
+				"defaults:\n" +
+				"  geo:\n" +
+				"  - IT\n" +
+				"\n" +
+				"# The accounts.\n" +
+				"accounts:\n" +
+				"  main:\n" +
+				"    reddit:\n" +
+				"      ad_account_id: a2_main\n",
+		},
+		{
 			name: "a file without defaults",
 			src: "" +
 				"# The accounts.\n" +

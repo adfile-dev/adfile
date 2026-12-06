@@ -85,6 +85,12 @@ func TestImportReddit(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			// An account is read into a project that is there.
+			if test.written {
+				test.scenario.project = map[string]string{
+					"adfile.yaml": named,
+				}
+			}
 			act := run(t, test.scenario)
 			if act.exit != test.expExit {
 				t.Errorf("exit: %d; want %d", act.exit, test.expExit)
@@ -273,7 +279,7 @@ func TestImportBeside(t *testing.T) {
 					"--overwrite",
 				},
 				project: map[string]string{
-					"adfile.yaml":          "# Nothing yet.\n",
+					"adfile.yaml":          named + "# Nothing yet.\n",
 					"adfile.d/reddit.yaml": strings.Replace(config, "  brand:\n    groups:", "  old:\n    groups:", 1),
 					"adfile.lock": lockHeader + otherLock + "reddit:\n" + strings.NewReplacer(
 						"  brand: c2\n", "  old: c2\n",
@@ -287,7 +293,7 @@ func TestImportBeside(t *testing.T) {
 				"Wrote adfile.d/reddit.yaml and adfile.lock: 2 campaigns, 3 groups, 3 ads.\n" +
 				"Wrote 1 asset under assets.\n",
 			expFiles: map[string]string{
-				"adfile.yaml":          "# Nothing yet.\n",
+				"adfile.yaml":          named + "# Nothing yet.\n",
 				"adfile.d/reddit.yaml": config,
 				"adfile.lock":          lockHeader + otherLock + "reddit:\n" + lockIDs,
 				"assets/promo.png":     image,
@@ -330,6 +336,12 @@ func TestImportBeside(t *testing.T) {
 				"ADFILE_REDDIT_REFRESH_TOKEN": "refresh-token",
 			}
 			test.scenario.noTerminal = true
+			// The project is there, whatever else it has.
+			project := map[string]string{
+				"adfile.yaml": named,
+			}
+			maps.Copy(project, test.scenario.project)
+			test.scenario.project = project
 			act := run(t, test.scenario)
 			if act.exit != test.expExit {
 				t.Errorf("exit: %d; want %d", act.exit, test.expExit)
@@ -385,7 +397,7 @@ func TestPlanReddit(t *testing.T) {
 			files: map[string]string{
 				"adfile.d/reddit.yaml": config,
 			},
-			expStdout: "No changes: the accounts are as adfile.d/reddit.yaml says.\n",
+			expStdout: "No changes: the accounts are as the configuration says.\n",
 		},
 		{
 			name: "a configuration in two files",
@@ -423,7 +435,7 @@ func TestPlanReddit(t *testing.T) {
 				"adfile.yaml":          "defaults:\n  geo:\n  - US\n  - UK\n",
 				"adfile.d/reddit.yaml": config,
 			},
-			expStderr: "adfile.yaml: line 4: defaults.geo[1]: \"UK\" is not a country" +
+			expStderr: "adfile.yaml: line 6: defaults.geo[1]: \"UK\" is not a country" +
 				" code of ISO 3166-1: the United Kingdom is GB\n",
 			expExit: 1,
 		},
@@ -433,7 +445,7 @@ func TestPlanReddit(t *testing.T) {
 				"adfile.yaml":          "defaults:\n  languages: [english]\n",
 				"adfile.d/reddit.yaml": config,
 			},
-			expStderr: "adfile.yaml: line 2: defaults.languages[0]: \"english\" is not a" +
+			expStderr: "adfile.yaml: line 4: defaults.languages[0]: \"english\" is not a" +
 				" language's alpha-2 of ISO 639\n",
 			expExit: 1,
 		},
@@ -474,6 +486,9 @@ func TestPlanReddit(t *testing.T) {
 				"assets/promo.png": image,
 			}
 			maps.Copy(project, test.files)
+			// The project's file has its name first, whatever else
+			// the case writes in it.
+			project["adfile.yaml"] = named + project["adfile.yaml"]
 			act := run(t, scenario{
 				args: []string{
 					"--reddit.client-id", "app",
@@ -503,7 +518,7 @@ func TestPlanReddit(t *testing.T) {
 // each change, in the order of the plan, until one is refused.
 func TestApplyReddit(t *testing.T) {
 	var (
-		config = readGolden(t, "reddit", "adfile.yaml")
+		config = named + readGolden(t, "reddit", "adfile.yaml")
 		lock   = readGolden(t, "reddit", "adfile.lock")
 		image  = readGolden(t, "reddit", "media/promo.png")
 	)

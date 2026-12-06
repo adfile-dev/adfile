@@ -475,8 +475,9 @@ func (keepOpen) Close() error {
 type tools struct {
 	config *config
 
-	// name is what an agent calls the project: the name of its
-	// directory. file is the configuration file of the project.
+	// name is what an agent calls the project: the name its
+	// configuration file had when the command started. file is that
+	// file.
 	name string
 	file string
 
@@ -1200,9 +1201,6 @@ func (t *tools) listFiles(ctx context.Context, _ *mcp.CallToolRequest, _ listFil
 	names, err := t.files()
 	if err != nil {
 		return nil, nil, err
-	}
-	if len(names) == 0 {
-		return result("There are no files yet: `ad import` writes a configuration from an account."), nil, nil
 	}
 	var b strings.Builder
 	for _, name := range names {

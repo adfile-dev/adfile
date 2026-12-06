@@ -9,11 +9,11 @@ agent changes nothing, and `ad apply` is a person's to run.
 It serves the project of the current directory, or those of the
 directories --projects names, each a path or a pattern of paths, as
 'clients/*', which is read here: of what a pattern matches, the
-directories that are projects. Every tool takes the name of a project's
-directory, which may be left out where there is one project. No two
-projects may share a name. Each is worked on with its own profile: the
-one --profile names, or else the one the project remembers, or else the
-default.
+directories that are projects. Every tool takes the name of a project,
+which its adfile.yaml says, and which may be left out where there is
+one project. No two projects may share a name. Each is worked on with
+its own profile: the one --profile names, or else the one the project
+remembers, or else the default.
 
 With --allow-apply the agent makes the plan it was shown, and no other,
 without anybody being asked here: what `ad apply` would make of that

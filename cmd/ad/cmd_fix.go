@@ -83,6 +83,7 @@ func (c *fixCommand) Run(ctx context.Context, args []string) error {
 	// What is written is read again before it is: it is to say what was
 	// meant, to the letter, or nothing is written.
 	check := project{
+		file:    p.file,
 		schemas: schemas,
 		origin:  make(map[string]string),
 	}

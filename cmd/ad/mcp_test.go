@@ -11,7 +11,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -27,7 +26,7 @@ import (
 // print, and the files of the configuration and no other.
 func TestMCP(t *testing.T) {
 	var (
-		config = readGolden(t, "shared", "adfile.yaml")
+		config = named + readGolden(t, "shared", "adfile.yaml")
 		lock   = readGolden(t, "shared", "adfile.lock")
 	)
 	credentials := map[string]string{
@@ -45,9 +44,6 @@ func TestMCP(t *testing.T) {
 		"  last:\n" +
 		"    google:\n" +
 		"      customer_id: \"5550003333\"\n"
-	// projectName is the name of the project's directory in what the
-	// project tool says, which is the test's to make.
-	projectName := regexp.MustCompile(`"project":"[^"]*"`)
 	for _, test := range []struct {
 		name string
 
@@ -89,11 +85,14 @@ func TestMCP(t *testing.T) {
 			},
 		},
 		{
-			name:      "list the files of a directory that has none",
+			name: "list the files of a project that says nothing yet",
+			project: map[string]string{
+				"adfile.yaml": named,
+			},
 			tool:      "list_files",
 			arguments: `{}`,
 			exp: []string{
-				"There are no files yet: `ad import` writes a configuration from an account.",
+				"adfile.yaml\n",
 			},
 		},
 		{
@@ -340,7 +339,7 @@ func TestMCP(t *testing.T) {
 			tool:      "list_projects",
 			arguments: `{}`,
 			exp: []string{
-				`{"projects":[{"project":"<dir>","profile":"default","accounts":[` +
+				`{"projects":[{"project":"ads","profile":"default","accounts":[` +
 					`{"name":"last","platforms":["google"]},` +
 					`{"name":"main","platforms":["google"]},` +
 					`{"name":"other","platforms":["google"]},` +
@@ -349,23 +348,28 @@ func TestMCP(t *testing.T) {
 			},
 		},
 		{
-			name:      "a project that says nothing yet",
+			// The name is the file's, whatever the directory is called.
+			name: "a project that says nothing yet",
+			project: map[string]string{
+				"adfile.yaml": "name: acme\n",
+			},
 			tool:      "list_projects",
 			arguments: `{}`,
 			exp: []string{
-				`{"projects":[{"project":"<dir>","profile":"default","accounts":[],"revisions":false,"apply":false}]}` + "\n",
+				`{"projects":[{"project":"acme","profile":"default","accounts":[],"revisions":false,"apply":false}]}` + "\n",
 			},
 		},
 		{
+			// It is still told from the others, by its name.
 			name: "a project whose configuration is wrong",
 			project: map[string]string{
-				"adfile.yaml": "campains: {}\n",
+				"adfile.yaml": named + "campains: {}\n",
 			},
 			tool:      "list_projects",
 			arguments: `{}`,
 			exp: []string{
-				`{"projects":[{"project":"<dir>","profile":"default","accounts":[],` +
-					`"problem":"adfile.yaml: line 1: campains: unknown section",` +
+				`{"projects":[{"project":"ads","profile":"default","accounts":[],` +
+					`"problem":"adfile.yaml: line 3: campains: unknown section",` +
 					`"revisions":false,"apply":false}]}` + "\n",
 			},
 		},
@@ -435,8 +439,11 @@ func TestMCP(t *testing.T) {
 			},
 		},
 		{
-			name:      "the accounts of a project that says nothing yet",
-			env:       credentials,
+			name: "the accounts of a project that says nothing yet",
+			env:  credentials,
+			project: map[string]string{
+				"adfile.yaml": named,
+			},
 			tool:      "list_accounts",
 			arguments: `{"platforms":["google"]}`,
 			exp: []string{
@@ -538,7 +545,7 @@ func TestMCP(t *testing.T) {
 			}
 			var act []string
 			for _, c := range res.Result.Content {
-				act = append(act, projectName.ReplaceAllString(c.Text, `"project":"<dir>"`))
+				act = append(act, c.Text)
 			}
 			exp := make([]string, len(test.exp))
 			for i, text := range test.exp {
@@ -593,7 +600,7 @@ func TestMCP(t *testing.T) {
 // them leaves every plan with the files of before it or of after.
 func TestMCPTogether(t *testing.T) {
 	var (
-		config = readGolden(t, "shared", "adfile.yaml")
+		config = named + readGolden(t, "shared", "adfile.yaml")
 		lock   = readGolden(t, "shared", "adfile.lock")
 	)
 	calls := []struct {
@@ -693,8 +700,8 @@ func TestMCPTogether(t *testing.T) {
 // a tool is called of the project its arguments name.
 func TestMCPProjects(t *testing.T) {
 	two := map[string]string{
-		"one/adfile.yaml":        "# one\n",
-		"two/adfile.yaml":        "# two\n",
+		"one/adfile.yaml":        "name: one\n",
+		"two/adfile.yaml":        "name: two\n",
 		"two/adfile.d/more.yaml": "# more\n",
 		"notes/read.me":          "no project\n",
 	}
@@ -776,13 +783,13 @@ func TestMCPProjects(t *testing.T) {
 			dirs:      []string{"one", "two"},
 			project:   two,
 			tool:      "write_file",
-			arguments: `{"project":"one","name":"adfile.yaml","content":"# written\n"}`,
+			arguments: `{"project":"one","name":"adfile.yaml","content":"name: one\n# written\n"}`,
 			exp: []string{
 				"Wrote adfile.yaml. The configuration is valid.",
 			},
 			expFiles: map[string]string{
-				"one/adfile.yaml": "# written\n",
-				"two/adfile.yaml": "# two\n",
+				"one/adfile.yaml": "name: one\n# written\n",
+				"two/adfile.yaml": "name: two\n",
 			},
 		},
 		{
@@ -810,15 +817,43 @@ func TestMCPProjects(t *testing.T) {
 		{
 			// The name is all an agent has of a project.
 			name: "two projects of one name",
-			dirs: []string{"a/site", "b/site"},
+			dirs: []string{"a", "b"},
 			project: map[string]string{
-				"a/site/adfile.yaml": "# a\n",
-				"b/site/adfile.yaml": "# b\n",
+				"a/adfile.yaml": "name: site\n",
+				"b/adfile.yaml": "name: site\n",
 			},
 			expExit: 2,
-			expStderr: "two projects are named \"site\", <dir>/a/site and <dir>/b/site:" +
-				" an agent tells projects apart by the names of their directories," +
-				" so serve the two with a command each, or rename one\n",
+			expStderr: "two projects are named \"site\", <dir>/a and <dir>/b:" +
+				" an agent tells projects apart by their names, so change" +
+				" the name of one in its adfile.yaml\n",
+		},
+		{
+			// A project is called what its file says, and not what
+			// its directory is called.
+			name: "two directories of one name, and projects of two",
+			dirs: []string{"a/site", "b/site"},
+			project: map[string]string{
+				"a/site/adfile.yaml": "name: a-site\n",
+				"b/site/adfile.yaml": "name: b-site\n",
+			},
+			tool:      "list_projects",
+			arguments: `{}`,
+			exp: []string{
+				`{"projects":[` +
+					`{"project":"a-site","profile":"default","accounts":[],"revisions":false,"apply":false},` +
+					`{"project":"b-site","profile":"default","accounts":[],"revisions":false,"apply":false}]}` + "\n",
+			},
+		},
+		{
+			name: "a project with no name",
+			dirs: []string{"one", "acme"},
+			project: map[string]string{
+				"one/adfile.yaml":  "name: one\n",
+				"acme/adfile.yaml": "# Nothing yet.\n",
+			},
+			expExit: 1,
+			expStderr: "acme/adfile.yaml: the project has no name: write one at" +
+				" the top of the file, as `name: acme`\n",
 		},
 		{
 			name:    "a pattern that matches no project",
@@ -826,7 +861,7 @@ func TestMCPProjects(t *testing.T) {
 			project: two,
 			expExit: 2,
 			expStderr: "no project matches \"n*\": a project is a directory with" +
-				" an adfile.yaml or an adfile.d\n",
+				" an adfile.yaml\n",
 		},
 		{
 			name:      "what is no directory",
@@ -860,9 +895,9 @@ func TestMCPProjects(t *testing.T) {
 			name: "projects of two profiles",
 			dirs: []string{"one", "two"},
 			project: map[string]string{
-				"one/adfile.yaml":     "# one\n",
+				"one/adfile.yaml":     "name: one\n",
 				"one/.adfile/profile": "agency\n",
-				"two/adfile.yaml":     "# two\n",
+				"two/adfile.yaml":     "name: two\n",
 			},
 			tool:      "list_projects",
 			arguments: `{}`,
@@ -878,9 +913,9 @@ func TestMCPProjects(t *testing.T) {
 			root: []string{"--profile", "other"},
 			dirs: []string{"one", "two"},
 			project: map[string]string{
-				"one/adfile.yaml":     "# one\n",
+				"one/adfile.yaml":     "name: one\n",
 				"one/.adfile/profile": "agency\n",
-				"two/adfile.yaml":     "# two\n",
+				"two/adfile.yaml":     "name: two\n",
 			},
 			tool:      "list_projects",
 			arguments: `{}`,
@@ -894,9 +929,9 @@ func TestMCPProjects(t *testing.T) {
 			name: "projects of one profile, which is theirs",
 			dirs: []string{"one", "two"},
 			project: map[string]string{
-				"one/adfile.yaml":     "# one\n",
+				"one/adfile.yaml":     "name: one\n",
 				"one/.adfile/profile": "agency\n",
-				"two/adfile.yaml":     "# two\n",
+				"two/adfile.yaml":     "name: two\n",
 				"two/.adfile/profile": "agency\n",
 			},
 			tool:      "list_projects",
@@ -1043,7 +1078,7 @@ func TestMCPRevisions(t *testing.T) {
 			tool:      "read_file",
 			arguments: fmt.Sprintf(`{"name":"adfile.yaml","revision":%q}`, ids[0]),
 			exp: []string{
-				"# one\n",
+				"name: one\n",
 			},
 		},
 		{
@@ -1051,7 +1086,7 @@ func TestMCPRevisions(t *testing.T) {
 			tool:      "read_file",
 			arguments: `{"name":"adfile.yaml"}`,
 			exp: []string{
-				"# two\n",
+				"name: two\n",
 			},
 		},
 		{
@@ -1123,7 +1158,7 @@ func TestMCPRevisions(t *testing.T) {
 			if test.plain {
 				s.setup = nil
 				s.project = map[string]string{
-					"adfile.yaml": "# two\n",
+					"adfile.yaml": "name: two\n",
 				}
 			}
 			out := run(t, s)
@@ -1226,7 +1261,7 @@ func TestMCPTools(t *testing.T) {
 			if test.plain {
 				s.setup = nil
 				s.project = map[string]string{
-					"adfile.yaml": "# two\n",
+					"adfile.yaml": "name: two\n",
 				}
 			}
 			out := run(t, s)
@@ -1310,11 +1345,11 @@ func commitProject(t *testing.T, dir string) (ids []string) {
 		ids = append(ids, hash.String())
 	}
 	commit("start", map[string]string{
-		"adfile.yaml": "# one\n",
+		"adfile.yaml": "name: one\n",
 		"notes.txt":   "notes\n",
 	})
 	commit("raise the budget", map[string]string{
-		"adfile.yaml":        "# two\n",
+		"adfile.yaml":        "name: two\n",
 		"adfile.d/more.yaml": "# more\n",
 	})
 	write("adfile.d/new.yaml", "# new\n")
@@ -1327,6 +1362,9 @@ func TestMCPSettings(t *testing.T) {
 	out := run(t, scenario{
 		args: []string{
 			"mcp",
+		},
+		project: map[string]string{
+			"adfile.yaml": named,
 		},
 		file: map[string]map[string]string{
 			"google": {
@@ -1464,12 +1502,16 @@ func TestMCPHandler(t *testing.T) {
 			// The settings are of a machine nobody set up, and not of
 			// the one the test runs on.
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			file := filepath.Join(t.TempDir(), "adfile.yaml")
+			if err := os.WriteFile(file, []byte(named), 0644); err != nil {
+				t.Fatal(err)
+			}
 			var log bytes.Buffer
 			served, err := newServed(
 				t.Context(),
 				&config{},
 				[]string{
-					filepath.Join(t.TempDir(), "adfile.yaml"),
+					file,
 				},
 				slog.New(slog.NewTextHandler(&log, nil)),
 			)
@@ -1515,7 +1557,7 @@ func TestMCPHandler(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			exp := "There are no files yet: `ad import` writes a configuration from an account."
+			exp := `"text":"adfile.yaml\n"`
 			if act := string(data); !strings.Contains(act, exp) {
 				t.Errorf("body: %s; want it to have %q", act, exp)
 			}

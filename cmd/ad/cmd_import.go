@@ -289,6 +289,10 @@ func commonName(names []string) string {
 // it has the platform's name after its own.
 func importAccount(ctx context.Context, req importRequest) error {
 	target := req.path()
+	// An account is read into a project, which `ad init` starts.
+	if !exists(req.file) {
+		return noProject(req.file)
+	}
 	// What the configuration has in its other files, whose names are
 	// taken.
 	read, err := configFiles(req.file)

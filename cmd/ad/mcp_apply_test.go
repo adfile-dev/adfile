@@ -19,7 +19,7 @@ import (
 // changed.
 func TestMCPApply(t *testing.T) {
 	var (
-		config = readGolden(t, "shared", "adfile.yaml")
+		config = named + readGolden(t, "shared", "adfile.yaml")
 		lock   = readGolden(t, "shared", "adfile.lock")
 		plan   = planID(readGolden(t, "shared", "plan-edited.txt"))
 	)

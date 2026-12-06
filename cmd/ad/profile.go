@@ -103,11 +103,7 @@ func (c *config) rememberProfile() error {
 	if !c.profileGiven {
 		return nil
 	}
-	files, err := configFiles(c.file)
-	if err != nil {
-		return err
-	}
-	if len(files) == 0 {
+	if !exists(c.file) {
 		return nil
 	}
 	path := profilePath(c.file)

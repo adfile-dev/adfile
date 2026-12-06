@@ -1,10 +1,17 @@
-Starts a project: writes an adfile.yaml that says nothing yet and makes
-an empty adfile.d beside it, in the current directory or in the one -C
-names, which is made where it is not there. It asks nothing, reads no
-settings and reaches no platform.
+Starts a project: writes an adfile.yaml that has the project's name and
+says nothing else yet, and makes an empty adfile.d beside it, in the
+current directory or in the one -C names, which is made where it is not
+there. It asks nothing, reads no settings and reaches no platform.
 
-A directory that has a configuration already, in adfile.yaml or in
-adfile.d, is left as it is, and nothing is written.
+A directory is a project where it has an adfile.yaml, and the file says
+the project's name: what it is called where several are told apart, as
+by an agent, whatever its directory is called from then. The name is
+the directory's unless --name gives another: letters, digits, dots,
+dashes and underscores, starting with a letter or a digit.
+
+A directory that has an adfile.yaml already is left as it is, and
+nothing is written. Files that are in adfile.d already are the
+project's from then.
 
 A project with nothing in it is a project: `ad plan` says there is
 nothing to change, an agent can be let in to it, and `ad import` adds

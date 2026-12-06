@@ -44,6 +44,13 @@ func Decode(r io.Reader, schemas map[string]adfile.PlatformSchema) (c adfile.Con
 	}
 	err = d.mapping(root, "", func(section string, n *yaml.Node) error {
 		switch section {
+		case "name":
+			name, err := d.string(n, section)
+			if err == nil && name == "" {
+				err = errorf(n, section, "it is empty")
+			}
+			c.Name = name
+			return err
 		case "defaults":
 			return d.mapping(n, section, func(key string, n *yaml.Node) (err error) {
 				switch key {
@@ -139,6 +146,36 @@ func Decode(r io.Reader, schemas map[string]adfile.PlatformSchema) (c adfile.Con
 		return errorf(n, section, "unknown section")
 	})
 	return c, err
+}
+
+// DecodeName reads the name of the project from its configuration file
+// and nothing else of it, so that a file that is wrong elsewhere still
+// says which project it is of. A file that writes no name has "".
+func DecodeName(r io.Reader) (string, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return "", err
+	}
+	if blank(data) {
+		return "", nil
+	}
+	var doc yaml.Node
+	if err := yaml.Load(data, &doc); err != nil {
+		return "", err
+	}
+	root := &doc
+	if root.Kind == yaml.DocumentNode && len(root.Content) == 1 {
+		root = root.Content[0]
+	}
+	if root.Kind != yaml.MappingNode {
+		return "", nil
+	}
+	key, value := field(root, "name")
+	if key == nil {
+		return "", nil
+	}
+	var d decoder
+	return d.string(value, "name")
 }
 
 // blank reports whether data has no line but empty ones and comments.

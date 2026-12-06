@@ -20,6 +20,13 @@ type Block = map[string]any
 // Config is the configuration as written: named objects of each kind, linked
 // by name.
 type Config struct {
+	// Name is the project's, which it is called by wherever several
+	// are told apart, whatever its directory is called. It is
+	// optional in a part of a configuration, and a project has one.
+	//
+	// Zero means none is written.
+	Name string
+
 	// Defaults is what every object has unless it says otherwise.
 	Defaults Defaults
 

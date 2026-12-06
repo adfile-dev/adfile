@@ -6,8 +6,8 @@ are asked and what they answer.
 It serves the project of the current directory, or those of the
 directories --projects names, each a path or a pattern of paths, as
 'clients/*': of what a pattern matches, the directories that are
-projects. An agent names a project by the name of its directory, so no
-two may share one.
+projects. An agent names a project by its name, which its adfile.yaml
+says, so no two may share one.
 
 Each project is worked on with its own profile: the one --profile
 names, or else the one the project remembers, or else the default. The

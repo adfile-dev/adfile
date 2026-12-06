@@ -10,7 +10,9 @@ import (
 )
 
 func TestInit(t *testing.T) {
-	file := initFile
+	// The file is the name, as --name gives it here, and then the
+	// comments.
+	file := named + initFile
 	for _, test := range []struct {
 		name string
 		args []string
@@ -28,8 +30,8 @@ func TestInit(t *testing.T) {
 	}{
 		{
 			name: "an empty directory",
-			args: []string{"init"},
-			expStderr: "✓ Started a project: wrote adfile.yaml.\n" +
+			args: []string{"init", "--name", "ads"},
+			expStderr: "✓ Started the project \"ads\": wrote adfile.yaml.\n" +
 				"\n" +
 				"To read an account into it:\n" +
 				"\n" +
@@ -45,9 +47,10 @@ func TestInit(t *testing.T) {
 			expDir: "adfile.d",
 		},
 		{
+			// The project is named as its directory is.
 			name: "a directory that is not there, named before the command",
 			args: []string{"-C", "new/one", "init"},
-			expStderr: "✓ Started a project: wrote new/one/adfile.yaml.\n" +
+			expStderr: "✓ Started the project \"one\": wrote new/one/adfile.yaml.\n" +
 				"\n" +
 				"To read an account into it:\n" +
 				"\n" +
@@ -58,17 +61,17 @@ func TestInit(t *testing.T) {
 				"\n" +
 				"  ad -C new/one tunnel serve\n",
 			expFiles: map[string]string{
-				"new/one/adfile.yaml": file,
+				"new/one/adfile.yaml": "name: one\n\n" + initFile,
 			},
 			expDir: "new/one/adfile.d",
 		},
 		{
 			name: "a directory with other files",
-			args: []string{"init"},
+			args: []string{"init", "--name", "ads"},
 			project: map[string]string{
 				"README.md": "notes\n",
 			},
-			expStderr: "✓ Started a project: wrote adfile.yaml.\n" +
+			expStderr: "✓ Started the project \"ads\": wrote adfile.yaml.\n" +
 				"\n" +
 				"To read an account into it:\n" +
 				"\n" +
@@ -96,16 +99,44 @@ func TestInit(t *testing.T) {
 			},
 		},
 		{
-			name: "a project that is all in its drop-in directory",
-			args: []string{"init"},
+			// The files are no project until there is an adfile.yaml,
+			// and are its from then.
+			name: "files in the drop-in directory, and no project",
+			args: []string{"init", "--name", "ads"},
 			project: map[string]string{
 				"adfile.d/google.yaml": "# imported\n",
 			},
-			expStderr: "There is a project here already, in adfile.d/google.yaml:" +
-				" nothing was written.\n",
+			expStderr: "✓ Started the project \"ads\": wrote adfile.yaml.\n" +
+				"\n" +
+				"To read an account into it:\n" +
+				"\n" +
+				"  ad connect\n" +
+				"  ad import google\n" +
+				"\n" +
+				"To let an agent work on it:\n" +
+				"\n" +
+				"  ad tunnel serve\n",
 			expFiles: map[string]string{
+				"adfile.yaml":          file,
 				"adfile.d/google.yaml": "# imported\n",
 			},
+			expDir: "adfile.d",
+		},
+		{
+			name:    "a name that is none",
+			args:    []string{"init", "--name", "our ads"},
+			expExit: 2,
+			expStderr: "--name: \"our ads\" is no name of a project: it is" +
+				" letters, digits, dots, dashes and underscores, and starts" +
+				" with a letter or a digit\n",
+			expFiles: map[string]string{},
+		},
+		{
+			name:      "a directory whose name is none",
+			args:      []string{"-C", "our ads", "init"},
+			expExit:   2,
+			expStderr: "the directory's name, \"our ads\", is no name of a project: pass --name\n",
+			expFiles:  map[string]string{},
 		},
 		{
 			name:      "an argument",
@@ -163,7 +194,7 @@ func TestInitPlan(t *testing.T) {
 	act := run(t, scenario{
 		args: []string{"plan"},
 		project: map[string]string{
-			"adfile.yaml": initFile,
+			"adfile.yaml": named + initFile,
 		},
 		noTerminal: true,
 	})

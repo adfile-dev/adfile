@@ -268,8 +268,8 @@ func TestTunnelServeProjects(t *testing.T) {
 				},
 				ctx: ctx,
 				project: map[string]string{
-					"one/adfile.yaml":        "# one\n",
-					"two/adfile.yaml":        "# two\n",
+					"one/adfile.yaml":        "name: one\n",
+					"two/adfile.yaml":        "name: two\n",
 					"two/adfile.d/more.yaml": "# more\n",
 				},
 				setup: func(cwd string) {
@@ -988,6 +988,9 @@ func TestTunnelPair(t *testing.T) {
 			out := run(t, scenario{
 				args: args,
 				ctx:  ctx,
+				project: map[string]string{
+					"adfile.yaml": named,
+				},
 				setup: func(cwd string) {
 					if !test.here {
 						return
@@ -1151,6 +1154,9 @@ func TestTunnelKey(t *testing.T) {
 		args: []string{
 			"tunnel", "serve", "--relay", "http://" + addr,
 		},
+		project: map[string]string{
+			"adfile.yaml": named,
+		},
 		file: map[string]map[string]string{
 			"google": {
 				"client-id": "client",
@@ -1250,9 +1256,9 @@ func TestTunnelServeProfiles(t *testing.T) {
 					"--projects", "agency,own",
 				},
 				project: map[string]string{
-					"agency/adfile.yaml":     "# agency\n",
+					"agency/adfile.yaml":     "name: agency\n",
 					"agency/.adfile/profile": "agency\n",
-					"own/adfile.yaml":        "# own\n",
+					"own/adfile.yaml":        "name: own\n",
 				},
 				file: map[string]map[string]string{
 					"google": {
@@ -1319,12 +1325,15 @@ func beginPairing(t *testing.T, relayURL string) (id, code string) {
 	return string(i[1]), string(c[1]) + string(c[2])
 }
 
-// newProjectDir returns a directory for a project, named as a person
-// is shown it.
+// newProjectDir returns the directory of a new project that says
+// nothing yet, named as a person is shown it.
 func newProjectDir(t *testing.T) string {
 	t.Helper()
 	dir, err := projectPath(filepath.Join(t.TempDir(), defaultFile))
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, defaultFile), []byte(named), 0644); err != nil {
 		t.Fatal(err)
 	}
 	return dir

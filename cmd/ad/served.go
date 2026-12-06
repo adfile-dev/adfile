@@ -82,18 +82,14 @@ func (c *config) servedFiles(args []string) ([]string, error) {
 			}
 			// A directory beside the projects is not one for having
 			// matched.
-			has, err := configFiles(file)
-			if err != nil {
-				return nil, err
-			}
-			if len(has) > 0 {
+			if exists(file) {
 				files = append(files, file)
 			}
 		}
 		if len(files) == n {
 			return nil, cli.Exitf(2,
 				"no project matches %q: a project is a directory with"+
-					" an adfile.yaml or an adfile.d",
+					" an adfile.yaml",
 				arg,
 			)
 		}
@@ -166,6 +162,7 @@ func newServed(ctx context.Context, cfg *config, files []string, log *slog.Logge
 	// anything.
 	var (
 		dirs     = make(map[string]string)
+		names    = make(map[string]string)
 		profiles = make(map[string]*config)
 		order    []*config
 		of       = make(map[string]*config)
@@ -175,7 +172,13 @@ func newServed(ctx context.Context, cfg *config, files []string, log *slog.Logge
 		if err != nil {
 			return nil, err
 		}
-		name := filepath.Base(dir)
+		// The name is the one the file has now: one that is changed
+		// while the command serves is the project's when it is
+		// started again.
+		name, err := projectName(file)
+		if err != nil {
+			return nil, err
+		}
 		switch other, has := dirs[name]; {
 		case has && other == dir:
 			// The same directory, named twice.
@@ -183,12 +186,13 @@ func newServed(ctx context.Context, cfg *config, files []string, log *slog.Logge
 		case has:
 			return nil, cli.Exitf(2,
 				"two projects are named %q, %s and %s: an agent tells"+
-					" projects apart by the names of their directories,"+
-					" so serve the two with a command each, or rename one",
+					" projects apart by their names, so change the name"+
+					" of one in its adfile.yaml",
 				name, other, dir,
 			)
 		}
 		dirs[name] = dir
+		names[file] = name
 		p, err := cfg.profileOf(file)
 		if err != nil {
 			return nil, err
@@ -231,17 +235,13 @@ func newServed(ctx context.Context, cfg *config, files []string, log *slog.Logge
 			continue
 		}
 		delete(of, file)
-		dir, err := projectPath(file)
-		if err != nil {
-			return nil, err
-		}
 		// The settings are the profile's as they were opened, and the
 		// project is this one.
 		project := *p
 		project.file = file
 		sv.projects = append(sv.projects, &tools{
 			config: &project,
-			name:   filepath.Base(dir),
+			name:   names[file],
 			file:   file,
 			log:    log,
 		})
@@ -356,8 +356,8 @@ type projectsOutput struct {
 
 // projectOutput is what is said of one project.
 type projectOutput struct {
-	// Project is the name of the project's directory, and not its
-	// path: where it is on the machine is not the agent's to know.
+	// Project is the project's name, and no path: where it is on the
+	// machine is not the agent's to know.
 	Project string `json:"project"`
 
 	// Profile is the profile of the credentials the project is worked

@@ -180,8 +180,8 @@ func RemoveField(src []byte, section, name, fieldName string) ([]byte, error) {
 
 // SetDefault returns a configuration file whose defaults have a list, of
 // countries or of languages, by the field's name: "geo". A file without
-// defaults is given them, before all it has, and so is one that is empty
-// or not there. Every other line is as it was.
+// defaults is given them, before all it has but the project's name, and
+// so is one that is empty or not there. Every other line is as it was.
 func SetDefault(src []byte, fieldName string, values []string) ([]byte, error) {
 	var (
 		e = editor{
@@ -221,9 +221,20 @@ func SetDefault(src []byte, fieldName string, values []string) ([]byte, error) {
 	_, defaults := field(root, "defaults")
 	switch {
 	case defaults == nil:
-		// Before the first section, and the comment above it.
-		at := first(root.Content[0])
-		e.replace(at, at, append(section(), "\n"))
+		// Before the first section, and the comment above it. The
+		// project's name, where it is the first thing written, stays
+		// so: a file that has it and no section is given the defaults
+		// after all it has.
+		at := root.Content[0]
+		if at.Value == "name" {
+			if len(root.Content) == 2 {
+				kept := strings.TrimRight(string(src), "\n")
+				return []byte(kept + "\n\n" + strings.Join(section(), "")), nil
+			}
+			at = root.Content[2]
+		}
+		line := first(at)
+		e.replace(line, line, append(section(), "\n"))
 
 	case defaults.Kind != yaml.MappingNode || defaults.Style&yaml.FlowStyle != 0 || len(defaults.Content) == 0:
 		return nil, fmt.Errorf(

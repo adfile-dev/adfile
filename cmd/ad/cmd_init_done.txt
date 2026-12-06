@@ -1,4 +1,4 @@
-{{green "✓"}} Started a project: wrote {{.File}}.
+{{green "✓"}} Started the project {{printf "%q" .Name}}: wrote {{.File}}.
 
 To read an account into it:
 

@@ -11,9 +11,9 @@ import (
 // what it is told under the names the configuration has.
 func TestStats(t *testing.T) {
 	var (
-		googleConfig = readGolden(t, "shared", "adfile.yaml")
+		googleConfig = named + readGolden(t, "shared", "adfile.yaml")
 		googleLock   = readGolden(t, "shared", "adfile.lock")
-		redditConfig = readGolden(t, "reddit", "adfile.yaml")
+		redditConfig = named + readGolden(t, "reddit", "adfile.yaml")
 		redditLock   = readGolden(t, "reddit", "adfile.lock")
 		image        = readGolden(t, "reddit", "media/promo.png")
 	)

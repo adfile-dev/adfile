@@ -8,6 +8,9 @@ linked from each campaign that has it. A name that another file of the
 configuration has is not taken again: what is imported under it has
 "-google" after its name.
 
+An account is read into a project: a directory with an adfile.yaml,
+which `ad init` writes.
+
 Without --customer-id it lists the accounts the credentials reach and
 imports the only one, or the one picked on the terminal.
 

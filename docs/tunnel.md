@@ -454,8 +454,13 @@ and the size of a message.
   and a connector for each project is a connector to add and a pairing
   for each, with the same ten tools in every one. So `ad` has one
   endpoint of a key, and every tool takes `project`, the name of a
-  project's directory, which may be left out where the agent may use
-  one project alone; `list_projects` names them. Nothing is
+  project, which may be left out where the agent may use
+  one project alone; `list_projects` names them. The name is the one
+  the project's `adfile.yaml` says (decided 2026-12-05; before, it was
+  the directory's): it is committed with the project, so it is the
+  same on every machine and in every clone, two directories of one
+  name are two projects, and a project has a name where there is no
+  directory. It is read when the command starts. Nothing is
   remembered between calls. `ad tunnel serve` and `ad mcp`
   take the directories as `--projects`, with commas between, and no
   argument: each a path or a pattern of paths (`clients/*`,

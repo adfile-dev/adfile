@@ -14,6 +14,8 @@ all that changes if the repository moves.
 
 ## Schema
 
+    name: acme
+
     accounts:
       main-google:
         google: { customer_id: "1234567890" }
@@ -147,7 +149,13 @@ the first as the asset's, the rest as copies (`adfile.AssetCopyPath`).
 ## Files
 
 - A project is a directory, as a repository is to git: `adfile.yaml`,
-  `adfile.d/`, `assets/` and `adfile.lock`. A command works in the
+  `adfile.d/`, `assets/` and `adfile.lock`. It is one by its
+  `adfile.yaml`, as a module is by its `go.mod`, and that file says its
+  `name`, which is required (`checkProjectName`): what the project is
+  called wherever several are told apart, as by an agent, whatever the
+  directory is called. The name is written as a profile's is, and in
+  no file of `adfile.d`. Only `ad init` reads a directory's name, once,
+  for the name it writes. A command works in the
   current one, or in the one `-C` (`--dir`) names before the command, as
   git has it: `ad -C path plan`. It is a flag of the root, and there is
   none for a file.
@@ -158,7 +166,7 @@ the first as the asset's, the rest as copies (`adfile.AssetCopyPath`).
   in to the project and what each may call there, and `profile`, the
   name of the settings it is worked on with. No tool of an
   agent's reaches it.
-- The configuration is `adfile.yaml`, which may be absent, plus every
+- The configuration is `adfile.yaml` plus every
   `*.yaml` in `adfile.d` beside it, read as one. A name lives in one file
   only; the same name in two is an error naming both. Errors name their
   file and line.
@@ -216,19 +224,23 @@ user's settings. With no name it covers the platforms that have credentials
 and those a person agrees to. It fetches what a person would otherwise
 fetch by hand, such as an OAuth refresh token.
 
-**`ad init`** starts a project: it writes an `adfile.yaml` that says
-nothing yet, comments alone, and makes an empty `adfile.d`, in the
-current directory or in the one `-C` names, which it makes. `.adfile` is
+**`ad init`** starts a project: it writes an `adfile.yaml` that has the
+project's name and says nothing else yet, comments alone, and makes an
+empty `adfile.d`, in the
+current directory or in the one `-C` names, which it makes. The name is
+the directory's, or the one `--name` gives. `.adfile` is
 not its to make: that is made when there is something to keep in it. It
 asks nothing, reads no settings and reaches no
-platform, and where a configuration is there already it writes nothing
-and says so. What it writes is a file beside the command
+platform, and where an `adfile.yaml` is there already it writes nothing
+and says so; files that are in `adfile.d` already are the project's from
+then. What it writes after the name is a file beside the command
 (`cmd_init_adfile.yaml`). A project with nothing in it is one: the plan of
 it is no changes, and an agent can be let in to it.
 
 **`ad import <platform>`** reads an account into an `adfile.Tree`, and
 `adfile.Fold` turns the tree into configuration, merging groups and ads
-equal in every field. It writes one file of its own, `adfile.d/<platform>.yaml`
+equal in every field. It reads into a project, which `ad init` starts,
+and writes one file of its own, `adfile.d/<platform>.yaml`
 or `--into`, and never one a person wrote. A name another file already has
 gets the platform's name appended, and import says so. It adds to the lock;
 `--overwrite` replaces that file and has the lock forget what the file had.
@@ -278,7 +290,7 @@ it equals the fixed configuration. It shows the changes and asks. In order:
 1. `geo` and `languages` that every campaign writes alike move to the
    defaults, given two campaigns or more and no default yet; a campaign
    that repeats the defaults stops. They go in the file that has
-   `defaults`, or a new `adfile.yaml`.
+   `defaults`, or else in `adfile.yaml`, after the project's name.
 2. A UTM parameter every ad of a campaign shares becomes the campaign's
    (two groups or more); one every ad of a group shares becomes the group's
    (two ads or more). A template keeps what not every use would give it.
@@ -326,8 +338,9 @@ with commas between, and no argument), each a
 path or a pattern of paths that `ad` reads itself, as an agent starts
 a command with no shell: of what a pattern matches, the directories
 that are projects (`config.servedFiles`). A project is named to an
-agent by the name of its directory and by no path, so two of one name
-are refused. A profile is a project's: each is worked on with the one
+agent by its name, which its `adfile.yaml` had when the command started
+(`projectName`, which reads nothing else of the file), and by no path,
+so two of one name are refused. A profile is a project's: each is worked on with the one
 `--profile` names, or else the one it remembers, or else `default`
 (`config.profileOf`), so one command serves projects of several. The
 settings of every profile are opened before anything is served
@@ -344,7 +357,7 @@ written. `write_file` replaces a file whole; `edit_file` replaces
 pieces of one, each a text that is to be in the file once, as it is
 written, and makes all of its edits or none (`findOnce`), and says the
 lines it changed. `list_projects` says what the agent may use: of
-each project the name of its directory and no path, its profile, the
+each project its name and no path, its profile, the
 accounts the configuration names, and whether the agent may apply
 there. Tools that
 only read run together; one that writes a file runs alone. The tools are the same

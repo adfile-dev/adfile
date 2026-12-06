@@ -107,6 +107,11 @@ func (c *tunnelPairCommand) Run(ctx context.Context, args []string) error {
 	// The key is the machine's and the grants are no secret: no
 	// profile's settings are opened, and no passphrase is asked for.
 	cfg := c.config
+	// An agent is let in to a project, and a directory that is none
+	// is known before the code is claimed.
+	if _, err := projectName(cfg.file); err != nil {
+		return err
+	}
 	pairings, err := openPairings()
 	if err != nil {
 		return err

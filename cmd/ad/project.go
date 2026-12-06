@@ -17,8 +17,77 @@ import (
 	"github.com/gobwas/cli"
 )
 
-// defaultFile is the configuration file of a project's directory.
+// defaultFile is the configuration file of a project's directory. A
+// directory is a project where it has one, and the file says the
+// project's name.
 const defaultFile = "adfile.yaml"
+
+// projectName returns the name of the project a configuration file is
+// of, as the file says it, and reads nothing else of the file: a
+// project whose configuration is wrong is still told from the others.
+func projectName(file string) (string, error) {
+	data, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", noProject(file)
+	}
+	if err != nil {
+		return "", err
+	}
+	name, err := yaml.DecodeName(bytes.NewReader(data))
+	if err != nil {
+		return "", fmt.Errorf(
+			"%s: %w",
+			file, err,
+		)
+	}
+	if err := checkProjectName(file, name); err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+// checkProjectName says what is wrong with the name a configuration
+// file gives its project. A name is written as a profile's is, as an
+// agent writes it to say which project it means.
+func checkProjectName(file, name string) error {
+	switch {
+	case name == "":
+		return cli.Exitf(1,
+			"%s: the project has no name: write one at the top of the"+
+				" file, as `name: %s`",
+			file, suggestedName(file),
+		)
+	case !profileName.MatchString(name):
+		return cli.Exitf(1,
+			"%s: name: %q is no name of a project: it is letters, digits,"+
+				" dots, dashes and underscores, and starts with a letter"+
+				" or a digit",
+			file, name,
+		)
+	}
+	return nil
+}
+
+// suggestedName returns a name for the project a configuration file is
+// of, where it has none: the directory's, or "ads" where that is no
+// name.
+func suggestedName(file string) string {
+	dir, err := filepath.Abs(filepath.Dir(file))
+	if err == nil && profileName.MatchString(filepath.Base(dir)) {
+		return filepath.Base(dir)
+	}
+	return "ads"
+}
+
+// noProject is the error of a directory that is no project, by the
+// configuration file it lacks.
+func noProject(file string) error {
+	return cli.Exitf(1,
+		"no %s here: `ad init` starts a project, and -C names the"+
+			" directory of one elsewhere",
+		file,
+	)
+}
 
 // defineProjectFlag defines the flag that names the directory every
 // command works in, as -C of git does, before the command. p is given
@@ -186,6 +255,18 @@ func (p *project) readConfig(files []string) error {
 // add adds what a file has to the configuration. What another file has
 // already is an error.
 func (p *project) add(c adfile.Config, file string) error {
+	if c.Name != "" {
+		// The name is where a project is looked for: in the one file
+		// that makes a directory a project.
+		if file != p.file {
+			return fmt.Errorf(
+				"name: the project's name is written in %s, and in no"+
+					" other file",
+				p.file,
+			)
+		}
+		p.config.Name = c.Name
+	}
 	if !c.Defaults.IsZero() {
 		if prev, has := p.origin["defaults."]; has {
 			return fmt.Errorf(
@@ -241,19 +322,17 @@ func readProject(file string, schemas map[string]adfile.PlatformSchema) (p proje
 		file:    file,
 		schemas: schemas,
 	}
+	if !exists(file) {
+		return p, noProject(file)
+	}
 	files, err := configFiles(file)
 	if err != nil {
 		return p, err
 	}
-	if len(files) == 0 {
-		return p, cli.Exitf(1,
-			"no %s here, and no %s: `ad init` starts a project,"+
-				" `ad import` writes a configuration from an account,"+
-				" and -C names the directory of one elsewhere",
-			file, filepath.Join(dropInDir(file), "*.yaml"),
-		)
-	}
 	if err := p.readConfig(files); err != nil {
+		return p, err
+	}
+	if err := checkProjectName(file, p.config.Name); err != nil {
 		return p, err
 	}
 	if err := p.config.Validate(schemas); err != nil {

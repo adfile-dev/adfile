@@ -100,7 +100,7 @@ func TestProfile(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			project := map[string]string{
-				"adfile.d/notes.yaml": "# a project\n",
+				"adfile.yaml": named,
 			}
 			if test.remembered != "" {
 				project[".adfile/profile"] = test.remembered
@@ -159,7 +159,7 @@ func TestProfileRemembered(t *testing.T) {
 			name: "connect with a profile, in a project",
 			args: []string{"--profile", "client-a", "connect", "--plain", "openai"},
 			project: map[string]string{
-				"adfile.d/notes.yaml": "# a project\n",
+				"adfile.yaml": named,
 			},
 			expRemembered: "client-a\n",
 			expSaid:       true,
@@ -172,8 +172,8 @@ func TestProfileRemembered(t *testing.T) {
 			name: "connect with the profile the project has",
 			args: []string{"--profile", "client-a", "connect", "--plain", "openai"},
 			project: map[string]string{
-				"adfile.d/notes.yaml": "# a project\n",
-				".adfile/profile":     "client-a\n",
+				"adfile.yaml":     named,
+				".adfile/profile": "client-a\n",
 			},
 			expRemembered: "client-a\n",
 		},
@@ -181,8 +181,8 @@ func TestProfileRemembered(t *testing.T) {
 			name: "connect with another than the project has",
 			args: []string{"--profile", "default", "connect", "--plain", "openai"},
 			project: map[string]string{
-				"adfile.d/notes.yaml": "# a project\n",
-				".adfile/profile":     "client-a\n",
+				"adfile.yaml":     named,
+				".adfile/profile": "client-a\n",
 			},
 			expRemembered: "default\n",
 			expSaid:       true,
@@ -191,7 +191,7 @@ func TestProfileRemembered(t *testing.T) {
 			name: "a plan with a profile",
 			args: []string{"--profile", "client-a", "plan"},
 			project: map[string]string{
-				"adfile.d/notes.yaml": "# a project\n",
+				"adfile.yaml": named,
 			},
 		},
 	} {

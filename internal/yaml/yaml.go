@@ -25,6 +25,9 @@ func Encode(w io.Writer, c adfile.Config, schemas map[string]adfile.PlatformSche
 		schemas: schemas,
 	}
 	root := mapping()
+	if c.Name != "" {
+		add(root, "name", stringNode(c.Name))
+	}
 	defaults := mapping()
 	if len(c.Defaults.Geo) > 0 {
 		add(defaults, "geo", stringsNode(c.Defaults.Geo))

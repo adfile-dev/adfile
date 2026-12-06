@@ -25,14 +25,15 @@ go install adfile.dev/adfile/cmd/ad@latest
 ## Usage
 
 ```sh
+ad init            # start a project here: adfile.yaml, with its name
 ad connect         # sign in; the credentials are saved encrypted
 ad import google   # an account, as adfile.d/google.yaml and adfile.lock
 ad plan            # what differs; changes nothing
 ad apply           # prints the plan, asks, makes it
 ```
 
-A project is a directory, kept in git: `adfile.yaml` for what the
-campaigns share, `adfile.d/*.yaml` for the campaigns, `assets/` for
+A project is a directory, kept in git: `adfile.yaml` for its name and
+what the campaigns share, `adfile.d/*.yaml` for the campaigns, `assets/` for
 images, and `adfile.lock` for the ids of what is managed. `ad -C <dir>`
 works in another directory than the current one.
 

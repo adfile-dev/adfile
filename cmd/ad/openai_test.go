@@ -25,7 +25,10 @@ func TestOpenAI(t *testing.T) {
 			"import", "openai",
 			"--account", "main",
 		},
-		env:        env,
+		env: env,
+		project: map[string]string{
+			"adfile.yaml": named,
+		},
 		noTerminal: true,
 	})
 	if imported.exit != 0 {
@@ -68,7 +71,7 @@ func TestOpenAI(t *testing.T) {
 			noTerminal: true,
 			project:    imported.files,
 		})
-		if exp := "No changes: the accounts are as adfile.d/openai.yaml says.\n"; act.stdout != exp {
+		if exp := "No changes: the accounts are as the configuration says.\n"; act.stdout != exp {
 			t.Errorf(
 				"stdout: %s%s",
 				cmp.Diff(exp, act.stdout), act.stderr,

@@ -203,6 +203,12 @@ func TestImportGoogle(t *testing.T) {
 			if test.account != "" {
 				test.scenario.rows = filepath.Join(golden, test.account)
 			}
+			// An account is read into a project that is there.
+			if test.scenario.project == nil {
+				test.scenario.project = map[string]string{
+					"adfile.yaml": named,
+				}
+			}
 			act := run(t, test.scenario)
 			if act.exit != test.expExit {
 				t.Errorf("exit: %d; want %d", act.exit, test.expExit)
@@ -284,7 +290,7 @@ func TestPlan(t *testing.T) {
 	// The project an import of testdata/shared writes, and what a person
 	// then changes in it.
 	var (
-		config = readGolden(t, "shared", "adfile.yaml")
+		config = named + readGolden(t, "shared", "adfile.yaml")
 		lock   = readGolden(t, "shared", "adfile.lock")
 	)
 	edited := edit(config)
@@ -524,7 +530,7 @@ func TestPlan(t *testing.T) {
 					"adfile.lock": lock,
 				},
 			},
-			expStderr: "adfile.yaml: line 31: campaigns.launch-search-us.google.budgett: unknown field\n",
+			expStderr: "adfile.yaml: line 33: campaigns.launch-search-us.google.budgett: unknown field\n",
 			expExit:   1,
 		},
 		{
@@ -562,10 +568,68 @@ func TestPlan(t *testing.T) {
 					"plan",
 				},
 			},
-			expStderr: "no adfile.yaml here, and no adfile.d/*.yaml:" +
-				" `ad init` starts a project," +
-				" `ad import` writes a configuration from an" +
-				" account, and -C names the directory of one elsewhere\n",
+			expStderr: "no adfile.yaml here: `ad init` starts a project," +
+				" and -C names the directory of one elsewhere\n",
+			expExit: 1,
+		},
+		{
+			// A directory is a project by its adfile.yaml, whatever
+			// is beside it.
+			name: "files of a configuration, and no project",
+			scenario: scenario{
+				args: []string{
+					"plan",
+				},
+				project: map[string]string{
+					"adfile.d/google.yaml": "# imported\n",
+				},
+			},
+			expStderr: "no adfile.yaml here: `ad init` starts a project," +
+				" and -C names the directory of one elsewhere\n",
+			expExit: 1,
+		},
+		{
+			name: "a project with no name",
+			scenario: scenario{
+				args: []string{
+					"-C", "acme", "plan",
+				},
+				project: map[string]string{
+					"acme/adfile.yaml": "# Nothing yet.\n",
+				},
+			},
+			expStderr: "acme/adfile.yaml: the project has no name: write one at" +
+				" the top of the file, as `name: acme`\n",
+			expExit: 1,
+		},
+		{
+			name: "a name that is none",
+			scenario: scenario{
+				args: []string{
+					"plan",
+				},
+				project: map[string]string{
+					"adfile.yaml": "name: our ads\n",
+				},
+			},
+			expStderr: "adfile.yaml: name: \"our ads\" is no name of a project: it" +
+				" is letters, digits, dots, dashes and underscores, and" +
+				" starts with a letter or a digit\n",
+			expExit: 1,
+		},
+		{
+			name: "a name in a file of the drop-in directory",
+			scenario: scenario{
+				args: []string{
+					"plan",
+				},
+				project: map[string]string{
+					"adfile.yaml":         named,
+					"adfile.d/notes.yaml": "name: other\n",
+				},
+			},
+			expStderr: "adfile.d/notes.yaml: name: the project's name is written" +
+				" in adfile.yaml, and in no other file\n",
 			expExit: 1,
 		},
 		{
@@ -575,10 +639,8 @@ func TestPlan(t *testing.T) {
 					"-C", "elsewhere", "plan",
 				},
 			},
-			expStderr: "no elsewhere/adfile.yaml here, and no elsewhere/adfile.d/*.yaml:" +
-				" `ad init` starts a project," +
-				" `ad import` writes a configuration from an" +
-				" account, and -C names the directory of one elsewhere\n",
+			expStderr: "no elsewhere/adfile.yaml here: `ad init` starts a" +
+				" project, and -C names the directory of one elsewhere\n",
 			expExit: 1,
 		},
 		{
@@ -588,10 +650,8 @@ func TestPlan(t *testing.T) {
 					"--dir", "elsewhere", "plan",
 				},
 			},
-			expStderr: "no elsewhere/adfile.yaml here, and no elsewhere/adfile.d/*.yaml:" +
-				" `ad init` starts a project," +
-				" `ad import` writes a configuration from an" +
-				" account, and -C names the directory of one elsewhere\n",
+			expStderr: "no elsewhere/adfile.yaml here: `ad init` starts a" +
+				" project, and -C names the directory of one elsewhere\n",
 			expExit: 1,
 		},
 	} {
@@ -630,7 +690,7 @@ func TestPlan(t *testing.T) {
 func TestMv(t *testing.T) {
 	// A project in which a group was given another name.
 	var (
-		config  = readGolden(t, "shared", "adfile.yaml")
+		config  = named + readGolden(t, "shared", "adfile.yaml")
 		lock    = readGolden(t, "shared", "adfile.lock")
 		renamed = strings.NewReplacer(
 			"    - use: exact\n", "    - use: precise\n",
@@ -829,7 +889,7 @@ func TestMv(t *testing.T) {
 
 func TestApply(t *testing.T) {
 	var (
-		config = readGolden(t, "shared", "adfile.yaml")
+		config = named + readGolden(t, "shared", "adfile.yaml")
 		lock   = readGolden(t, "shared", "adfile.lock")
 	)
 	edited := strings.NewReplacer(
@@ -2032,6 +2092,10 @@ func applies(command, plan string) string {
 		"  " + command + " --plan-id " + planID(plan) + "\n"
 }
 
+// named is what the configuration file of a test's project starts
+// with: the project's name, which an import does not write.
+const named = "name: ads\n\n"
+
 func readGolden(t *testing.T, account, name string) string {
 	data, err := os.ReadFile(filepath.Join(golden, account, name))
 	if err != nil {
@@ -2048,10 +2112,10 @@ func run(t *testing.T, s scenario) outcome {
 	}
 	// adfile runs in a directory of its own, as in a project.
 	dir := t.TempDir()
-	// A project with a configuration has the files of the assets that an
+	// A project whose configuration names assets has the files that an
 	// import of testdata/shared gives it, unless it says what they are.
 	project := maps.Clone(s.project)
-	if _, has := project["adfile.yaml"]; has {
+	if strings.Contains(project["adfile.yaml"], "\nassets:\n") {
 		images, err := os.ReadDir(filepath.Join(golden, "shared", "images"))
 		if err != nil {
 			t.Fatal(err)

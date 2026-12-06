@@ -95,6 +95,25 @@ ads:
 			yaml: "# nothing yet\n\n",
 		},
 		{
+			// A name that reads as a number is text all the same,
+			// and is written so again.
+			name: "the project's name",
+			yaml: "name: 2026\n",
+			exp: adfile.Config{
+				Name: "2026",
+			},
+		},
+		{
+			name:   "a name that is no text",
+			yaml:   "name:\n  of: ads\n",
+			expErr: "line 2: name: want text",
+		},
+		{
+			name:   "a name of nothing",
+			yaml:   "name: ''\n",
+			expErr: "line 1: name: it is empty",
+		},
+		{
 			name:   "an unknown section",
 			yaml:   "campaings: {}\n",
 			expErr: "line 1: campaings: unknown section",
@@ -308,6 +327,55 @@ ads:
 					"config read again: %s",
 					cmp.Diff(act, again),
 				)
+			}
+		})
+	}
+}
+
+// TestDecodeName holds that the name of a project is read from a file
+// that is wrong in what else it says.
+func TestDecodeName(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		yaml string
+
+		exp    string
+		expErr string
+	}{
+		{
+			name: "a name and a section that is none",
+			yaml: "# The project.\nname: ads\n\ncampaings: {}\n",
+			exp:  "ads",
+		},
+		{
+			name: "no name",
+			yaml: "campaigns: {}\n",
+		},
+		{
+			name: "a file of comments",
+			yaml: "# nothing yet\n",
+		},
+		{
+			name: "a file of no fields",
+			yaml: "- ads\n",
+		},
+		{
+			name:   "a name that is no text",
+			yaml:   "name: [ads]\n",
+			expErr: "line 1: name: want text",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			act, err := DecodeName(strings.NewReader(test.yaml))
+			actErr := ""
+			if err != nil {
+				actErr = err.Error()
+			}
+			if actErr != test.expErr {
+				t.Fatalf("error: %q; want %q", actErr, test.expErr)
+			}
+			if act != test.exp {
+				t.Errorf("name: %q; want %q", act, test.exp)
 			}
 		})
 	}
