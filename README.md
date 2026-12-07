@@ -98,6 +98,8 @@ Plan: 0 to create, 1 to change, 0 to remove.
 ## More
 
 - [The guide](docs/guide.md): credentials, the configuration, every command.
+- [SKILL.md](SKILL.md): the same for an agent, in the Agent Skills
+  format: how to set adfile up with you and change campaigns safely.
 - [TODO.md](TODO.md): what it does not do yet.
 - [AGENTS.md](AGENTS.md): the design, and the rules the code follows.
 - [CONTRIBUTING.md](CONTRIBUTING.md): issues are welcome; pull requests
