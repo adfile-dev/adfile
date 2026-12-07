@@ -16,7 +16,7 @@ curl -fsSL https://adfile.dev/install | sh
 ```
 
 It puts the latest release's `ad` in `~/.local/bin`, checked against the
-release's checksums. Or, with Go:
+release's checksums: macOS and Linux, amd64 and arm64. Or, with Go:
 
 ```sh
 go install adfile.dev/adfile/cmd/ad@latest
@@ -30,7 +30,11 @@ ad connect         # sign in; the credentials are saved encrypted
 ad import google   # an account, as adfile.d/google.yaml and adfile.lock
 ad plan            # what differs; changes nothing
 ad apply           # prints the plan, asks, makes it
+ad stats           # impressions, clicks, cost and conversions
 ```
+
+`ad import reddit` and `ad import openai` do the same for those, and
+one project may hold all three.
 
 A project is a directory, kept in git: `adfile.yaml` for its name and
 what the campaigns share, `adfile.d/*.yaml` for the campaigns, `assets/` for
@@ -40,6 +44,8 @@ works in another directory than the current one.
 The configuration:
 
 ```yaml
+name: acme
+
 accounts:
   main:
     google: { customer_id: "1234567890" }
@@ -87,6 +93,43 @@ google
 Plan: 0 to create, 1 to change, 0 to remove.
 ```
 
+After a plan with changes, `ad plan` says the command that applies that
+plan and no other: `ad apply --plan-id <id>`.
+
+## With an agent
+
+`ad` serves an agent over the Model Context Protocol: tools to read and
+edit the project's files, show the plan and the statistics, and list
+the accounts. One more tool, `apply`, changes an account: it is refused
+unless you allowed it, and makes only the plan the agent was shown.
+
+```sh
+ad mcp --listen 127.0.0.1:7777   # for an agent on this machine
+ad tunnel serve                  # for an agent elsewhere, as a chat on the web
+```
+
+The first prints the address and the token to give the agent. The
+second dials a relay, `relay.adfile.dev` or an `adrelay` of your own
+that `--relay` names, and prints the address to add to the agent as a
+connector; the agent is let in by a pairing you confirm. Either way the
+credentials stay on your machine.
+
+An agent can also set adfile up with you and work with the command
+itself: give it [SKILL.md](SKILL.md).
+
+## What it covers
+
+- **Google Ads**: search campaigns with their ad groups, keywords,
+  responsive search ads, sitelinks, callouts and snippets. A campaign
+  of another type is read with its budget, bidding and targets only.
+- **Reddit Ads**: campaigns, ad groups with their targeting, and ads
+  that show a text or an image post.
+- **OpenAI Ads**: campaigns, ad groups and ads of one card: a title, a
+  text, an image and a URL.
+
+[TODO.md](TODO.md) has what is missing of each, and what has not met a
+real account yet.
+
 ## What it leaves alone
 
 - A field the file does not write is never compared and never reset.
@@ -100,6 +143,8 @@ Plan: 0 to create, 1 to change, 0 to remove.
 - [The guide](docs/guide.md): credentials, the configuration, every command.
 - [SKILL.md](SKILL.md): the same for an agent, in the Agent Skills
   format: how to set adfile up with you and change campaigns safely.
+- [docs/tunnel.md](docs/tunnel.md): how an agent elsewhere reaches your
+  machine, and what the relay sees.
 - [TODO.md](TODO.md): what it does not do yet.
 - [AGENTS.md](AGENTS.md): the design, and the rules the code follows.
 - [CONTRIBUTING.md](CONTRIBUTING.md): issues are welcome; pull requests
