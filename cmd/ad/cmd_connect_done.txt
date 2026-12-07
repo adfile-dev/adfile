@@ -1,0 +1,6 @@
+
+{{if .Project}}To read an account into the project:{{else}}To read an account into a project, which `ad init` starts, in its
+directory:{{end}}
+
+{{range .Platforms}}  ad{{if $.Dir}} -C {{$.Dir}}{{end}}{{if $.Profile}} --profile {{$.Profile}}{{end}} import {{.}}
+{{end}}

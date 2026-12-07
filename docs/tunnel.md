@@ -98,7 +98,9 @@ and tells the projects behind it apart itself (below). Another program
 may have an endpoint for each server it has.
 
 **A grant.** One paired agent of one key: an id the CLI makes at
-pairing, with the agent's client id. The grants of the machine's key are
+pairing, with the agent's client id and the name it gave then, which
+is its own word and so is shown beside the id and never in place of
+it. The grants of the machine's key are
 kept beside it, in `tunnel.yaml`, in the clear. A project
 keeps which of them may enter it, and the tools each may call beside
 those every agent may (`allow`, which is `apply` or nothing today), in
@@ -130,9 +132,9 @@ The page a person is sent to for consent is where the code is shown.
 3. The page shows the agent's name, the host of its redirect URI, and a
    pairing code, and waits. A code is 8 characters of an alphabet without
    look-alikes, is good for one use and for 5 minutes.
-4. The person runs `ad tunnel pair --code <code>`, the command the page
-   shows whole, which posts the code to the relay with the name of its
-   endpoint, signed by the machine's key.
+4. The person runs `ad tunnel pair --code <code>`, one of the two
+   commands the page names under the code, which posts the code to the
+   relay with the name of its endpoint, signed by the machine's key.
 5. The relay answers which agent the code belongs to, or that the agent
    asked for another endpoint than this key's: a connector of another
    machine. The CLI shows the name and the redirect host and asks yes
@@ -494,7 +496,7 @@ and the size of a message.
 - **Grants are the key's, and who may enter is the project's** (decided
   2026-12-05; before, a grant was a project's alone, and a tunnel
   served one project). The grants of the key are in `tunnel.yaml`
-  beside it, each an id and the agent's client id, in the
+  beside it, each an id, the agent's client id and its name, in the
   clear: a grant lets in only who has the token the relay signed for
   it and for this key's endpoint, so the file is no credential. A
   project's `.adfile/tunnel.yaml` has the grants that may enter it,
@@ -552,7 +554,8 @@ and the size of a message.
   for a message over 2 MiB. The relay does not compare the `Mcp-Method`
   and `Mcp-Name` headers with the message, as it routes by neither.
 - **The pairing page** is one embedded page with no script but the one
-  that waits for the pairing to end.
+  that waits for the pairing to end. It loads nothing: its colours are
+  the project's, written into it, and its fonts the system's.
 - **A tunnel that is away is an error a model reads, and no 502.** An
   agent that is answered 502 takes the server for broken, drops its
   tools and shows nobody what the body says, and the protocol names no

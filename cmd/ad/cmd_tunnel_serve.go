@@ -141,9 +141,9 @@ func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
 	// The settings are open, and nobody is asked anything from here.
 	// A project's settings were copied before this: each is told too.
 	cfg.term = nil
-	served.agent = func(ctx context.Context) string {
+	served.agent = func(ctx context.Context) grant {
 		grant, _ := pairings.Get(tunnel.Grant(ctx))
-		return grant.clientID
+		return grant
 	}
 	for i, t := range served.projects {
 		grants := projects[i]

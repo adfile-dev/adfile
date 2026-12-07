@@ -73,7 +73,7 @@ func (c *tunnelForgetCommand) Run(ctx context.Context, args []string) error {
 		for _, g := range gone {
 			fmt.Fprintf(cfg.stderr,
 				"Forgot %s.\n",
-				g.clientID,
+				g.agent(),
 			)
 		}
 		return nil
@@ -98,7 +98,7 @@ func (c *tunnelForgetCommand) Run(ctx context.Context, args []string) error {
 	for _, g := range unpaired {
 		fmt.Fprintf(cfg.stderr,
 			"Forgot %s, which was paired with this machine.\n",
-			g.clientID,
+			g.agent(),
 		)
 	}
 	return nil

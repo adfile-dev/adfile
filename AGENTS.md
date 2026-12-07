@@ -222,7 +222,12 @@ only a person decides, with `ad mv`.
 **`ad connect [platform...]`** saves the platforms' credentials in the
 user's settings. With no name it covers the platforms that have credentials
 and those a person agrees to. It fetches what a person would otherwise
-fetch by hand, such as an OAuth refresh token.
+fetch by hand, such as an OAuth refresh token. It is a guide: before a
+platform's first question it says, in numbered steps, where its
+credentials are made; credentials the platform refuses are asked for
+again in a terminal (`setUp`), with what was typed kept, and nothing is
+written until every platform took its own; and it ends with the
+commands that import (`cmd_connect_done.txt`).
 
 **`ad init`** starts a project: it writes an `adfile.yaml` that has the
 project's name and says nothing else yet, comments alone, and makes an
@@ -366,11 +371,11 @@ annotations, as those that list an agent's tools once for all its users
 ask. Where the project is
 kept in a git repository, `list_revisions` lists the commits that changed
 those files and `read_file` takes a revision's id; elsewhere the first
-says that none are kept and the second fails: the past is
-`internal/history`, whose `History` says nothing of git (an id is
-opaque, and only the project's files are named), and git is the one way
-below it, `internal/history/git`, with `github.com/go-git/go-git`, so
-that no `git` need be on the machine.
+says that none are kept and the second fails: the past is the
+domain's `History`, which says nothing of git (an id is opaque, and
+only the project's files are named), and git is the one way of it,
+`internal/git`, with `github.com/go-git/go-git`, so that no `git` need
+be on the machine.
 
 One tool changes an account, `apply`, and only for an agent a person
 allowed to: at the pairing, where it is asked of its own and takes a
@@ -640,17 +645,35 @@ does.
 ## Layout
 
 Ben Johnson's [Standard Package
-Layout](https://medium.com/@benbjohnson/standard-package-layout-7cdbc8391fc1):
+Layout](https://medium.com/@benbjohnson/standard-package-layout-7cdbc8391fc1),
+in the shape the Go project gives a command at
+<https://go.dev/doc/modules/layout>: commands in `cmd/`, everything
+else in `internal/`.
 
-- The root package `adfile` is the domain: the configuration, the schema
-  type, the tree, the `Platform` interface. Standard library only, as is
-  `iso`.
-- A package under `internal/` is named after the platform it speaks to
-  (`google`, `reddit`, `openai`) or the one thing it does (`yaml`,
-  `format`, `human`, `term`, `ui`, `color`, `age`, `flagvars`, `rate`,
-  `tunnel`, `relay`, `history`). Below one are only the several ways it does its
-  thing, a package each: the formats of `format`, the carriers of
-  `tunnel`, the places `history` is kept.
+- The root package `adfile` is the domain: the types, as the
+  configuration, the schema and the tree, and the interfaces the rest
+  implements, as `Platform`. Standard library only, as is `iso`.
+- An interface is the domain's, or else is defined where it is used. No
+  package is made to hold one.
+- A package under `internal/` is named after the dependency it wraps,
+  a platform (`google`, `reddit`, `openai`) or a system (`git`, `age`),
+  or after the one thing it does (`yaml`, `format`, `human`, `term`,
+  `ui`, `color`, `flagvars`, `rate`, `tunnel`, `relay`), and holds all
+  of it.
+- The tree is by dependency and never by interface, because a system
+  plays whatever roles it is given, and may be given another tomorrow.
+  A package's address does not change with its roles, so a system does
+  not nest below the interface it implements, even where it is nothing
+  but that interface's today: git is `internal/git`, and no
+  `history/git`.
+- A package nests below another only where it is a way of the parent's
+  one thing and can be nothing else, as `hash/crc32` is to `hash` and
+  `image/png` to `image`: it implements the parent's interface, the
+  parent does not import it, and who uses the parent picks it. Those
+  are the formats of `format` and the carriers of `tunnel`
+  (`tunnel/ws`), and what they share among themselves is an `internal`
+  of the parent's. A generator is below what it generates for, a
+  module of its own (`iso/gen`).
 - No `util`, `common` or `tools`. What two packages share belongs to the
   domain or to the package it is about, or is written twice.
 - `cmd/ad` wires the packages with `github.com/gobwas/cli` and

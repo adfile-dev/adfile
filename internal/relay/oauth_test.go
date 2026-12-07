@@ -998,7 +998,7 @@ func authorize(t *testing.T, srv *httptest.Server, query map[string]string) (int
 }
 
 var (
-	pageCode = regexp.MustCompile(`ad tunnel pair --code ([A-Z0-9]{4})-([A-Z0-9]{4})<`)
+	pageCode = regexp.MustCompile(`<p class="code"><code>([A-Z0-9]{4})-([A-Z0-9]{4})<`)
 	pageID   = regexp.MustCompile(`var id = "([A-Z0-9]+)"`)
 )
 

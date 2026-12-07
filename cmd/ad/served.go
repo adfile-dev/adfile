@@ -32,11 +32,11 @@ type served struct {
 	// two share.
 	projects []*tools
 
-	// agent names the agent a request is of, where it has a name. It
-	// is optional.
+	// agent returns the grant of the agent a request is of, which is
+	// zero where it has none. It is optional.
 	//
-	// Zero means none has a name.
-	agent func(ctx context.Context) string
+	// Zero means no agent has a grant.
+	agent func(ctx context.Context) grant
 }
 
 // servedFiles returns the configuration files of the projects a command
@@ -286,6 +286,21 @@ func (sv *served) project(ctx context.Context, name string) (*tools, error) {
 	}
 	switch {
 	case len(allowed) == 0:
+		// An agent does not know its own host, which is what a person
+		// is to type: the command is said whole.
+		var host string
+		if sv.agent != nil {
+			host = tunnel.AgentHost(sv.agent(ctx).clientID)
+		}
+		if host != "" {
+			return nil, fmt.Errorf(
+				"This agent is let in to no project that is served now."+
+					" The user lets it in by running this in the"+
+					" project's directory:\n\n  ad tunnel allow %s\n\n"+
+					"and serves the project with `ad tunnel serve`.",
+				host,
+			)
+		}
 		return nil, errors.New(
 			"This agent is let in to no project that is served now. The" +
 				" user lets it in by running `ad tunnel allow` with the" +
@@ -348,9 +363,6 @@ func (a projectArgument) projectName() string {
 // projectsOutput is what the list_projects tool says: the projects an
 // agent may use.
 type projectsOutput struct {
-	// Agent is the agent as it is known here, where it has a name.
-	Agent string `json:"agent,omitempty"`
-
 	Projects []projectOutput `json:"projects"`
 }
 
@@ -386,9 +398,6 @@ type projectAccount struct {
 func (sv *served) listProjects(ctx context.Context, _ *mcp.CallToolRequest, _ listProjectsArguments) (*mcp.CallToolResult, any, error) {
 	out := projectsOutput{
 		Projects: []projectOutput{},
-	}
-	if sv.agent != nil {
-		out.Agent = sv.agent(ctx)
 	}
 	for _, t := range sv.allowed(ctx) {
 		p, err := t.describe(ctx)

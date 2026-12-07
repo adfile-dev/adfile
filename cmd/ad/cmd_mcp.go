@@ -27,9 +27,9 @@ import (
 	"github.com/lmittmann/tint"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"adfile.dev/adfile"
 	"adfile.dev/adfile/internal/flagvars"
-	"adfile.dev/adfile/internal/history"
-	"adfile.dev/adfile/internal/history/git"
+	"adfile.dev/adfile/internal/git"
 )
 
 type mcpCommand struct {
@@ -492,15 +492,15 @@ type tools struct {
 
 	// history is the revisions of the project's files, nil where none
 	// are kept.
-	history history.History
+	history adfile.History
 
 	// mayApply reports whether the agent a request is of may change the
-	// accounts, which a person says for each agent, and agent names it,
-	// where it has a name. Both are optional.
+	// accounts, which a person says for each agent, and agent returns
+	// its grant, which is zero where it has none. Both are optional.
 	//
-	// Zero means no agent may, and none has a name.
+	// Zero means no agent may, and none has a grant.
 	mayApply func(ctx context.Context) bool
-	agent    func(ctx context.Context) string
+	agent    func(ctx context.Context) grant
 
 	// enters reports whether the agent a request is of was let in to
 	// the project. It is optional.
@@ -667,9 +667,9 @@ func (sv *served) server() *mcp.Server {
 			Name:  "list_projects",
 			Title: "List projects",
 			Description: "Lists the projects this agent may use, as one" +
-				" JSON object: the profile of credentials they are" +
-				" worked on with and, for each project, its name, which" +
-				" the other tools take as project, the accounts its" +
+				" JSON object: for each project, its name, which the" +
+				" other tools take as project, the profile of" +
+				" credentials it is worked on with, the accounts its" +
 				" configuration names with their platforms, whether" +
 				" revisions of its files are kept, and whether this" +
 				" agent is allowed to apply plans there. It reads the" +
@@ -733,13 +733,13 @@ func (sv *served) server() *mcp.Server {
 
 // openHistory returns the history of the project, nil where none is
 // kept: its directory is in no git repository.
-func (t *tools) openHistory() history.History {
+func (t *tools) openHistory() adfile.History {
 	h, err := git.Open(git.OpenRequest{
 		Dir:   filepath.Dir(t.file),
 		Match: t.isFile,
 		Files: t.files,
 	})
-	if errors.Is(err, history.ErrNone) {
+	if errors.Is(err, adfile.ErrNoHistory) {
 		return nil
 	}
 	if err != nil {
@@ -969,7 +969,7 @@ func (t *tools) apply(ctx context.Context, _ *mcp.CallToolRequest, args applyArg
 	}
 	// A revision that cannot be saved is known before an account is
 	// changed, and not after.
-	var save history.SaveRequest
+	var save adfile.SaveRevisionRequest
 	if args.Commit {
 		if t.history == nil {
 			return nil, nil, errors.New(
@@ -1013,7 +1013,7 @@ func (t *tools) apply(ctx context.Context, _ *mcp.CallToolRequest, args applyArg
 	rev, err := t.history.Save(ctx, save)
 	var said string
 	switch {
-	case errors.Is(err, history.ErrUnchanged):
+	case errors.Is(err, adfile.ErrRevisionUnchanged):
 		said = "No revision is saved: the files are as the latest one has them."
 	case err != nil:
 		said = "The accounts are as said above, but no revision is saved: " + err.Error()
@@ -1065,8 +1065,8 @@ func (t *tools) saveMessage(ctx context.Context, args applyArguments, ran ran) s
 	}
 	b.WriteString("\n\nApplied-by: adfile")
 	if t.agent != nil {
-		if agent := t.agent(ctx); agent != "" {
-			fmt.Fprintf(&b, "\nAgent: %s", agent)
+		if g := t.agent(ctx); g.clientID != "" {
+			fmt.Fprintf(&b, "\nAgent: %s", g.agent())
 		}
 	}
 	b.WriteString("\n")
@@ -1239,7 +1239,7 @@ func (t *tools) listRevisions(ctx context.Context, _ *mcp.CallToolRequest, args 
 	if limit <= 0 {
 		limit = defaultRevisions
 	}
-	revisions, err := t.history.Revisions(ctx, history.RevisionsRequest{
+	revisions, err := t.history.Revisions(ctx, adfile.RevisionsRequest{
 		Name:  args.Name,
 		Limit: min(limit, maxRevisions),
 	})
@@ -1285,17 +1285,17 @@ func (t *tools) readFile(ctx context.Context, _ *mcp.CallToolRequest, args readF
 		if t.history == nil {
 			return nil, nil, errors.New("no revisions of this project are kept")
 		}
-		data, err := t.history.Read(ctx, history.ReadRequest{
+		data, err := t.history.Read(ctx, adfile.ReadRevisionRequest{
 			Revision: args.Revision,
 			Name:     args.Name,
 		})
 		switch {
-		case errors.Is(err, history.ErrNoRevision):
+		case errors.Is(err, adfile.ErrNoRevision):
 			return nil, nil, fmt.Errorf(
 				"%q is no revision: list_revisions has their ids",
 				args.Revision,
 			)
-		case errors.Is(err, history.ErrNoFile):
+		case errors.Is(err, adfile.ErrNoRevisionFile):
 			return nil, nil, fmt.Errorf(
 				"the revision has no %s",
 				args.Name,

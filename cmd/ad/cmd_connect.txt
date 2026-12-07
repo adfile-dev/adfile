@@ -6,5 +6,10 @@ shows the saved value, which Enter keeps. With platforms named, it sets
 up those; without, the ones that are set up already and the ones it is
 told to.
 
+Credentials a platform refuses are asked for again, with what was typed
+kept as the answer Enter gives, and nothing is written until every
+platform took its own. It ends with the command that imports an
+account.
+
 Without a terminal it asks nothing: it saves what adfile's own options
 and the environment give, with the passphrase from ADFILE_PASSPHRASE.

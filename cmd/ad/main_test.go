@@ -1373,6 +1373,12 @@ func edit(config string) string {
 }
 
 func TestConnect(t *testing.T) {
+	// nextImport is what is said after the file is written, before the
+	// commands that import the platforms that were set up.
+	const nextImport = "\n" +
+		"To read an account into a project, which `ad init` starts, in its\n" +
+		"directory:\n" +
+		"\n"
 	// Key files, as age-keygen writes them, made for the test.
 	key, otherKey := newKeyFile(t), newKeyFile(t)
 	saved := map[string]map[string]string{
@@ -1422,14 +1428,17 @@ func TestConnect(t *testing.T) {
 				"\n" +
 				"Set up Google Ads? [Y/n]: \n" +
 				"Google Ads\n" +
-				"  It takes an OAuth client ID, not an API key or a service account. At\n" +
-				"  https://console.cloud.google.com/apis/credentials choose\n" +
-				"  Create credentials > OAuth client ID > Application type: Desktop app,\n" +
-				"  then copy its client ID and client secret here.\n" +
-				"  The project needs the Google Ads API enabled and, while its consent\n" +
-				"  screen is in testing, your Google account among its test users. To\n" +
-				"  reach accounts other than test ones it also needs Explorer access,\n" +
-				"  applied for at https://console.cloud.google.com/google/ads-apis/overview\n" +
+				"  It takes an OAuth client ID of a Google Cloud project, not an API key\n" +
+				"  or a service account:\n" +
+				"  1. Enable the Google Ads API in the project.\n" +
+				"  2. While its consent screen is in testing, add your Google account to\n" +
+				"     its test users.\n" +
+				"  3. At https://console.cloud.google.com/apis/credentials choose\n" +
+				"     Create credentials > OAuth client ID > Application type: Desktop app.\n" +
+				"  4. Copy its client ID and client secret here.\n" +
+				"  To reach accounts other than test ones the project also needs Explorer\n" +
+				"  access, applied for at\n" +
+				"  https://console.cloud.google.com/google/ads-apis/overview\n" +
 				"  Client ID: client\n" +
 				"  Client secret: \n" +
 				"  Opening your browser to sign in to Google. If it does not open, follow:\n" +
@@ -1450,7 +1459,8 @@ func TestConnect(t *testing.T) {
 				"The passphrases differ.\n" +
 				"New passphrase: \n" +
 				"Repeat passphrase: \n" +
-				"Wrote <config>, encrypted with your passphrase.\n",
+				"Wrote <config>, encrypted with your passphrase.\n" +
+				nextImport + "  ad import google\n",
 			expFile: map[string]map[string]string{
 				"google": {
 					"client-id":     "client",
@@ -1494,7 +1504,8 @@ func TestConnect(t *testing.T) {
 				"\n" +
 				"Set up OpenAI Ads? [Y/n]: no\n" +
 				"\n" +
-				"Wrote <config>, encrypted with your passphrase.\n",
+				"Wrote <config>, encrypted with your passphrase.\n" +
+				nextImport + "  ad import google\n",
 			expFile:       saved,
 			expPassphrase: "correct horse",
 		},
@@ -1523,7 +1534,8 @@ func TestConnect(t *testing.T) {
 				"  Checking the credentials... ok\n" +
 				accountsReached +
 				"\n" +
-				"Wrote <config>, not encrypted.\n",
+				"Wrote <config>, not encrypted.\n" +
+				nextImport + "  ad import google\n",
 			expFile: map[string]map[string]string{
 				"google": {
 					"client-id":     "client",
@@ -1550,12 +1562,13 @@ func TestConnect(t *testing.T) {
 				"\n" +
 				"Reddit Ads\n" +
 				"  It takes a developer application of your Reddit business, which a\n" +
-				"  business admin creates in Reddit Ads Manager under\n" +
-				"  Business > Developer Portal > Add Apps > Create an app.\n" +
-				"  Set its redirect URL to http://localhost:8765/callback so that the\n" +
-				"  sign-in comes back here; if Reddit does not take that URL, set any\n" +
-				"  URL of your own and give it below. Then copy the client ID and the\n" +
-				"  client secret here.\n" +
+				"  business admin creates:\n" +
+				"  1. In Reddit Ads Manager open\n" +
+				"     Business > Developer Portal > Add Apps > Create an app.\n" +
+				"  2. Set its redirect URL to http://localhost:8765/callback so that the\n" +
+				"     sign-in comes back here. If Reddit does not take that URL, set any\n" +
+				"     URL of your own and give it below.\n" +
+				"  3. Copy its client ID and client secret here.\n" +
 				"  Client ID: app\n" +
 				"  Client secret: \n" +
 				"  Redirect URL [http://localhost:8765/callback]: https://example.com/callback\n" +
@@ -1569,7 +1582,8 @@ func TestConnect(t *testing.T) {
 				"  Ad accounts you can reach:\n" +
 				"    Main (a2_main), through Acme\n" +
 				"\n" +
-				"Wrote <config>, not encrypted.\n",
+				"Wrote <config>, not encrypted.\n" +
+				nextImport + "  ad import reddit\n",
 			expFile: map[string]map[string]string{
 				"google": saved["google"],
 				"reddit": {
@@ -1625,7 +1639,8 @@ func TestConnect(t *testing.T) {
 				"  Checking the credentials... ok\n" +
 				accountsReached +
 				"\n" +
-				"Wrote <config>, not encrypted.\n",
+				"Wrote <config>, not encrypted.\n" +
+				nextImport + "  ad import google\n",
 			expFile: map[string]map[string]string{
 				"google": {
 					"client-id":     "client",
@@ -1652,6 +1667,87 @@ func TestConnect(t *testing.T) {
 				"Google Ads\n" +
 				"  Checking the credentials... failed\n" +
 				"google ads: refresh access token: 400 Bad Request invalid_grant\n",
+			expExit: 1,
+		},
+		{
+			name: "credentials google refuses are asked for again in a terminal",
+			scenario: scenario{
+				args: []string{
+					"--google.client-id", "client",
+					"connect", "--plain", "google",
+				},
+				env: map[string]string{
+					"ADFILE_GOOGLE_CLIENT_SECRET": "client-secret",
+					"ADFILE_GOOGLE_REFRESH_TOKEN": "revoked",
+				},
+				answers: []string{
+					"",
+					"",
+					"",
+					"",
+					"",
+					"",
+					"y",
+				},
+			},
+			expStderr: "Config: <config> (new)\n" +
+				"\n" +
+				"Google Ads\n" +
+				"  Client ID [client]: \n" +
+				"  Client secret [••••cret]: \n" +
+				"  Sign in to Google again? [y/N]: \n" +
+				"  Checking the credentials... failed\n" +
+				"  google ads: refresh access token: 400 Bad Request invalid_grant\n" +
+				"  Try again? [Y/n]: \n" +
+				"\n" +
+				"Google Ads\n" +
+				"  Client ID [client]: \n" +
+				"  Client secret [••••cret]: \n" +
+				"  Sign in to Google again? [y/N]: y\n" +
+				"  Opening your browser to sign in to Google. If it does not open, follow:\n" +
+				"  <url>\n" +
+				"  Signed in.\n" +
+				"  Checking the credentials... ok\n" +
+				accountsReached +
+				"\n" +
+				"Wrote <config>, not encrypted.\n" +
+				nextImport + "  ad import google\n",
+			expFile: map[string]map[string]string{
+				"google": {
+					"client-id":     "client",
+					"client-secret": "client-secret",
+					"refresh-token": "signed-in-refresh-token",
+				},
+			},
+		},
+		{
+			name: "credentials google refuses and nobody gives again are not saved",
+			scenario: scenario{
+				args: []string{
+					"--google.client-id", "client",
+					"connect", "--plain",
+				},
+				env: map[string]string{
+					"ADFILE_GOOGLE_CLIENT_SECRET": "client-secret",
+					"ADFILE_GOOGLE_REFRESH_TOKEN": "revoked",
+				},
+				answers: []string{
+					"",
+					"",
+					"",
+					"n",
+				},
+			},
+			expStderr: "Config: <config> (new)\n" +
+				"\n" +
+				"Google Ads\n" +
+				"  Client ID [client]: \n" +
+				"  Client secret [••••cret]: \n" +
+				"  Sign in to Google again? [y/N]: \n" +
+				"  Checking the credentials... failed\n" +
+				"  google ads: refresh access token: 400 Bad Request invalid_grant\n" +
+				"  Try again? [Y/n]: n\n" +
+				"Google Ads is not set up, and nothing is written\n",
 			expExit: 1,
 		},
 		{
@@ -1753,7 +1849,8 @@ func TestConnect(t *testing.T) {
 				"  Checking the credentials... ok\n" +
 				accountsReached +
 				"\n" +
-				"Wrote <config>, encrypted to the key in keys.txt.\n",
+				"Wrote <config>, encrypted to the key in keys.txt.\n" +
+				nextImport + "  ad import google\n",
 			expFile: saved,
 			expKey:  key,
 		},
@@ -1773,7 +1870,8 @@ func TestConnect(t *testing.T) {
 				"  Checking the credentials... ok\n" +
 				accountsReached +
 				"\n" +
-				"Wrote <config>, encrypted to the key in <key>.\n",
+				"Wrote <config>, encrypted to the key in <key>.\n" +
+				nextImport + "  ad import google\n",
 			expFile: saved,
 			expKey:  key,
 		},
@@ -1800,7 +1898,8 @@ func TestConnect(t *testing.T) {
 				"  Checking the credentials... ok\n" +
 				accountsReached +
 				"\n" +
-				"Wrote <config>, encrypted to the key in keys.txt.\n",
+				"Wrote <config>, encrypted to the key in keys.txt.\n" +
+				nextImport + "  ad import google\n",
 			expFile: saved,
 			expKey:  key,
 		},

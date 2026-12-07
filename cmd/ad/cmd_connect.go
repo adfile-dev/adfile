@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 
@@ -86,12 +87,12 @@ func (c *connectCommand) Run(ctx context.Context, args []string) error {
 			)
 		}
 	}
-	exists, err := cfg.load(ctx)
+	saved, err := cfg.load(ctx)
 	if err != nil {
 		return err
 	}
 	state := "new"
-	if exists {
+	if saved {
 		state = "exists"
 	}
 	fmt.Fprintf(cfg.stderr, "Config: %s (%s)\n\n", cfg.path, state)
@@ -99,7 +100,7 @@ func (c *connectCommand) Run(ctx context.Context, args []string) error {
 	// The platforms that were named are set up; without a name, each that
 	// has credentials, and each that a person says yes to. Without a
 	// terminal there is nobody to say it.
-	done := 0
+	var connected []string
 	for _, s := range setups {
 		switch {
 		case len(args) > 0:
@@ -122,11 +123,16 @@ func (c *connectCommand) Run(ctx context.Context, args []string) error {
 				continue
 			}
 		}
-		if err := s.run(ctx); err != nil {
+		err := c.setUp(ctx, setUpRequest{
+			Title: titles[s.name],
+			Run:   s.run,
+		})
+		if err != nil {
 			return err
 		}
-		done++
+		connected = append(connected, s.name)
 	}
+	done := len(connected)
 	if done == 0 {
 		return cli.Exitf(2,
 			"no platform to set up: pass --google.client-id or"+
@@ -165,7 +171,101 @@ func (c *connectCommand) Run(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Fprintf(cfg.stderr, "Wrote %s, %s.\n", cfg.path, how)
+	said := connectSaid{
+		Platforms: connected,
+		Project:   exists(cfg.file),
+	}
+	if cfg.file != defaultFile {
+		said.Dir = filepath.Dir(cfg.file)
+	}
+	// A project remembers the profile it was connected in; elsewhere
+	// the next command is to name it again.
+	if cfg.profileGiven && !said.Project {
+		said.Profile = cfg.profile
+	}
+	err = render(cfg.stderr, renderRequest{
+		Name: "cmd_connect_done.txt",
+		Data: said,
+	})
+	if err != nil {
+		return err
+	}
 	return cfg.rememberProfile()
+}
+
+// connectSaid is what connect tells a person to do with the
+// credentials it saved.
+type connectSaid struct {
+	// Platforms are the platforms that were set up, by name.
+	Platforms []string
+
+	// Project says there is a project to import into, where the
+	// command ran.
+	Project bool
+
+	// Dir is the project's directory as -C named it.
+	//
+	// Zero means the current one.
+	Dir string
+
+	// Profile is the profile to name again, as no project remembers
+	// it.
+	//
+	// Zero means none is to be named.
+	Profile string
+}
+
+// refusedError is the error of credentials a platform did not take:
+// what a person at a terminal may give again.
+type refusedError struct {
+	err error
+}
+
+func (e *refusedError) Error() string {
+	return e.err.Error()
+}
+
+func (e *refusedError) Unwrap() error {
+	return e.err
+}
+
+// setUpRequest is the setting up of one platform.
+type setUpRequest struct {
+	// Title is the platform's name as a person reads it.
+	Title string
+
+	// Run asks for the platform's credentials and checks them.
+	Run func(context.Context) error
+}
+
+// setUp sets a platform up. Credentials the platform refuses are asked
+// for again where there is a person to ask, with what was typed kept
+// as each question's answer on Enter, so that one wrong value is not
+// the end of the command and of what was set up before it.
+func (c *connectCommand) setUp(ctx context.Context, req setUpRequest) error {
+	cfg := c.config
+	for {
+		err := req.Run(ctx)
+		var refused *refusedError
+		if !errors.As(err, &refused) || cfg.term == nil || ctx.Err() != nil {
+			return err
+		}
+		fmt.Fprintf(cfg.stderr, "  %v\n", err)
+		again, err := cfg.ui().Confirm(ctx, ui.ConfirmRequest{
+			Question: "  Try again?",
+			Default:  true,
+		})
+		if err != nil {
+			return err
+		}
+		if !again {
+			return cli.Exitf(1,
+				"%s is not set up, and nothing is written",
+				req.Title,
+			)
+		}
+		fmt.Fprintln(cfg.stderr)
+	}
 }
 
 // google asks for the Google Ads credentials, signs in where there is no
@@ -180,14 +280,17 @@ func (c *connectCommand) google(ctx context.Context) (err error) {
 	if cfg.term != nil {
 		if g.ClientID == "" {
 			cfg.ui().Hint(
-				"It takes an OAuth client ID, not an API key or a service account. At",
-				"https://console.cloud.google.com/apis/credentials choose",
-				"Create credentials > OAuth client ID > Application type: Desktop app,",
-				"then copy its client ID and client secret here.",
-				"The project needs the Google Ads API enabled and, while its consent",
-				"screen is in testing, your Google account among its test users. To",
-				"reach accounts other than test ones it also needs Explorer access,",
-				"applied for at https://console.cloud.google.com/google/ads-apis/overview",
+				"It takes an OAuth client ID of a Google Cloud project, not an API key",
+				"or a service account:",
+				"1. Enable the Google Ads API in the project.",
+				"2. While its consent screen is in testing, add your Google account to",
+				"   its test users.",
+				"3. At https://console.cloud.google.com/apis/credentials choose",
+				"   Create credentials > OAuth client ID > Application type: Desktop app.",
+				"4. Copy its client ID and client secret here.",
+				"To reach accounts other than test ones the project also needs Explorer",
+				"access, applied for at",
+				"https://console.cloud.google.com/google/ads-apis/overview",
 			)
 		}
 		g.ClientID, err = c.ask(ctx, "Client ID", g.ClientID)
@@ -235,14 +338,18 @@ func (c *connectCommand) google(ctx context.Context) (err error) {
 			},
 		})
 		if err != nil {
-			return err
+			return &refusedError{
+				err: err,
+			}
 		}
 		fmt.Fprintln(cfg.stderr, "  Signed in.")
 	}
 	fmt.Fprint(cfg.stderr, "  Checking the credentials... ")
 	if err := g.Check(ctx); err != nil {
 		fmt.Fprintln(cfg.stderr, "failed")
-		return err
+		return &refusedError{
+			err: err,
+		}
 	}
 	fmt.Fprintln(cfg.stderr, "ok")
 
@@ -280,12 +387,13 @@ func (c *connectCommand) reddit(ctx context.Context) (err error) {
 		if r.ClientID == "" {
 			cfg.ui().Hint(
 				"It takes a developer application of your Reddit business, which a",
-				"business admin creates in Reddit Ads Manager under",
-				"Business > Developer Portal > Add Apps > Create an app.",
-				"Set its redirect URL to "+defaultRedditRedirect+" so that the",
-				"sign-in comes back here; if Reddit does not take that URL, set any",
-				"URL of your own and give it below. Then copy the client ID and the",
-				"client secret here.",
+				"business admin creates:",
+				"1. In Reddit Ads Manager open",
+				"   Business > Developer Portal > Add Apps > Create an app.",
+				"2. Set its redirect URL to "+defaultRedditRedirect+" so that the",
+				"   sign-in comes back here. If Reddit does not take that URL, set any",
+				"   URL of your own and give it below.",
+				"3. Copy its client ID and client secret here.",
 			)
 		}
 		r.ClientID, err = c.ask(ctx, "Client ID", r.ClientID)
@@ -349,14 +457,18 @@ func (c *connectCommand) reddit(ctx context.Context) (err error) {
 			},
 		})
 		if err != nil {
-			return err
+			return &refusedError{
+				err: err,
+			}
 		}
 		fmt.Fprintln(cfg.stderr, "  Signed in.")
 	}
 	fmt.Fprint(cfg.stderr, "  Checking the credentials... ")
 	if err := r.Check(ctx); err != nil {
 		fmt.Fprintln(cfg.stderr, "failed")
-		return err
+		return &refusedError{
+			err: err,
+		}
 	}
 	fmt.Fprintln(cfg.stderr, "ok")
 
@@ -403,7 +515,9 @@ func (c *connectCommand) openai(ctx context.Context) (err error) {
 	accounts, err := o.Accounts(ctx)
 	if err != nil {
 		fmt.Fprintln(cfg.stderr, "failed")
-		return err
+		return &refusedError{
+			err: err,
+		}
 	}
 	fmt.Fprintln(cfg.stderr, "ok")
 	fmt.Fprintln(cfg.stderr, "  The ad account it is of:")

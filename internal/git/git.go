@@ -24,7 +24,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 
-	"adfile.dev/adfile/internal/history"
+	"adfile.dev/adfile"
 )
 
 // History is the commits of a repository that changed a project's files.
@@ -45,7 +45,7 @@ type History struct {
 	mu sync.Mutex
 }
 
-var _ history.History = (*History)(nil)
+var _ adfile.History = (*History)(nil)
 
 // OpenRequest says which project's history to open.
 type OpenRequest struct {
@@ -61,21 +61,21 @@ type OpenRequest struct {
 	Files func() ([]string, error)
 }
 
-// Open returns the history of a project. The error is [history.ErrNone]
+// Open returns the history of a project. The error is [adfile.ErrNoHistory]
 // where its directory is in no repository.
 func Open(req OpenRequest) (*History, error) {
 	repo, err := gogit.PlainOpenWithOptions(req.Dir, &gogit.PlainOpenOptions{
 		DetectDotGit: true,
 	})
 	if errors.Is(err, gogit.ErrRepositoryNotExists) {
-		return nil, history.ErrNone
+		return nil, adfile.ErrNoHistory
 	}
 	if err != nil {
 		return nil, err
 	}
 	wt, err := repo.Worktree()
 	if errors.Is(err, gogit.ErrIsBareRepository) {
-		return nil, history.ErrNone
+		return nil, adfile.ErrNoHistory
 	}
 	if err != nil {
 		return nil, err
@@ -136,8 +136,8 @@ func (h *History) head() (*object.Commit, error) {
 	return h.repo.CommitObject(ref.Hash())
 }
 
-// Revisions implements [history.History].
-func (h *History) Revisions(ctx context.Context, req history.RevisionsRequest) ([]history.Revision, error) {
+// Revisions implements [adfile.History].
+func (h *History) Revisions(ctx context.Context, req adfile.RevisionsRequest) ([]adfile.Revision, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
@@ -158,7 +158,7 @@ func (h *History) Revisions(ctx context.Context, req history.RevisionsRequest) (
 	}
 	defer commits.Close()
 
-	var revisions []history.Revision
+	var revisions []adfile.Revision
 	for len(revisions) < req.Limit {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -172,7 +172,7 @@ func (h *History) Revisions(ctx context.Context, req history.RevisionsRequest) (
 		if err != nil {
 			return nil, err
 		}
-		revisions = append(revisions, history.Revision{
+		revisions = append(revisions, adfile.Revision{
 			ID:      c.Hash.String(),
 			Time:    c.Committer.When.UTC(),
 			Author:  c.Author.Name,
@@ -218,29 +218,29 @@ func (h *History) changed(ctx context.Context, c *object.Commit) ([]string, erro
 	return files, nil
 }
 
-// Read implements [history.History].
-func (h *History) Read(ctx context.Context, req history.ReadRequest) ([]byte, error) {
+// Read implements [adfile.History].
+func (h *History) Read(ctx context.Context, req adfile.ReadRevisionRequest) ([]byte, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	if !h.match(req.Name) {
-		return nil, history.ErrNoFile
+		return nil, adfile.ErrNoRevisionFile
 	}
 	// An id is a commit's whole hash, as Revisions gave it.
 	raw, err := hex.DecodeString(req.Revision)
 	if err != nil || len(raw) != len(plumbing.ZeroHash) {
-		return nil, history.ErrNoRevision
+		return nil, adfile.ErrNoRevision
 	}
 	c, err := h.repo.CommitObject(plumbing.NewHash(req.Revision))
 	if errors.Is(err, plumbing.ErrObjectNotFound) {
-		return nil, history.ErrNoRevision
+		return nil, adfile.ErrNoRevision
 	}
 	if err != nil {
 		return nil, err
 	}
 	f, err := c.File(path.Join(h.prefix, req.Name))
 	if errors.Is(err, object.ErrFileNotFound) {
-		return nil, history.ErrNoFile
+		return nil, adfile.ErrNoRevisionFile
 	}
 	if err != nil {
 		return nil, err
@@ -252,7 +252,7 @@ func (h *History) Read(ctx context.Context, req history.ReadRequest) ([]byte, er
 	return []byte(content), nil
 }
 
-// Unsaved implements [history.History]. A file is compared by what it
+// Unsaved implements [adfile.History]. A file is compared by what it
 // says, byte for byte, with what the latest commit has of it.
 func (h *History) Unsaved(ctx context.Context) ([]string, error) {
 	h.mu.Lock()
@@ -261,18 +261,18 @@ func (h *History) Unsaved(ctx context.Context) ([]string, error) {
 	return h.unsaved(ctx)
 }
 
-// CanSave implements [history.History]. A commit is of the whole index,
+// CanSave implements [adfile.History]. A commit is of the whole index,
 // so one of the project's files alone cannot be made while something
 // else is staged, and it is made in the name git has for whoever
 // commits.
-func (h *History) CanSave(ctx context.Context, req history.SaveRequest) error {
+func (h *History) CanSave(ctx context.Context, req adfile.SaveRevisionRequest) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	return h.canSave(req)
 }
 
-func (h *History) canSave(req history.SaveRequest) error {
+func (h *History) canSave(req adfile.SaveRevisionRequest) error {
 	cfg, err := h.repo.ConfigScoped(config.SystemScope)
 	if err != nil {
 		return err
@@ -318,7 +318,7 @@ func (h *History) canSave(req history.SaveRequest) error {
 
 // also reports whether a path in the repository is one of the files a
 // request names beside the project's own.
-func (h *History) also(req history.SaveRequest, p string) bool {
+func (h *History) also(req adfile.SaveRevisionRequest, p string) bool {
 	for _, name := range req.Also {
 		if path.Join(h.prefix, name) == p {
 			return true
@@ -327,28 +327,28 @@ func (h *History) also(req history.SaveRequest, p string) bool {
 	return false
 }
 
-// Save implements [history.History]: the project's files that are not
+// Save implements [adfile.History]: the project's files that are not
 // as the latest commit has them are staged, with those the request
 // names, and committed. No hook is run and the commit is not signed.
-func (h *History) Save(ctx context.Context, req history.SaveRequest) (history.Revision, error) {
+func (h *History) Save(ctx context.Context, req adfile.SaveRevisionRequest) (adfile.Revision, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	if err := h.canSave(req); err != nil {
-		return history.Revision{}, err
+		return adfile.Revision{}, err
 	}
 	names, err := h.unsaved(ctx)
 	if err != nil {
-		return history.Revision{}, err
+		return adfile.Revision{}, err
 	}
 	wt, err := h.repo.Worktree()
 	if err != nil {
-		return history.Revision{}, err
+		return adfile.Revision{}, err
 	}
 	// A file that is gone is staged as gone.
 	for _, name := range slices.Concat(names, req.Also) {
 		if _, err := wt.Add(path.Join(h.prefix, name)); err != nil {
-			return history.Revision{}, fmt.Errorf(
+			return adfile.Revision{}, fmt.Errorf(
 				"%s: %w",
 				name, err,
 			)
@@ -356,20 +356,20 @@ func (h *History) Save(ctx context.Context, req history.SaveRequest) (history.Re
 	}
 	hash, err := wt.Commit(req.Message, &gogit.CommitOptions{})
 	if errors.Is(err, gogit.ErrEmptyCommit) {
-		return history.Revision{}, history.ErrUnchanged
+		return adfile.Revision{}, adfile.ErrRevisionUnchanged
 	}
 	if err != nil {
-		return history.Revision{}, err
+		return adfile.Revision{}, err
 	}
 	c, err := h.repo.CommitObject(hash)
 	if err != nil {
-		return history.Revision{}, err
+		return adfile.Revision{}, err
 	}
 	files, err := h.changed(ctx, c)
 	if err != nil {
-		return history.Revision{}, err
+		return adfile.Revision{}, err
 	}
-	return history.Revision{
+	return adfile.Revision{
 		ID:      c.Hash.String(),
 		Time:    c.Committer.When.UTC(),
 		Author:  c.Author.Name,

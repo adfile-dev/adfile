@@ -6,31 +6,56 @@
 <meta name="robots" content="noindex">
 <title>Pair with adfile</title>
 <style>
-  body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: #fafafa; color: #111; }
-  main { max-width: 30em; margin: 12vh auto; padding: 0 1.25em; }
-  h1 { font-size: 1.25em; margin: 0 0 1em; }
-  .command code { display: block; font: 600 1.375em/1.3 ui-monospace, monospace; margin: .75em 0; padding: .75em 1em; border-radius: .375em; background: #eee; white-space: nowrap; overflow-x: auto; user-select: all; }
-  .note { color: #555; font-size: .875em; }
-  code { font: .9375em ui-monospace, monospace; }
-  @media (prefers-color-scheme: dark) {
-    body { background: #111; color: #eee; }
-    .note { color: #aaa; }
-    .command code { background: #222; }
+  :root {
+    color-scheme: light dark;
+    --bg: #fdfdf7; --surface: #f1f1ec; --text: #0c0e12; --pale: #5c5e64; --accent: #ff84ef;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0c0e12; --surface: #1a1c20; --text: #fdfdf7; --pale: #b4b6ba; }
+  }
+  body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; background: var(--bg); color: var(--text); }
+  main { max-width: 30em; margin: 10vh auto; padding: 0 1.25em; }
+  .brand { display: block; height: 1.25em; margin: 0 0 3em; }
+  h1 { font-size: 1.25em; line-height: 1.3; margin: 0 0 1em; }
+  p { margin: 0 0 1em; }
+  .code { display: flex; align-items: center; gap: .75em; margin: 1.5em 0 .75em; padding: 1em 1.1em; background: var(--surface); border-left: 4px solid var(--accent); }
+  .copy { display: inline-flex; flex: none; margin-left: auto; padding: 0; border: 0; background: none; color: var(--text); cursor: pointer; }
+  .copy:hover, .copied { color: var(--accent); }
+  .copy svg { width: 1.5em; height: 1.5em; }
+  .copy-done, .copied .copy-ready { display: none; }
+  .copied .copy-done { display: inline; }
+  .code code { min-width: 0; font: 600 1.75em/1.2 var(--mono); letter-spacing: .08em; white-space: nowrap; overflow-x: auto; user-select: all; }
+  .note { color: var(--pale); font-size: .875em; }
+  code { font: .9375em var(--mono); white-space: nowrap; }
 </style>
 </head>
 <body>
 <main>
+<svg class="brand" viewBox="8 53 659 120" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="adfile">
+<path d="M35.3747 172.687C26.9874 172.687 20.3762 170.467 15.5412 166.027C10.7061 161.586 8.28862 155.617 8.28862 148.117C8.28862 140.125 10.9528 133.958 16.2812 129.616C21.6096 125.274 29.1582 123.103 38.9269 123.103H59.2044V116.147C59.2044 112.2 57.9217 109.141 55.3562 106.97C52.7906 104.701 49.2877 103.566 44.8474 103.566C40.8017 103.566 37.4468 104.454 34.7826 106.23C32.1184 108.006 30.5396 110.424 30.0463 113.483H11.9889C12.877 105.786 16.3306 99.6683 22.3497 95.1293C28.3688 90.5903 36.0654 88.3208 45.4394 88.3208C55.4055 88.3208 63.2501 90.837 68.9732 95.8694C74.7949 100.803 77.7058 107.513 77.7058 115.999V171.207H59.7965V156.998H56.8363L59.7965 153.002C59.7965 159.021 57.5763 163.806 53.136 167.359C48.6957 170.911 42.7752 172.687 35.3747 172.687ZM41.4431 158.774C46.6728 158.774 50.9158 157.442 54.1721 154.778C57.527 152.114 59.2044 148.66 59.2044 144.417V134.5H39.2229C35.4733 134.5 32.4638 135.586 30.1943 137.757C27.9248 139.927 26.79 142.789 26.79 146.341C26.79 150.189 28.0728 153.248 30.6383 155.518C33.3025 157.689 36.9041 158.774 41.4431 158.774ZM121.755 172.687C113.664 172.687 107.102 169.875 102.07 164.251C97.1361 158.626 94.6693 151.078 94.6693 141.605V119.551C94.6693 109.98 97.1361 102.382 102.07 96.7574C107.004 91.133 113.565 88.3208 121.755 88.3208C128.465 88.3208 133.794 90.245 137.741 94.0932C141.687 97.8429 143.661 103.023 143.661 109.634L139.517 105.342H143.809L143.217 85.9526V63.1589H161.718V171.207H143.661V155.666H139.517L143.661 151.374C143.661 157.985 141.687 163.214 137.741 167.063C133.794 170.812 128.465 172.687 121.755 172.687ZM128.268 156.702C133.004 156.702 136.655 155.321 139.221 152.558C141.885 149.696 143.217 145.749 143.217 140.717V120.291C143.217 115.259 141.885 111.361 139.221 108.598C136.655 105.737 133.004 104.306 128.268 104.306C123.531 104.306 119.831 105.687 117.167 108.45C114.503 111.213 113.171 115.16 113.171 120.291V140.717C113.171 145.848 114.503 149.795 117.167 152.558C119.831 155.321 123.531 156.702 128.268 156.702ZM198.959 171.207V115.555H176.61V98.8296H198.959V86.5447C198.959 79.4401 201.327 73.7664 206.064 69.5234C210.8 65.2804 217.066 63.1589 224.861 63.1589H248.691V79.4402H225.305C222.937 79.4402 221.013 80.1309 219.533 81.5123C218.151 82.7951 217.461 84.5712 217.461 86.8407V98.8296H248.691V115.555H217.461V171.207H198.959ZM264.174 171.207V154.334H292.592V106.526H267.875V89.8009H310.354V154.334H335.516V171.207H264.174ZM394.07 171.207C388.742 171.207 384.055 170.122 380.009 167.951C376.062 165.78 372.954 162.721 370.685 158.774C368.415 154.728 367.28 150.091 367.28 144.861V79.8842H341.23V63.1589H385.782V144.861C385.782 147.821 386.62 150.189 388.298 151.966C390.074 153.643 392.442 154.482 395.402 154.482H419.972V171.207H394.07ZM466.094 172.687C459.187 172.687 453.168 171.355 448.037 168.691C442.905 166.027 438.909 162.326 436.048 157.59C433.285 152.755 431.903 147.131 431.903 140.717V120.291C431.903 113.877 433.285 108.302 436.048 103.566C438.909 98.7309 442.905 94.9813 448.037 92.3171C453.168 89.6529 459.187 88.3208 466.094 88.3208C472.902 88.3208 478.823 89.6529 483.855 92.3171C488.986 94.9813 492.933 98.7309 495.696 103.566C498.558 108.302 499.988 113.877 499.988 120.291V134.944H449.813V140.717C449.813 146.44 451.194 150.782 453.957 153.742C456.72 156.603 460.815 158.034 466.242 158.034C470.386 158.034 473.741 157.343 476.307 155.962C478.872 154.482 480.5 152.36 481.191 149.597H499.396C498.015 156.603 494.265 162.228 488.148 166.471C482.128 170.615 474.777 172.687 466.094 172.687ZM482.079 124.584V120.143C482.079 114.519 480.747 110.226 478.083 107.266C475.419 104.207 471.422 102.678 466.094 102.678C460.765 102.678 456.72 104.207 453.957 107.266C451.194 110.325 449.813 114.667 449.813 120.291V123.399L483.411 123.103L482.079 124.584Z" fill="currentColor"/>
+<g fill="#FF84EF">
+<circle cx="301.473" cy="65.53" r="12.15" fill="currentColor"/>
+<circle cx="528.15" cy="159.057" r="12.15"/>
+<g transform="translate(612 117.2)">
+<path d="M-9.25 -54H9.25V-30C9.25 -18 4.5 -12 4.5 0C4.5 12 9.25 18 9.25 30V54H-9.25V30C-9.25 18 -4.5 12 -4.5 0C-4.5 -12 -9.25 -18 -9.25 -30Z"/>
+<path d="M-9.25 -54H9.25V-30C9.25 -18 4.5 -12 4.5 0C4.5 12 9.25 18 9.25 30V54H-9.25V30C-9.25 18 -4.5 12 -4.5 0C-4.5 -12 -9.25 -18 -9.25 -30Z" transform="rotate(45)"/>
+<path d="M-9.25 -54H9.25V-30C9.25 -18 4.5 -12 4.5 0C4.5 12 9.25 18 9.25 30V54H-9.25V30C-9.25 18 -4.5 12 -4.5 0C-4.5 -12 -9.25 -18 -9.25 -30Z" transform="rotate(90)"/>
+<path d="M-9.25 -54H9.25V-30C9.25 -18 4.5 -12 4.5 0C4.5 12 9.25 18 9.25 30V54H-9.25V30C-9.25 18 -4.5 12 -4.5 0C-4.5 -12 -9.25 -18 -9.25 -30Z" transform="rotate(135)"/>
+</g>
+</g>
+</svg>
 {{if .Error}}
 <h1>This agent cannot be paired</h1>
 <p>{{.Error}}</p>
 <p class="note">Nothing was given to it. You can close this page.</p>
 {{else}}
 <h1>{{.Client}} asks to reach adfile on your machine</h1>
-<p>On that machine, in the directory of the project the agent is to reach, run:</p>
-<p class="command"><code>ad tunnel pair --code {{index .Code 0}}-{{index .Code 1}}</code></p>
+<p>Type this code at that machine:</p>
+<p class="code"><code>{{index .Code 0}}-{{index .Code 1}}</code><button id="copy" class="copy" type="button" aria-label="Copy the code"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="copy-ready"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></g><path class="copy-done" d="M20 6 9 17l-5-5"/></svg></button></p>
+<p class="note">Use it in <code>ad tunnel serve --pair-code {{index .Code 0}}-{{index .Code 1}}</code> or <code>ad tunnel pair --code {{index .Code 0}}-{{index .Code 1}}</code>, in the directory of the project the agent is to reach.</p>
 <p id="status" class="note">Waiting for the code. It is good for {{.Minutes}} minutes.</p>
-<p class="note">You will be asked there whether to let the agent in, and are then sent back to {{.RedirectHost}}. The agent is answered while <code>ad tunnel serve</code> runs in that directory; if you gave it a <code>--relay</code>, add the same to this command. If you did not start this, close the page: nothing happens without the code.</p>
+<p class="note">You will be asked there whether to let the agent in, and are then sent back to {{.RedirectHost}}. The agent is answered while <code>ad tunnel serve</code> runs; if you gave it a <code>--relay</code>, add the same to the command. If you did not start this, close the page: nothing happens without the code.</p>
 <script nonce="{{.Nonce}}">
 (function () {
   var id = {{.ID}};
@@ -46,6 +71,16 @@
       .catch(function () { setTimeout(ask, 3000); });
   }
   ask();
+  // The button copies the code and says so for a moment. A copy that is
+  // refused says nothing: the code is there to be selected.
+  var copy = document.getElementById("copy");
+  copy.addEventListener("click", function () {
+    if (!navigator.clipboard) return;
+    navigator.clipboard.writeText({{printf "%s-%s" (index .Code 0) (index .Code 1)}}).then(function () {
+      copy.classList.add("copied");
+      setTimeout(function () { copy.classList.remove("copied"); }, 1600);
+    }, function () {});
+  });
 })();
 </script>
 {{end}}

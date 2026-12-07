@@ -208,6 +208,9 @@ func (cfg *config) pair(ctx context.Context, req pairRequest) (*pairing, error) 
 	if err != nil {
 		return nil, pairError(addr.host, err)
 	}
+	// The name is the agent's own word, of a document of its own: it
+	// is shown and kept as a line of what can be printed.
+	agent.ClientName = agentName(agent.ClientName)
 	said := tunnelPairText{
 		Agent:    agent,
 		Host:     tunnel.AgentHost(agent.ClientID),
@@ -273,6 +276,7 @@ func (cfg *config) pair(ctx context.Context, req pairRequest) (*pairing, error) 
 	// grant this machine does not have.
 	id, err := req.Pairings.Add(addRequest{
 		ClientID: agent.ClientID,
+		Name:     agent.ClientName,
 	})
 	if err != nil {
 		return nil, err
@@ -291,6 +295,7 @@ func (cfg *config) pair(ctx context.Context, req pairRequest) (*pairing, error) 
 		_, err := grants.Add(addRequest{
 			ID:       id,
 			ClientID: agent.ClientID,
+			Name:     agent.ClientName,
 			Allow:    allowed(said.Apply),
 		})
 		if err != nil {

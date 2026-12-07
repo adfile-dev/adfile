@@ -13,7 +13,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/google/go-cmp/cmp"
 
-	"adfile.dev/adfile/internal/history"
+	"adfile.dev/adfile"
 )
 
 // TestRevisions holds that a revision is a commit that changed a file of
@@ -27,14 +27,14 @@ func TestRevisions(t *testing.T) {
 		// the repository's own.
 		sub string
 
-		req history.RevisionsRequest
+		req adfile.RevisionsRequest
 
 		// exp is the revisions, each by its message and files.
 		exp []revision
 	}{
 		{
 			name: "all of them",
-			req: history.RevisionsRequest{
+			req: adfile.RevisionsRequest{
 				Limit: 10,
 			},
 			exp: []revision{
@@ -52,7 +52,7 @@ func TestRevisions(t *testing.T) {
 		},
 		{
 			name: "those of a file",
-			req: history.RevisionsRequest{
+			req: adfile.RevisionsRequest{
 				Name:  "adfile.d/a.yaml",
 				Limit: 10,
 			},
@@ -66,7 +66,7 @@ func TestRevisions(t *testing.T) {
 		},
 		{
 			name: "no more than asked for",
-			req: history.RevisionsRequest{
+			req: adfile.RevisionsRequest{
 				Limit: 1,
 			},
 			exp: []revision{
@@ -80,7 +80,7 @@ func TestRevisions(t *testing.T) {
 		{
 			name: "a project in a directory of the repository",
 			sub:  "ads",
-			req: history.RevisionsRequest{
+			req: adfile.RevisionsRequest{
 				Limit: 10,
 			},
 			exp: []revision{
@@ -163,31 +163,31 @@ func TestRead(t *testing.T) {
 			name:     "a file the revision has not",
 			revision: "first",
 			file:     "adfile.d/a.yaml",
-			expErr:   history.ErrNoFile,
+			expErr:   adfile.ErrNoRevisionFile,
 		},
 		{
 			name:     "a file of the repository that is none of the project",
 			revision: "first",
 			file:     "notes.txt",
-			expErr:   history.ErrNoFile,
+			expErr:   adfile.ErrNoRevisionFile,
 		},
 		{
 			name:     "an id of no revision",
 			revision: strings.Repeat("0", 40),
 			file:     "adfile.yaml",
-			expErr:   history.ErrNoRevision,
+			expErr:   adfile.ErrNoRevision,
 		},
 		{
 			name:     "what is no id",
 			revision: "--output=/tmp/x",
 			file:     "adfile.yaml",
-			expErr:   history.ErrNoRevision,
+			expErr:   adfile.ErrNoRevision,
 		},
 		{
 			name:     "the name of a branch, which is no id",
 			revision: "master",
 			file:     "adfile.yaml",
-			expErr:   history.ErrNoRevision,
+			expErr:   adfile.ErrNoRevision,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -196,7 +196,7 @@ func TestRead(t *testing.T) {
 			if known, is := f.ids[id]; is {
 				id = known
 			}
-			act, err := f.history.Read(t.Context(), history.ReadRequest{
+			act, err := f.history.Read(t.Context(), adfile.ReadRevisionRequest{
 				Revision: id,
 				Name:     test.file,
 			})
@@ -292,8 +292,8 @@ func TestOpen(t *testing.T) {
 		Dir:   t.TempDir(),
 		Match: isFile,
 	})
-	if !errors.Is(err, history.ErrNone) {
-		t.Errorf("error: %v; want %v", err, history.ErrNone)
+	if !errors.Is(err, adfile.ErrNoHistory) {
+		t.Errorf("error: %v; want %v", err, adfile.ErrNoHistory)
 	}
 
 	dir := t.TempDir()
@@ -310,7 +310,7 @@ func TestOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	revisions, err := h.Revisions(t.Context(), history.RevisionsRequest{
+	revisions, err := h.Revisions(t.Context(), adfile.RevisionsRequest{
 		Limit: 10,
 	})
 	if err != nil || len(revisions) != 0 {
@@ -345,10 +345,10 @@ func TestSave(t *testing.T) {
 		remove []string
 		stage  string
 
-		req history.SaveRequest
+		req adfile.SaveRevisionRequest
 
 		// exp is the files of the revision, and expErr what saving
-		// fails with: [history.ErrUnchanged], or any error where
+		// fails with: [adfile.ErrRevisionUnchanged], or any error where
 		// expRefused.
 		exp        []string
 		expErr     error
@@ -384,14 +384,14 @@ func TestSave(t *testing.T) {
 				"adfile.yaml":     "three\n",
 				"assets/logo.png": "a logo\n",
 			},
-			req: history.SaveRequest{
+			req: adfile.SaveRevisionRequest{
 				Also: []string{"assets/logo.png"},
 			},
 			exp: []string{"adfile.yaml"},
 		},
 		{
 			name:   "nothing that differs",
-			expErr: history.ErrUnchanged,
+			expErr: adfile.ErrRevisionUnchanged,
 		},
 		{
 			name: "something else is staged",

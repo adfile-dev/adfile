@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -40,6 +41,13 @@ type grant struct {
 	// it is in.
 	clientID string
 
+	// name is what the agent calls itself in that document, as it was
+	// at the pairing. It is the agent's own word, and so is shown with
+	// the client id and never in place of it. It is optional.
+	//
+	// Zero means it gave none.
+	name string
+
 	// allow are the tools the agent may call of those that are not
 	// every agent's ([gatedTools]), by their names, in order: a person
 	// is asked of each for each project. The machine's grant has none.
@@ -49,6 +57,38 @@ type grant struct {
 // allows reports whether the grant may call a tool.
 func (g grant) allows(tool string) bool {
 	return !gatedTools[tool] || slices.Contains(g.allow, tool)
+}
+
+// agent returns the agent of the grant as a person is told of it: its
+// name where it has one, and its client id.
+func (g grant) agent() string {
+	if g.name == "" {
+		return g.clientID
+	}
+	return g.name + " (" + g.clientID + ")"
+}
+
+// agentNameLen is how long a name of an agent is kept, in characters.
+const agentNameLen = 64
+
+// agentName returns the name an agent gave as it is kept and shown: a
+// line of what can be printed, as the name is from a document of the
+// agent's and is written to a terminal.
+func agentName(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsSpace(r):
+			return ' '
+		case !unicode.IsPrint(r):
+			return -1
+		}
+		return r
+	}, s)
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > agentNameLen {
+		s = strings.TrimSpace(string(r[:agentNameLen]))
+	}
+	return s
 }
 
 // gatedTools are the tools an agent that was let in to a project may
@@ -80,6 +120,12 @@ type grantsDocument struct {
 type grantDocument struct {
 	// Client is the agent's client id.
 	Client string `yaml:"client"`
+
+	// Name is what the agent called itself at the pairing. It is
+	// optional.
+	//
+	// Zero means it gave no name.
+	Name string `yaml:"name,omitempty"`
 
 	// Allow are the names of the tools the grant may call beside those
 	// every agent may. It is optional.
@@ -208,6 +254,7 @@ func (g *grants) load() error {
 		list = append(list, grant{
 			id:       id,
 			clientID: x.Client,
+			name:     agentName(x.Name),
 			allow:    slices.Compact(allow),
 		})
 	}
@@ -274,6 +321,11 @@ type addRequest struct {
 	// ClientID is the agent's.
 	ClientID string
 
+	// Name is what the agent calls itself. It is optional.
+	//
+	// Zero means it gave no name.
+	Name string
+
 	// Allow are the tools the agent may call of [gatedTools]. It is
 	// optional.
 	//
@@ -297,6 +349,7 @@ func (g *grants) Add(req addRequest) (string, error) {
 	x := grant{
 		id:       req.ID,
 		clientID: clientID,
+		name:     agentName(req.Name),
 		allow:    slices.Sorted(slices.Values(req.Allow)),
 	}
 	if x.id == "" {
@@ -359,6 +412,7 @@ func (g *grants) save(list []grant) error {
 	for _, x := range list {
 		doc.Grants[x.id] = grantDocument{
 			Client: x.clientID,
+			Name:   x.name,
 			Allow:  x.allow,
 		}
 	}

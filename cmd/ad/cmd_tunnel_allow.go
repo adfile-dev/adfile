@@ -16,8 +16,9 @@ import (
 // tunnelAllowText is what cmd_tunnel_allow_ask.txt is filled with: an
 // agent that is paired, and the project it is let in to.
 type tunnelAllowText struct {
-	// ClientID is the agent's, which is all that is kept of it.
-	ClientID string
+	// Agent is the agent as its grant has it: its name, where it gave
+	// one, and its client id.
+	Agent string
 
 	// Project is the project's directory.
 	Project string
@@ -91,14 +92,14 @@ func (c *tunnelAllowCommand) Run(ctx context.Context, args []string) error {
 		if in && old.allows(applyTool) {
 			fmt.Fprintf(cfg.stderr,
 				"%s is let in to the project in %s already, and may apply the plan.\n",
-				g.clientID, grants.dir,
+				g.agent(), grants.dir,
 			)
 			continue
 		}
 		said := tunnelAllowText{
-			ClientID: g.clientID,
-			Project:  grants.dir,
-			In:       in,
+			Agent:   g.agent(),
+			Project: grants.dir,
+			In:      in,
 		}
 		err := render(cfg.stderr, renderRequest{
 			Name: "cmd_tunnel_allow_ask.txt",
@@ -143,6 +144,7 @@ func (c *tunnelAllowCommand) Run(ctx context.Context, args []string) error {
 		_, err = grants.Add(addRequest{
 			ID:       g.id,
 			ClientID: g.clientID,
+			Name:     g.name,
 			Allow:    allowed(apply),
 		})
 		if err != nil {
@@ -154,7 +156,7 @@ func (c *tunnelAllowCommand) Run(ctx context.Context, args []string) error {
 		}
 		fmt.Fprintf(cfg.stderr,
 			"Let %s in to the project in %s. %s\n",
-			g.clientID, grants.dir, may,
+			g.agent(), grants.dir, may,
 		)
 	}
 	return nil

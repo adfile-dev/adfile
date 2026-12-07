@@ -77,7 +77,7 @@ func TestTunnelServe(t *testing.T) {
 // may do in each.
 func TestTunnelServeProjects(t *testing.T) {
 	const (
-		pairings = "g1=https://agent.example/client.json" +
+		pairings = "g1=Agent@https://agent.example/client.json" +
 			" g2=https://other.example/client.json" +
 			" g4=https://nowhere.example/client.json"
 		one = "g1=https://agent.example/client.json" + mayApply
@@ -103,7 +103,7 @@ func TestTunnelServeProjects(t *testing.T) {
 			tool:      "list_projects",
 			arguments: `{}`,
 			expStatus: http.StatusOK,
-			exp: `{"agent":"https://agent.example/client.json","projects":[` +
+			exp: `{"projects":[` +
 				`{"project":"one","profile":"default","accounts":[],"revisions":false,"apply":true}]}` + "\n",
 		},
 		{
@@ -112,7 +112,7 @@ func TestTunnelServeProjects(t *testing.T) {
 			tool:      "list_projects",
 			arguments: `{}`,
 			expStatus: http.StatusOK,
-			exp: `{"agent":"https://other.example/client.json","projects":[` +
+			exp: `{"projects":[` +
 				`{"project":"two","profile":"default","accounts":[],"revisions":false,"apply":false}]}` + "\n",
 		},
 		{
@@ -162,9 +162,9 @@ func TestTunnelServeProjects(t *testing.T) {
 			arguments: `{}`,
 			expStatus: http.StatusOK,
 			exp: "This agent is let in to no project that is served now. The" +
-				" user lets it in by running `ad tunnel allow` with the" +
-				" agent's host in the project's directory, and serves" +
-				" the project with `ad tunnel serve`.",
+				" user lets it in by running this in the project's" +
+				" directory:\n\n  ad tunnel allow nowhere.example\n\n" +
+				"and serves the project with `ad tunnel serve`.",
 			expError: true,
 		},
 		{
@@ -393,7 +393,7 @@ func TestTunnelURL(t *testing.T) {
 func TestTunnelForget(t *testing.T) {
 	const (
 		claude  = "one=https://claude.ai/oauth/client.json"
-		chatgpt = "two=https://chatgpt.com/oauth/client.json"
+		chatgpt = "two=ChatGPT@https://chatgpt.com/oauth/client.json"
 		other   = "zed=https://agent.example/client.json"
 	)
 	for _, test := range []struct {
@@ -418,7 +418,7 @@ func TestTunnelForget(t *testing.T) {
 			name:  "the pairing, with --all",
 			all:   true,
 			hosts: []string{"chatgpt.com"},
-			expStderr: "Forgot https://chatgpt.com/oauth/client.json," +
+			expStderr: "Forgot ChatGPT (https://chatgpt.com/oauth/client.json)," +
 				" which was paired with this machine.\n",
 			expGrants:   claude,
 			expPairings: claude + " " + other,
@@ -444,7 +444,7 @@ func TestTunnelForget(t *testing.T) {
 		{
 			name:      "an agent by its host",
 			hosts:     []string{"chatgpt.com"},
-			expStderr: "Forgot https://chatgpt.com/oauth/client.json.\n",
+			expStderr: "Forgot ChatGPT (https://chatgpt.com/oauth/client.json).\n",
 			expGrants: claude,
 		},
 		{
@@ -457,13 +457,13 @@ func TestTunnelForget(t *testing.T) {
 			name:  "two hosts",
 			hosts: []string{"claude.ai", "ChatGPT.com"},
 			expStderr: "Forgot https://claude.ai/oauth/client.json.\n" +
-				"Forgot https://chatgpt.com/oauth/client.json.\n",
+				"Forgot ChatGPT (https://chatgpt.com/oauth/client.json).\n",
 		},
 		{
 			name:  "all",
 			hosts: []string{"*"},
 			expStderr: "Forgot https://claude.ai/oauth/client.json.\n" +
-				"Forgot https://chatgpt.com/oauth/client.json.\n",
+				"Forgot ChatGPT (https://chatgpt.com/oauth/client.json).\n",
 		},
 		{
 			name:      "a word that is no host",
@@ -540,7 +540,7 @@ func TestTunnelForget(t *testing.T) {
 func TestTunnelAllow(t *testing.T) {
 	const (
 		claude  = "one=https://claude.ai/oauth/client.json"
-		chatgpt = "two=https://chatgpt.com/oauth/client.json"
+		chatgpt = "two=ChatGPT@https://chatgpt.com/oauth/client.json"
 	)
 	const (
 		ask = "\n" +
@@ -631,6 +631,14 @@ func TestTunnelAllow(t *testing.T) {
 			expStderr: "https://claude.ai/oauth/client.json is let in to the project" +
 				" in <dir> already, and may apply the plan.\n",
 			expGrants: claude + mayApply,
+		},
+		{
+			name:   "an agent that gave a name, by the name and its id",
+			hosts:  []string{"chatgpt.com"},
+			grants: chatgpt + mayApply,
+			expStderr: "ChatGPT (https://chatgpt.com/oauth/client.json) is let in to" +
+				" the project in <dir> already, and may apply the plan.\n",
+			expGrants: chatgpt + mayApply,
 		},
 		{
 			name:    "an agent that is not paired",
@@ -1016,7 +1024,7 @@ func TestTunnelPair(t *testing.T) {
 			// for it, and in a directory git leaves alone.
 			var expGrant string
 			if test.expGrant {
-				expGrant = "https://agent.example/client.json"
+				expGrant = "Agent@https://agent.example/client.json"
 				ignore, err := os.ReadFile(filepath.Join(dir, ".adfile", ".gitignore"))
 				if act, exp := string(ignore), "*\n"; err != nil || act != exp {
 					t.Errorf(".gitignore: %q, %v; want %q", act, err, exp)
@@ -1033,7 +1041,7 @@ func TestTunnelPair(t *testing.T) {
 			// nothing of what the agent may do in a project.
 			var expPairing string
 			if test.expGrant {
-				expPairing = grantID + "=https://agent.example/client.json"
+				expPairing = grantID + "=Agent@https://agent.example/client.json"
 			}
 			if act := pairingsOf(t, out.machine); act != expPairing {
 				t.Errorf("pairing: %q; want %q", act, expPairing)
@@ -1291,7 +1299,7 @@ func TestTunnelServeProfiles(t *testing.T) {
 }
 
 var (
-	pairingCode = regexp.MustCompile(`ad tunnel pair --code ([A-Z0-9]{4})-([A-Z0-9]{4})<`)
+	pairingCode = regexp.MustCompile(`<p class="code"><code>([A-Z0-9]{4})-([A-Z0-9]{4})<`)
 	pairingID   = regexp.MustCompile(`var id = "([A-Z0-9]+)"`)
 )
 
@@ -1348,6 +1356,7 @@ type grantsDoc struct {
 // the tools it may call beside those every agent may.
 type grantDoc struct {
 	Client string   `yaml:"client"`
+	Name   string   `yaml:"name,omitempty"`
 	Allow  []string `yaml:"allow,omitempty"`
 }
 
@@ -1359,7 +1368,8 @@ const zeroKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 const mayApply = "+apply"
 
 // writeGrants writes a project's file of grants: each an id and a
-// client id with = between, and a space between two.
+// client id with = between, and a space between two. An agent that
+// has a name has it before its client id, with @ between.
 func writeGrants(t *testing.T, dir, grants string) {
 	t.Helper()
 	writeGrantsFile(t, filepath.Join(dir, ".adfile", "tunnel.yaml"), grants)
@@ -1375,8 +1385,13 @@ func writeGrantsFile(t *testing.T, path, grants string) {
 	for s := range strings.FieldsSeq(grants) {
 		id, clientID, _ := strings.Cut(s, "=")
 		clientID, apply := strings.CutSuffix(clientID, mayApply)
+		var name string
+		if before, after, ok := strings.Cut(clientID, "@"); ok {
+			name, clientID = before, after
+		}
 		grant := grantDoc{
 			Client: clientID,
+			Name:   name,
 		}
 		if apply {
 			grant.Allow = []string{"apply"}
@@ -1425,7 +1440,11 @@ func grantsIn(t *testing.T, path string) string {
 	}
 	var grants []string
 	for _, id := range slices.Sorted(maps.Keys(doc.Grants)) {
-		grant := id + "=" + doc.Grants[id].Client
+		grant := id + "="
+		if name := doc.Grants[id].Name; name != "" {
+			grant += name + "@"
+		}
+		grant += doc.Grants[id].Client
 		if slices.Contains(doc.Grants[id].Allow, "apply") {
 			grant += mayApply
 		}
