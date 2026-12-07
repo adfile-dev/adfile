@@ -5,7 +5,9 @@ shows what differs from the live accounts, and `ad apply` makes the
 accounts what the file says.
 
 It manages Google Ads Search campaigns, Reddit Ads campaigns with text
-and image ads, and OpenAI Ads campaigns with the cards ChatGPT shows. See [TODO.md](../TODO.md) for what it does not do.
+and image ads, and OpenAI Ads campaigns with the cards ChatGPT shows.
+[TODO.md](../TODO.md) has what it does not do. You work with it at a
+terminal, or [through an agent](#with-an-agent).
 
 ## Install
 
@@ -164,13 +166,20 @@ Edit the configuration, then:
     ad apply
 
 It prints the same plan, asks, has Google check the changes without making
-them, and then makes all of them or none. Reddit offers neither: its changes
-are made one at a time, and the first that fails stops the rest, with the
-ones before it made.
+them, and then makes all of them or none. Reddit and OpenAI offer neither:
+their changes are made one at a time, and the first that fails stops the
+rest, with the ones before it made. A plan that removes something is
+confirmed by typing a word, and not with a key.
+
+After a plan with changes, `ad plan` also says a command that applies
+that plan and no other, `ad apply --plan-id <id>`: it makes nothing if
+the plan reads otherwise by then.
 
 ## The configuration
 
 ```yaml
+name: acme
+
 accounts:
   main:
     google: { customer_id: "1234567890" }
@@ -254,6 +263,81 @@ name that is not there is an error, with its line.
 - **Some fields cannot be changed in place**, such as a campaign's type. The
   plan says so, and apply leaves them.
 
+## With an agent
+
+`ad` serves an agent over the Model Context Protocol. The agent is given
+tools to list the projects and the accounts, to read, write and edit the
+configuration's files, to show the plan and the statistics and, where
+the project is kept in git, to list the commits that changed those files
+and read a file as one had it.
+
+One more tool, `apply`, changes an account, and is refused unless you
+allowed it. It makes the plan the agent was shown and no other, with
+what that plan removes, and on request saves what it applied as a
+commit.
+
+An agent that runs commands itself needs none of this: it can work with
+`ad` as you do, and [SKILL.md](../SKILL.md) tells it how.
+
+### An agent on this machine
+
+    ad mcp --listen 127.0.0.1:7777
+
+You start it, type the passphrase once and leave it running. Give the
+agent the address `http://127.0.0.1:7777/mcp` and the header the command
+prints, `Authorization: Bearer <token>`. The token is a secret and is
+new at every run; set `ADFILE_MCP_TOKEN` for one that stays the same.
+Only an address of this machine is listened on.
+
+Without `--listen`, `ad mcp` is a server on standard input and output,
+which the agent starts itself. It asks nothing there, so that is for
+settings encrypted to a key file; with a passphrase it needs
+`ADFILE_PASSPHRASE` in the agent's environment.
+
+- `--allow-apply` lets the agent apply.
+- `--projects clients/acme,'clients/*'` serves several projects at
+  once. The agent names the one it means by the name its `adfile.yaml`
+  says, and each is worked on with its own profile.
+
+### An agent elsewhere
+
+A chat on the web reaches only a public address, so `ad` dials out to a
+relay and the agent talks to the relay. Your credentials stay on your
+machine. The relay passes on what the tools are asked and what they
+answer, and nothing reaches the machine while the command does not run.
+
+1. Print the address of this machine at the relay, and add it to the
+   agent as a connector:
+
+       ad tunnel url
+
+2. The agent sends you to the relay's page, which shows a pairing code.
+3. In the project's directory, let the agent in and serve:
+
+       ad tunnel serve --pair-code <code>
+
+   It names the agent and asks whether to let it in, and then, of its
+   own, whether the agent may apply, which takes a phrase to type.
+
+It serves until it is stopped, and stopping it is the off switch. After
+that, `ad tunnel serve` is all there is to run: the pairing is kept.
+
+- `ad tunnel pair --code <code>` pairs an agent from another terminal,
+  with a tunnel running or with none.
+- `ad tunnel allow <host>` lets an agent that is paired in to another
+  project, with the connector it has: `ad tunnel allow claude.ai`, run
+  in that project.
+- `ad tunnel forget <host>` takes a project back, and with `--all` the
+  pairing.
+- `--projects` serves several projects, as with `ad mcp`. The passphrase
+  of each profile is asked for when the command starts.
+- `--relay https://relay.example` names another relay than
+  `relay.adfile.dev`: anyone may run one, with `adrelay`.
+
+The machine is known to a relay by a key, made the first time and kept
+in `~/.config/adfile/tunnel.key`, a file only you read.
+[tunnel.md](tunnel.md) has the design.
+
 ## Commands
 
 | Command | What it does |
@@ -269,8 +353,13 @@ name that is not there is an error, with its line.
 | `ad fix` | Rewrites the configuration to say the same in fewer words: countries and languages that every campaign has are written once in `defaults`, a UTM parameter that all the ads of a campaign or a group share is written there once, and ads or groups that are the same become one, with the lock told the new name. It shows what it changes and asks; `--yes` does not ask. No platform is read, and no other line of a file is changed. |
 | `ad stats` | Shows impressions, clicks, cost and conversions of every platform, a row for each campaign; `--by group` or `--by ad` for those. The last 30 days, or from `--since` up to `--until`: each a time ago (`2d`, `36h`), a day (`2026-11-01`), a day and a time, or `now`, `today`, `yesterday`, in your time zone unless `--utc`. `--since yesterday --until today` is the day before this one. `--platform reddit` asks that platform and no other. `-o table\|text\|json\|csv`, `--columns`, `--template`. |
 | `ad accounts` | Lists the accounts your credentials reach on every platform that has credentials: the id and name of each, and its name in the configuration where it has one. It needs no configuration and changes nothing. `--platform`, `-o table\|text\|json\|csv`, `--columns`, `--template`. |
-| `ad mcp` | Serves an agent on this machine over the Model Context Protocol, on standard input and output: tools to read and write the configuration's files, show the plan and show the statistics, and, where the project is kept in git, to list the commits that changed those files and read a file as one had it. One more, `apply`, makes the plan the agent was shown in the accounts, and is refused unless you start the command with `--allow-apply`; it removes what the plan removes, as `ad apply` does, and on request saves what it applied as a commit. Started by an agent it asks nothing, so an encrypted settings file needs `ADFILE_PASSPHRASE`; run by hand at a terminal it asks for the passphrase. With `--listen 127.0.0.1:7777` (`-l`) you start it yourself, type the passphrase once, and agents on this machine connect to `http://127.0.0.1:7777/mcp` with the header it prints, `Authorization: Bearer <token>`; set `ADFILE_MCP_TOKEN` for a token that stays the same between runs. Given directories, `ad mcp --projects clients/acme,clients/zen` or `ad mcp --projects 'clients/*'`, it serves the projects in them at once: the agent names the one it means by its name, which its `adfile.yaml` says, and each is worked on with its own profile. |
-| `ad tunnel serve` | Serves the same tools to agents elsewhere, through a relay it dials, until it is stopped, and prints the address to add to an agent as a connector: one address for this machine, whatever the projects and the profiles they are worked on with. The machine's key is made the first time, in `~/.config/adfile/tunnel.key`, a file only you read. Each project is served with its own profile, and the passphrase of each is asked for when the command starts. `ad tunnel url` prints that address with nothing served, so you can add the connector first and then run `ad tunnel serve --pair-code <code>` once. It takes `--projects` as `ad mcp` does. `ad tunnel pair --code <code>`, with the code the relay's page shows, lets an agent in to the project it is run in; `ad tunnel allow <host>` lets an agent that is paired in to another project, with the connector it has; `ad tunnel forget <host>` takes a project back, and with `--all` the pairing. |
+| `ad mcp` | Serves an agent on this machine, on standard input and output, or over HTTP with `--listen <address>` (`-l`). `--allow-apply` lets it apply, `--projects` serves several projects, `--log-level` says how much it logs. |
+| `ad tunnel serve` | Serves the same tools to an agent elsewhere, through a relay, until it is stopped. `--pair-code <code>` lets an agent in first; `--projects` as `ad mcp`; `--relay` names another relay. |
+| `ad tunnel url` | Prints the address to add to an agent as a connector, with nothing served. |
+| `ad tunnel pair --code <code>` | Lets the agent the relay's page shows the code for in to the project it is run in. |
+| `ad tunnel allow <host>...` | Lets agents that are paired in to another project. |
+| `ad tunnel forget <host>...` | Takes a project back from the agents at the hosts, and with `--all` their pairing. |
+| `ad version` | Prints the version. |
 
 Every command works in the project of the current directory, or in the
 one `-C <directory>` (`--dir`) names before the command:

@@ -154,4 +154,4 @@ asked: it is the person's to add, and to be told what it means first.
 **An agent elsewhere**, as a chat on the web: `ad tunnel serve`, which
 dials a relay and prints the address to add as a connector, the agent
 let in by a pairing the person confirms. `ad tunnel help serve` and the
-guide's "Commands" section have the steps.
+guide's "With an agent" section have the steps.
