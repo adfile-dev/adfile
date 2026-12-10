@@ -93,6 +93,11 @@ func TestTunnelServeProjects(t *testing.T) {
 		tool      string
 		arguments string
 
+		// list has the agent ask for the tools in place of calling
+		// one: the answer is then their names, in order, with spaces
+		// between.
+		list bool
+
 		expStatus int
 		exp       string
 		expError  bool
@@ -168,6 +173,51 @@ func TestTunnelServeProjects(t *testing.T) {
 			expError: true,
 		},
 		{
+			// The tools are listed as they are on this machine: the
+			// tunnel takes none out, and says of one that is not
+			// allowed when it is called.
+			name:      "the tools an agent is told of",
+			grant:     "g2",
+			list:      true,
+			expStatus: http.StatusOK,
+			exp: "apply edit_file list_accounts list_files list_projects" +
+				" list_revisions plan read_file schema stats write_file",
+		},
+		{
+			// The schema is of no project, and takes none.
+			name:      "the schema of a value",
+			grant:     "g1",
+			tool:      "schema",
+			arguments: `{"path":"defaults.geo"}`,
+			expStatus: http.StatusOK,
+			exp: `{"type":"array","items":{"type":"string","pattern":"^[A-Za-z]{2}$"},` +
+				`"$schema":"https://json-schema.org/draft/2020-12/schema",` +
+				`"description":"Countries to target, each by its two letters of ISO 3166-1.` +
+				` A campaign's replace the defaults' whole, and an empty list leaves the platform's as they are."}` + "\n",
+		},
+		{
+			// It says nothing of a project, so it is also an agent's
+			// that was let in to none.
+			name:      "the schema, for an agent that was let in to no project",
+			grant:     "g4",
+			tool:      "schema",
+			arguments: `{"path":"defaults.geo"}`,
+			expStatus: http.StatusOK,
+			exp: `{"type":"array","items":{"type":"string","pattern":"^[A-Za-z]{2}$"},` +
+				`"$schema":"https://json-schema.org/draft/2020-12/schema",` +
+				`"description":"Countries to target, each by its two letters of ISO 3166-1.` +
+				` A campaign's replace the defaults' whole, and an empty list leaves the platform's as they are."}` + "\n",
+		},
+		{
+			name:      "the schema of a value there is not",
+			grant:     "g1",
+			tool:      "schema",
+			arguments: `{"path":"nope"}`,
+			expStatus: http.StatusOK,
+			exp:       "--path: nope: no such field: the file has accounts, ads, assets, campaigns, defaults, groups, name",
+			expError:  true,
+		},
+		{
 			name:      "a grant a project keeps and the profile does not",
 			grant:     "g3",
 			tool:      "list_files",
@@ -211,6 +261,11 @@ func TestTunnelServeProjects(t *testing.T) {
 					`"io.modelcontextprotocol/clientCapabilities":{}}}}`,
 				test.tool, test.arguments,
 			)
+			if test.list {
+				body = `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{` +
+					`"io.modelcontextprotocol/protocolVersion":"2026-07-28",` +
+					`"io.modelcontextprotocol/clientCapabilities":{}}}}`
+			}
 			type answer struct {
 				status int
 				text   string
@@ -241,7 +296,13 @@ func TestTunnelServeProjects(t *testing.T) {
 								Text string `json:"text"`
 							} `json:"content"`
 							IsError bool `json:"isError"`
+							Tools   []struct {
+								Name string `json:"name"`
+							} `json:"tools"`
 						} `json:"result"`
+						Error struct {
+							Message string `json:"message"`
+						} `json:"error"`
 					}
 					json.NewDecoder(res.Body).Decode(&said)
 					res.Body.Close()
@@ -251,6 +312,19 @@ func TestTunnelServeProjects(t *testing.T) {
 					}
 					if len(said.Result.Content) > 0 {
 						a.text = said.Result.Content[0].Text
+					}
+					if test.list {
+						var names []string
+						for _, tool := range said.Result.Tools {
+							names = append(names, tool.Name)
+						}
+						slices.Sort(names)
+						a.text = strings.Join(names, " ")
+					}
+					// Where there is no result, the answer is the
+					// error of the protocol.
+					if a.text == "" {
+						a.text = said.Error.Message
 					}
 					// A tunnel that is not there yet is said so by the
 					// relay, as a tool that failed.
