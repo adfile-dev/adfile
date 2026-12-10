@@ -17,9 +17,15 @@ func TestDecode(t *testing.T) {
 
 		exp    adfile.Config
 		expErr string
+
+		// unquoted says that the file writes a text as a number, which
+		// is read as the text and which the schema of a file, the one
+		// thing it is stricter in, wants quoted.
+		unquoted bool
 	}{
 		{
-			name: "a configuration as a person writes it",
+			name:     "a configuration as a person writes it",
+			unquoted: true,
 			yaml: `
 campaigns:
   launch:
@@ -97,8 +103,9 @@ ads:
 		{
 			// A name that reads as a number is text all the same,
 			// and is written so again.
-			name: "the project's name",
-			yaml: "name: 2026\n",
+			name:     "the project's name",
+			unquoted: true,
+			yaml:     "name: 2026\n",
 			exp: adfile.Config{
 				Name: "2026",
 			},
@@ -303,6 +310,11 @@ ads:
 			}
 			if actErr != test.expErr {
 				t.Fatalf("error: %q; want %q", actErr, test.expErr)
+			}
+			// The schema of a file takes what is read and no other.
+			valid := validates(t, JSONSchema(testSchemas), test.yaml)
+			if exp := test.expErr == "" && !test.unquoted; valid != exp {
+				t.Errorf("the schema takes it: %t; want %t", valid, exp)
 			}
 			if test.expErr != "" {
 				return

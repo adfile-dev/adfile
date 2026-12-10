@@ -246,6 +246,20 @@ ads:
 The file is read strictly: an unknown field, a value of the wrong kind or a
 name that is not there is an error, with its line.
 
+Every field there is, as `negative_keywords` of a Google campaign, is in
+the file's [JSON Schema](https://json-schema.org), which `ad schema`
+prints. An editor that reads JSON Schema completes and checks the files
+with it; with the YAML language server, which VS Code and others use,
+that is a file and a line at the top of each configuration file:
+
+    ad schema > adfile.schema.json
+
+    # yaml-language-server: $schema=adfile.schema.json
+
+In a file of `adfile.d` the path is `../adfile.schema.json`. The schema
+is of the version of `ad` that printed it, so print it again
+after an upgrade.
+
 ## What adfile changes, and what it leaves alone
 
 - **Only what the file says.** A field you did not write is never compared
@@ -266,7 +280,8 @@ name that is not there is an error, with its line.
 ## With an agent
 
 `ad` serves an agent over the Model Context Protocol. The agent is given
-tools to list the projects and the accounts, to read, write and edit the
+tools to list the projects and the accounts, to get the schema of the
+configuration, to read, write and edit the
 configuration's files, to show the plan and the statistics and, where
 the project is kept in git, to list the commits that changed those files
 and read a file as one had it.
@@ -353,6 +368,7 @@ in `~/.config/adfile/tunnel.key`, a file only you read.
 | `ad fix` | Rewrites the configuration to say the same in fewer words: countries and languages that every campaign has are written once in `defaults`, a UTM parameter that all the ads of a campaign or a group share is written there once, and ads or groups that are the same become one, with the lock told the new name. It shows what it changes and asks; `--yes` does not ask. No platform is read, and no other line of a file is changed. |
 | `ad stats` | Shows impressions, clicks, cost and conversions of every platform, a row for each campaign; `--by group` or `--by ad` for those. The last 30 days, or from `--since` up to `--until`: each a time ago (`2d`, `36h`), a day (`2026-11-01`), a day and a time, or `now`, `today`, `yesterday`, in your time zone unless `--utc`. `--since yesterday --until today` is the day before this one. `--platform reddit` asks that platform and no other. `-o table\|text\|json\|csv`, `--columns`, `--template`. |
 | `ad accounts` | Lists the accounts your credentials reach on every platform that has credentials: the id and name of each, and its name in the configuration where it has one. It needs no configuration and changes nothing. `--platform`, `-o table\|text\|json\|csv`, `--columns`, `--template`. |
+| `ad schema` | Prints the JSON Schema of a configuration file: every section and field, with its type, the words it is one of, whether it is required and what it means. It needs no project and no credentials. `--platform google` has that platform's blocks and no other; `--path campaigns.x.google.bidding` is the schema of that value alone, whatever name is in place of `x`; `--compact` (`-c`) prints it on one line. |
 | `ad mcp` | Serves an agent on this machine, on standard input and output, or over HTTP with `--listen <address>` (`-l`). `--allow-apply` lets it apply, `--projects` serves several projects, `--log-level` says how much it logs. |
 | `ad tunnel serve` | Serves the same tools to an agent elsewhere, through a relay, until it is stopped. `--pair-code <code>` lets an agent in first; `--projects` as `ad mcp`; `--relay` names another relay. |
 | `ad tunnel url` | Prints the address to add to an agent as a connector, with nothing served. |

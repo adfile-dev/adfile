@@ -38,13 +38,14 @@ func ad(kind, description string, fields ...adfile.Field) adfile.Schema {
 				Required:  true,
 				Immutable: true,
 				Schema: adfile.Schema{
-					Type:  adfile.TypeString,
-					Value: kind,
+					Type:        adfile.TypeString,
+					Description: "The ad's type.",
+					Value:       kind,
 				},
 			},
 			{
 				Name:   "paused",
-				Schema: boolSchema,
+				Schema: described(boolSchema, "Whether the ad is paused."),
 			},
 		},
 	}
@@ -110,19 +111,19 @@ var (
 				"A text ad Google puts together of the headlines and the descriptions it is given.",
 				adfile.Field{
 					Name:   "headlines",
-					Schema: textsSchema,
+					Schema: described(textsSchema, "The headlines, which Google picks from when it shows the ad."),
 				},
 				adfile.Field{
 					Name:   "descriptions",
-					Schema: textsSchema,
+					Schema: described(textsSchema, "The descriptions, which Google picks from when it shows the ad."),
 				},
 				adfile.Field{
 					Name:   "path1",
-					Schema: stringSchema,
+					Schema: described(stringSchema, "The first part of the text added to the URL the ad shows."),
 				},
 				adfile.Field{
 					Name:   "path2",
-					Schema: stringSchema,
+					Schema: described(stringSchema, "The second part of the text added to the URL the ad shows, which needs path1."),
 				},
 			),
 		},
@@ -167,7 +168,7 @@ var keywordsSchema = adfile.Schema{
 			{
 				Name:     "text",
 				Required: true,
-				Schema:   stringSchema,
+				Schema:   described(stringSchema, "The keyword's text: at most 80 characters and 10 words."),
 			},
 			{
 				Name:     "match",
@@ -176,7 +177,7 @@ var keywordsSchema = adfile.Schema{
 			},
 			{
 				Name:   "paused",
-				Schema: boolSchema,
+				Schema: described(boolSchema, "Whether the keyword is paused."),
 			},
 		},
 	},
@@ -204,23 +205,23 @@ var sitelinksSchema = adfile.Schema{
 			{
 				Name:     "text",
 				Required: true,
-				Schema:   stringSchema,
+				Schema:   described(stringSchema, "The link's text: 1 to 25 characters."),
 			},
 			{
 				Name:   "url",
-				Schema: stringSchema,
+				Schema: described(stringSchema, "The page the link leads to."),
 			},
 			{
 				Name:   "description1",
-				Schema: stringSchema,
+				Schema: described(stringSchema, "The first line under the link: 1 to 35 characters, and description2 is then written too."),
 			},
 			{
 				Name:   "description2",
-				Schema: stringSchema,
+				Schema: described(stringSchema, "The second line under the link: 1 to 35 characters, and description1 is then written too."),
 			},
 			{
 				Name:   "paused",
-				Schema: boolSchema,
+				Schema: described(boolSchema, "Whether the sitelink is paused."),
 			},
 		},
 	},
@@ -237,7 +238,7 @@ var textsSchema = adfile.Schema{
 			{
 				Name:     "text",
 				Required: true,
-				Schema:   stringSchema,
+				Schema:   described(stringSchema, "The text."),
 			},
 			{
 				Name:   "pin",
@@ -257,11 +258,11 @@ var calloutsSchema = adfile.Schema{
 			{
 				Name:     "text",
 				Required: true,
-				Schema:   stringSchema,
+				Schema:   described(stringSchema, "The callout's text: 1 to 25 characters."),
 			},
 			{
 				Name:   "paused",
-				Schema: boolSchema,
+				Schema: described(boolSchema, "Whether the callout is paused."),
 			},
 		},
 	},
@@ -281,11 +282,11 @@ var snippetsSchema = adfile.Schema{
 			{
 				Name:     "values",
 				Required: true,
-				Schema:   stringsSchema,
+				Schema:   described(stringsSchema, "The values listed under the header: 3 to 10 of them, each 1 to 25 characters."),
 			},
 			{
 				Name:   "paused",
-				Schema: boolSchema,
+				Schema: described(boolSchema, "Whether the snippet is paused."),
 			},
 		},
 	},
@@ -326,7 +327,7 @@ var schema = adfile.PlatformSchema{
 			},
 			{
 				Name:   "paused",
-				Schema: boolSchema,
+				Schema: described(boolSchema, "Whether the campaign is paused."),
 			},
 			{
 				Name:      "type",
@@ -341,7 +342,8 @@ var schema = adfile.PlatformSchema{
 			{
 				Name: "bidding",
 				Schema: adfile.Schema{
-					Type: adfile.TypeObject,
+					Type:        adfile.TypeObject,
+					Description: "How the campaign bids.",
 					Fields: []adfile.Field{
 						{
 							Name:     "strategy",
@@ -377,7 +379,7 @@ var schema = adfile.PlatformSchema{
 			},
 			{
 				Name:   "negative_keywords",
-				Schema: keywordsSchema,
+				Schema: described(keywordsSchema, "Keywords the campaign's ads are not shown for."),
 			},
 			{
 				Name:   "sitelinks",
@@ -410,7 +412,7 @@ var schema = adfile.PlatformSchema{
 			},
 			{
 				Name:   "excluded_locations",
-				Schema: locationsSchema,
+				Schema: described(locationsSchema, "Locations the campaign's ads are not shown in."),
 			},
 		},
 	},
@@ -423,7 +425,7 @@ var schema = adfile.PlatformSchema{
 			},
 			{
 				Name:   "paused",
-				Schema: boolSchema,
+				Schema: described(boolSchema, "Whether the ad group is paused."),
 			},
 			{
 				Name:   "cpc",
@@ -431,11 +433,11 @@ var schema = adfile.PlatformSchema{
 			},
 			{
 				Name:   "keywords",
-				Schema: keywordsSchema,
+				Schema: described(keywordsSchema, "Keywords the ad group's ads are shown for."),
 			},
 			{
 				Name:   "negative_keywords",
-				Schema: keywordsSchema,
+				Schema: described(keywordsSchema, "Keywords the ad group's ads are not shown for."),
 			},
 			{
 				Name:   "sitelinks",

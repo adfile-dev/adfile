@@ -102,8 +102,9 @@ var (
 						Required:  true,
 						Immutable: true,
 						Schema: adfile.Schema{
-							Type:  adfile.TypeString,
-							Value: "chat_card",
+							Type:        adfile.TypeString,
+							Description: "The ad's type.",
+							Value:       "chat_card",
 						},
 					},
 					{

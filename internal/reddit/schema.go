@@ -51,8 +51,9 @@ func adOf(kind, description string, fields ...adfile.Field) adfile.Schema {
 				Required:  true,
 				Immutable: true,
 				Schema: adfile.Schema{
-					Type:  adfile.TypeString,
-					Value: kind,
+					Type:        adfile.TypeString,
+					Description: "The type of post the ad shows.",
+					Value:       kind,
 				},
 			},
 			{

@@ -520,7 +520,9 @@ const instructions = "adfile manages ad campaigns declared in YAML: the" +
 	" configuration is adfile.yaml and the files of adfile.d, and" +
 	" adfile.lock has the ids of what the accounts already have. To change" +
 	" a campaign, read the file it is in, edit it or write it whole, and" +
-	" call plan to see what that would do to the accounts. Only apply changes" +
+	" call plan to see what that would do to the accounts. schema returns" +
+	" the JSON Schema of the files: every field they may have. Only" +
+	" apply changes" +
 	" an account, and only where a person allowed this agent to: show" +
 	" the person the plan and have their word before calling it. Where" +
 	" it is not allowed, a person runs `ad apply`. Several projects may" +
@@ -678,6 +680,31 @@ func (sv *served) server() *mcp.Server {
 		},
 		sv.listProjects,
 	)
+	mcp.AddTool(s,
+		&mcp.Tool{
+			Name:  "schema",
+			Title: "Schema",
+			Description: "Returns the JSON Schema (draft 2020-12) of a" +
+				" configuration file: every section and field that" +
+				" the main configuration file and the files of its" +
+				" drop-in directory may have, with its type, allowed" +
+				" values, whether it is required, and a description." +
+				" Each platform's blocks are under $defs, for example" +
+				" google.campaign. Three keywords are adfile's own:" +
+				" x-immutable marks a field that cannot be changed" +
+				" once the object exists, x-computed one that the" +
+				" platform fills in, and x-asset a string that names" +
+				" an asset; readOnly marks a field that is never sent" +
+				" to the platform. With path, only the schema of the" +
+				" value at that path is returned, which is much" +
+				" shorter. The configuration is read strictly" +
+				" and an unknown field is an error, so call this" +
+				" before writing a field that the files do not" +
+				" already have. It reads no file and no account.",
+			Annotations: readFiles,
+		},
+		sv.schema,
+	)
 	// The past of the files is a tool wherever the project is, also
 	// where none is kept, and says so there when it is called: the tools
 	// are the same on every machine, which those that list an agent's
@@ -821,6 +848,11 @@ type (
 
 	listProjectsArguments struct{}
 
+	schemaArguments struct {
+		Platforms []string `json:"platforms,omitempty" jsonschema:"include the blocks of only these platforms: google, reddit or openai; by default every platform"`
+		Path      string   `json:"path,omitempty" jsonschema:"return only the schema of the value at this path in a configuration file, for example campaigns.x.google or groups.x.google.keywords[].match; any name stands for a campaign, group, ad, account or asset, and [] for the elements of a list; by default the whole file"`
+	}
+
 	applyArguments struct {
 		projectArgument
 
@@ -892,8 +924,13 @@ func (r ran) result() *mcp.CallToolResult {
 // as the command does. The error is of a flag that was not taken, and
 // not of the command.
 func (t *tools) runCommand(ctx context.Context, cmd func(*config) command, flags ...string) (ran, error) {
+	return runCommand(ctx, *t.config, cmd, flags...)
+}
+
+// runCommand runs a command with a configuration of its own and flags,
+// each a name and a value, and no terminal.
+func runCommand(ctx context.Context, cfg config, cmd func(*config) command, flags ...string) (ran, error) {
 	var stdout, stderr bytes.Buffer
-	cfg := *t.config
 	cfg.stdout = &stdout
 	cfg.stderr = &stderr
 
@@ -1097,6 +1134,33 @@ func (t *tools) stats(ctx context.Context, _ *mcp.CallToolRequest, args statsArg
 		},
 		flags...,
 	)
+}
+
+// schema returns the JSON Schema of a configuration file. It is the
+// program's and no project's, so the tool takes no project and is every
+// agent's: the command reads no file and no settings.
+func (sv *served) schema(ctx context.Context, _ *mcp.CallToolRequest, args schemaArguments) (*mcp.CallToolResult, any, error) {
+	flags := []string{
+		"compact", "true",
+	}
+	if len(args.Platforms) > 0 {
+		flags = append(flags, "platform", strings.Join(args.Platforms, ","))
+	}
+	if args.Path != "" {
+		flags = append(flags, "path", args.Path)
+	}
+	ran, err := runCommand(ctx, *sv.projects[0].config,
+		func(c *config) command {
+			return &schemaCommand{
+				config: c,
+			}
+		},
+		flags...,
+	)
+	if err != nil {
+		return nil, nil, err
+	}
+	return ran.result(), nil, nil
 }
 
 func (t *tools) listAccounts(ctx context.Context, _ *mcp.CallToolRequest, args listAccountsArguments) (*mcp.CallToolResult, any, error) {

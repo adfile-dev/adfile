@@ -130,6 +130,10 @@ the platform's package knows its fields. Unknown fields are errors.
   cannot be told apart make the schema wrong; `PlatformSchema.Check`, run
   by a test of every platform, says so.
 - `TypeAsset` names an asset (below).
+- Every field has a `Description`, a sentence from the platform's docs
+  with the limits they state, or its list has one of its elements: it
+  is what `ad schema` gives an agent of the field. A test of every
+  platform holds it (`TestSchemaDescriptions`).
 
 ### Assets
 
@@ -330,6 +334,32 @@ said on stderr to be not connected and is no failure; one that fails is
 said there, the others are listed, and the exit code is 1. It takes
 `--platform` as `plan` does.
 
+**`ad schema`** prints the JSON Schema of a configuration file, of the
+2020-12 draft, and nothing else: no other format of it. It reads no
+file and no settings and reaches no platform, and takes `--platform` as
+`plan` does.
+
+- The schema is `yaml.JSONSchema`, beside the reader it describes: the
+  core is written there by hand, and each platform's blocks are made of
+  the schema it declares (`convert`), under `$defs` as
+  `google.campaign`. Its types are `github.com/google/jsonschema-go`'s,
+  which the protocol's library already has in the build.
+- What JSON Schema has a word for is said with it: a tagged enum is
+  `oneOf` with the tag a `const`, a `Short` object `anyOf` the bare
+  value and the object, `ReadOnly` and `Computed` are `readOnly`. What
+  it has none for is a keyword of ours: `x-immutable`, `x-computed`,
+  `x-asset`.
+- `--path` is the schema of one value (`yaml.JSONSchemaAt`), by its
+  path as an error of `Decode` writes one, with any name and any index:
+  `campaigns.x.google.keywords[].match`. It is a schema of its own,
+  with the `$defs` it refers to, and what several types of an object
+  have each their own way is `anyOf` them. A path to nothing is an
+  error of usage that lists the fields there are.
+- `--compact` has jq's letter, `-c`, here and wherever JSON is printed.
+- It takes what `Decode` takes and no other, which `TestDecode` holds
+  of each of its cases. The one thing it is stricter in is a text
+  written as a number, which it wants quoted.
+
 **`ad mcp`** serves an agent on this machine over the Model Context
 Protocol, on standard input and output, or over HTTP with `--listen`.
 
@@ -359,7 +389,8 @@ Protocol, on standard input and output, or over HTTP with `--listen`.
   with its flags and no terminal, and return what it printed.
   `list_projects` says of each project its name, its profile, the
   accounts the configuration names, and whether the agent may apply
-  there.
+  there. `schema` runs `ad schema` and is of no project, so it takes
+  none and is every agent's.
 - `list_files`, `read_file`, `write_file` and `edit_file` reach the
   configuration file, the YAML files of its drop-in directory and the
   lock, which is not written. `write_file` replaces a file whole;

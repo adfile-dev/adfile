@@ -505,6 +505,18 @@ func TestMCP(t *testing.T) {
 			},
 			expError: true,
 		},
+		{
+			name: "the fields of a platform that is none",
+			project: map[string]string{
+				"adfile.yaml": named,
+			},
+			tool:      "schema",
+			arguments: `{"platforms":["bing"]}`,
+			exp: []string{
+				`--platform: "bing" is not a platform: there are google, openai, reddit`,
+			},
+			expError: true,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			request := fmt.Sprintf(
@@ -1224,6 +1236,7 @@ func TestMCPTools(t *testing.T) {
 		"list_revisions",
 		"plan",
 		"read_file",
+		"schema",
 		"stats",
 		"write_file",
 	}

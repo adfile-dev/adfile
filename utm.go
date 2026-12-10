@@ -24,6 +24,12 @@ type UTM map[string]string
 // URL.
 var utmNames = []string{"source", "medium", "campaign", "term", "content", "id"}
 
+// UTMNames returns the names of the parameters there are, in the order
+// they are written in a URL.
+func UTMNames() []string {
+	return slices.Clone(utmNames)
+}
+
 // utmVariables is the variables a value may have.
 var utmVariables = []string{"platform", "campaign", "group", "ad"}
 

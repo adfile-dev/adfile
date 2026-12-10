@@ -1,0 +1,33 @@
+Prints the JSON Schema of a configuration file, of the 2020-12 draft:
+every section and every field adfile.yaml and the files of adfile.d may
+have, with its type, the words it is one of, whether it is required and
+what it means. It reads no file and reaches no platform, so it needs no
+project and no credentials.
+
+    ad schema > adfile.schema.json
+    ad schema --platform google
+
+A platform's blocks are under $defs, as google.campaign, made of what
+the platform declares. With --platform the schema has the blocks of the
+platforms named and of no other.
+
+With --path it is the schema of one value and no more, by the value's
+path in a file as an error of the file writes it: a dot before a field
+and brackets after a list. Whatever name is where a campaign's, a
+group's or the like goes, and whatever is in the brackets:
+
+    ad schema --path campaigns.x.google
+    ad schema --path 'groups.x.google.keywords[].match'
+
+A path to nothing says which fields there are in its place.
+
+An editor that reads JSON Schema completes and checks the files with
+it. Three keywords are adfile's own: x-immutable, of a field the
+platform does not change once the object is made; x-computed, of one
+the platform gives, written for a person to read; and x-asset, of a
+text that names an asset. A field that is compared and never sent, or
+is computed, is readOnly.
+
+The schema is stricter than the files are read in one thing: a text
+written as a number, as 2024, is read as the text, and the schema wants
+it quoted.

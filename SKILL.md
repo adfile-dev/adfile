@@ -25,9 +25,16 @@ Read first, and for anything this file does not state:
 - https://raw.githubusercontent.com/adfile-dev/adfile/main/docs/guide.md:
   the credentials, the configuration, every command.
 - `ad help` and `ad help <command>`, once it is installed.
+- `ad schema --platform google` (or `reddit`, `openai`; with no
+  platform, all of them): the JSON Schema of the configuration, which
+  has every field with its type, the words it is one of and what it
+  means. It needs no project and no credentials. For one value,
+  `ad schema --path campaigns.x.google.bidding`, with any name in
+  place of `x` and `[]` after a list.
 
 Never guess a field of the configuration or a flag: the files are read
-strictly, and an unknown field is an error.
+strictly, and an unknown field is an error. Before writing a field the
+files do not already have, find it in `ad schema`.
 
 ## Rules
 
@@ -118,7 +125,8 @@ object that was neither imported nor created by `ad` is never touched.
 ## As tools
 
 `ad` also serves an agent over the Model Context Protocol: tools to
-list the projects and the accounts, read, write and edit the files,
+list the projects and the accounts, get the JSON Schema of the
+configuration (`schema`), read, write and edit the files,
 show the plan and the statistics and, where the project is in git, list
 the revisions and read a file as one had it. One tool, `apply`, changes
 an account, and is refused unless the person allowed it. Ask the person

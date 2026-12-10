@@ -31,6 +31,7 @@ ad import google   # an account, as adfile.d/google.yaml and adfile.lock
 ad plan            # what differs; changes nothing
 ad apply           # prints the plan, asks, makes it
 ad stats           # impressions, clicks, cost and conversions
+ad schema          # the JSON Schema of the files: every field there is
 ```
 
 `ad import reddit` and `ad import openai` do the same for those, and

@@ -69,6 +69,9 @@ func app(config *config) (*cli.Runner, cli.Command) {
 			},
 			"stats":    newStatsCommand(config),
 			"accounts": newAccountsCommand(config),
+			"schema": &schemaCommand{
+				config: config,
+			},
 			"mv": &mvCommand{
 				config: config,
 			},
@@ -183,6 +186,10 @@ func flagParseOptions(args []string) (
 				// The format of what is printed has a letter too.
 				if name == "output" {
 					return []string{"o", name}
+				}
+				// And what prints JSON on one line, with jq's letter.
+				if name == "compact" {
+					return []string{"c", name}
 				}
 				// And so has the address that is listened on.
 				if name == "listen" {

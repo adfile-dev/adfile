@@ -7,6 +7,10 @@ what is not known of the platforms' APIs.
 
 - **`ad apply` applies the whole plan.** It has no `--platform`, as
   `ad plan` has.
+- **The schema is served nowhere.** An editor is given a file that
+  `ad schema` printed, and it is printed again after an upgrade.
+- **The schema says nothing of a link**: that a group a campaign uses,
+  an ad it attaches or an asset a block names is there.
 - **A renamed object is only hinted at** by the plan. Telling the lock is
   by hand, with `ad mv`.
 - **A campaign is in one file whole**: its `google:` block cannot be in
