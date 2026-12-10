@@ -77,13 +77,6 @@ groups:
       - type: mobile
         os: ios
         min_version: '17'
-      platforms:
-      - all
-      placements:
-      - comments_page
-      - feed
-      view_modes:
-      - all
       expand_targeting: false
       start_time: '2026-11-27T00:00:00Z'
 

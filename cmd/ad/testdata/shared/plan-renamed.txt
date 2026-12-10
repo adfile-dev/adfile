@@ -3,7 +3,7 @@ google
       name: Exact
       cpc: 0.75
       url_suffix: utm_content=exact
-      paused: true (created paused; `paused: false` lets it run)
+      paused: false (it runs once it is made; `paused: true` makes it paused)
   }
   - group manual/exact {
       name: Exact

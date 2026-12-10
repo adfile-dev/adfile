@@ -468,6 +468,31 @@ func TestPlan(t *testing.T) {
 			expStdout: "No changes: the accounts are as adfile.yaml says.\n",
 		},
 		{
+			name: "what is paused in the account and written as running",
+			scenario: scenario{
+				args: []string{
+					"plan",
+				},
+				project: map[string]string{
+					"adfile.yaml": strings.NewReplacer(
+						"      name: Retarget | Search | US\n      paused: true\n",
+						"      name: Retarget | Search | US\n      paused: false\n",
+						"      type: responsive_search_ad\n      paused: true\n",
+						"      type: responsive_search_ad\n      paused: false\n",
+					).Replace(config),
+					"adfile.lock": lock,
+				},
+			},
+			expStdout: "google\n" +
+				"  ~ campaign retarget-search-us\n" +
+				"      ~ paused: true → false\n" +
+				"  ~ ad retarget-search-us/brand/ship-faster-2\n" +
+				"      ~ paused: true → false\n" +
+				"\n" +
+				"Plan: 0 to create, 2 to change, 0 to remove.\n",
+			expApply: "ad apply",
+		},
+		{
 			name: "fields changed, an ad taken out and a group put in",
 			scenario: scenario{
 				args: []string{
@@ -537,13 +562,13 @@ func TestPlan(t *testing.T) {
 			},
 			expStdout: "google\n" +
 				"  ~ ad launch-search-us/brand/ship-faster\n" +
-				"      ~ url_suffix: (not set) → utm_source=google&utm_medium=cpc" +
+				"      ~ url_suffix: null → utm_source=google&utm_medium=cpc" +
 				"&utm_campaign=launch-search-us&utm_term={keyword}&utm_content=ship-faster\n" +
 				"  ~ ad launch-search-us/generic/ship-faster\n" +
-				"      ~ url_suffix: (not set) → utm_source=google&utm_medium=cpc" +
+				"      ~ url_suffix: null → utm_source=google&utm_medium=cpc" +
 				"&utm_campaign=launch-search-us&utm_term={keyword}&utm_content=ship-faster\n" +
 				"  ~ ad retarget-search-us/brand/ship-faster-2\n" +
-				"      ~ url_suffix: (not set) → utm_source=google&utm_medium=cpc" +
+				"      ~ url_suffix: null → utm_source=google&utm_medium=cpc" +
 				"&utm_campaign=retarget-search-us&utm_content=pricing+v2\n" +
 				"\n" +
 				"Plan: 0 to create, 3 to change, 0 to remove.\n",
@@ -566,7 +591,7 @@ func TestPlan(t *testing.T) {
 			},
 			expStdout: "google\n" +
 				"  ~ group retarget-search-us/brand\n" +
-				"      ~ paused: (not set) → true\n" +
+				"      ~ paused: false → true\n" +
 				"\n" +
 				"Plan: 0 to create, 1 to change, 0 to remove.\n",
 			expApply: "ad apply",
@@ -1142,7 +1167,6 @@ func TestApply(t *testing.T) {
 				"Apply 11 changes to the accounts? Type \"delete\" to go on: delete\n" +
 				"Checking account \"main\" on Google Ads... ok\n" +
 				"Applying to account \"main\" on Google Ads... ok\n" +
-				"Created paused: ad manual/generic/ship-faster. Write `paused: false` on it to let it run.\n" +
 				"Applied 11 changes. `ad plan` shows what is left.\n",
 			golden: "apply.json",
 			expCreated: map[string]string{
@@ -1205,7 +1229,6 @@ func TestApply(t *testing.T) {
 			expStderr: editedLeft +
 				"Checking account \"main\" on Google Ads... ok\n" +
 				"Applying to account \"main\" on Google Ads... ok\n" +
-				"Created paused: ad manual/generic/ship-faster. Write `paused: false` on it to let it run.\n" +
 				"Applied 11 changes. `ad plan` shows what is left.\n",
 			golden: "apply.json",
 			expCreated: map[string]string{
@@ -1268,7 +1291,6 @@ func TestApply(t *testing.T) {
 			expStderr: editedLeft +
 				"Checking account \"main\" on Google Ads... ok\n" +
 				"Applying to account \"main\" on Google Ads... ok\n" +
-				"Created paused: ad manual/generic/ship-faster. Write `paused: false` on it to let it run.\n" +
 				"Applied 11 changes. `ad plan` shows what is left.\n",
 			golden: "apply.json",
 			expCreated: map[string]string{
@@ -1295,9 +1317,6 @@ func TestApply(t *testing.T) {
 			expStderr: "\n" +
 				"Checking account \"main\" on Google Ads... ok\n" +
 				"Applying to account \"main\" on Google Ads... ok\n" +
-				"Created paused: campaign aaa-new. Write `paused: false` on it to let it run.\n" +
-				"Created paused: group aaa-new/exact. Write `paused: false` on it to let it run.\n" +
-				"Created paused: ad aaa-new/exact/ship-faster. Write `paused: false` on it to let it run.\n" +
 				"Applied 3 changes. `ad plan` shows what is left.\n",
 			golden: "create.json",
 			expCreated: map[string]string{
@@ -1314,7 +1333,7 @@ func TestApply(t *testing.T) {
 				},
 				project: map[string]string{
 					"adfile.yaml": strings.Replace(config, "campaigns:\n", "campaigns:\n"+strings.NewReplacer(
-						"      budget: 3/day\n", "",
+						"      networks: [google_search]\n", "",
 						"      eu_political_ads: false\n", "",
 					).Replace(newCampaign), 1),
 					"adfile.lock": lock,
@@ -1324,8 +1343,8 @@ func TestApply(t *testing.T) {
 			expStdout: "golden:apply-campaign-lacking.txt",
 			expStderr: "\n" +
 				"Not applied by this version of adfile:\n" +
-				"  campaign aaa-new: it takes a budget, as 10/day; it takes" +
-				" eu_political_ads, true or false: Google asks of every new" +
+				"  campaign aaa-new: it takes networks to be shown on, as" +
+				" [google_search]; it takes eu_political_ads, true or false: Google asks of every new" +
 				" campaign whether it has political advertising in the EU\n" +
 				"  group aaa-new/exact: it is under aaa-new, which is not created\n" +
 				"  ad aaa-new/exact/ship-faster: it is under aaa-new/exact, which is not created\n" +
@@ -1353,6 +1372,28 @@ func TestApply(t *testing.T) {
 			expForgotten: []string{
 				"retarget-search-us/brand/ship-faster-2",
 			},
+		},
+		{
+			name: "what the file no longer writes is not set, and is cleared",
+			scenario: scenario{
+				args: []string{
+					"apply", "--yes",
+				},
+				project: map[string]string{
+					"adfile.yaml": strings.NewReplacer(
+						"        target_cpa: 12.5\n", "",
+						"      cpc: 0.75\n", "      cpc: null\n",
+					).Replace(config),
+					"adfile.lock": lock,
+				},
+				noTerminal: true,
+			},
+			expStdout: "golden:apply-unset.txt",
+			expStderr: "\n" +
+				"Checking account \"main\" on Google Ads... ok\n" +
+				"Applying to account \"main\" on Google Ads... ok\n" +
+				"Applied 2 changes. `ad plan` shows what is left.\n",
+			golden: "unset.json",
 		},
 		{
 			name: "a read-only field that differs is shown and nothing is made of it",

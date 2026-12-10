@@ -61,8 +61,9 @@ func adOf(kind, description string, fields ...adfile.Field) adfile.Schema {
 				Schema: stringSchema("The ad's name in Reddit Ads."),
 			},
 			{
-				Name:   "paused",
-				Schema: boolSchema,
+				Name:    "paused",
+				Default: false,
+				Schema:  boolSchema,
 			},
 			{
 				Name:     "headline",
@@ -109,6 +110,9 @@ func stringsSchema(description string) adfile.Schema {
 		},
 	}
 }
+
+// none is the default of a list: an object that writes none has none.
+var none = []any{}
 
 var (
 	boolSchema = adfile.Schema{
@@ -327,11 +331,13 @@ func (p *Platform) Schema() adfile.PlatformSchema {
 					Schema: stringSchema("The campaign's name in Reddit Ads."),
 				},
 				{
-					Name:   "paused",
-					Schema: boolSchema,
+					Name:    "paused",
+					Default: false,
+					Schema:  boolSchema,
 				},
 				{
 					Name:      "objective",
+					Required:  true,
 					Immutable: true,
 					Schema:    objectiveSchema,
 				},
@@ -357,8 +363,9 @@ func (p *Platform) Schema() adfile.PlatformSchema {
 					Schema: stringSchema("The ad group's name in Reddit Ads."),
 				},
 				{
-					Name:   "paused",
-					Schema: boolSchema,
+					Name:    "paused",
+					Default: false,
+					Schema:  boolSchema,
 				},
 				{
 					Name:   "budget",
@@ -384,49 +391,60 @@ func (p *Platform) Schema() adfile.PlatformSchema {
 					),
 				},
 				{
-					Name:   "subreddits",
-					Schema: stringsSchema("Communities to target."),
+					Name:    "subreddits",
+					Default: none,
+					Schema:  stringsSchema("Communities to target."),
 				},
 				{
-					Name:   "interests",
-					Schema: stringsSchema("Interests to target."),
+					Name:    "interests",
+					Default: none,
+					Schema:  stringsSchema("Interests to target."),
 				},
 				{
-					Name:   "keywords",
-					Schema: stringsSchema("Keywords to target."),
+					Name:    "keywords",
+					Default: none,
+					Schema:  stringsSchema("Keywords to target."),
 				},
 				{
-					Name:   "excluded_subreddits",
-					Schema: stringsSchema("Communities not to show in."),
+					Name:    "excluded_subreddits",
+					Default: none,
+					Schema:  stringsSchema("Communities not to show in."),
 				},
 				{
-					Name:   "excluded_keywords",
-					Schema: stringsSchema("Keywords not to show for."),
+					Name:    "excluded_keywords",
+					Default: none,
+					Schema:  stringsSchema("Keywords not to show for."),
 				},
 				{
-					Name:   "audiences",
-					Schema: stringsSchema("Custom audiences to target, by their ids."),
+					Name:    "audiences",
+					Default: none,
+					Schema:  stringsSchema("Custom audiences to target, by their ids."),
 				},
 				{
-					Name:   "excluded_interests",
-					Schema: stringsSchema("Interests not to show for."),
+					Name:    "excluded_interests",
+					Default: none,
+					Schema:  stringsSchema("Interests not to show for."),
 				},
 				{
-					Name:   "excluded_audiences",
-					Schema: stringsSchema("Custom audiences not to show to, by their ids."),
+					Name:    "excluded_audiences",
+					Default: none,
+					Schema:  stringsSchema("Custom audiences not to show to, by their ids."),
 				},
 				{
-					Name: "excluded_geolocations",
+					Name:    "excluded_geolocations",
+					Default: none,
 					Schema: stringsSchema(
 						"Places not to show in, as the API names them.",
 					),
 				},
 				{
-					Name:   "devices",
-					Schema: devicesSchema,
+					Name:    "devices",
+					Default: none,
+					Schema:  devicesSchema,
 				},
 				{
-					Name: "platforms",
+					Name:    "platforms",
+					Default: []any{"all"},
 					Schema: enums(
 						"Where Reddit is used: its apps and sites.",
 						"ALL", "DESKTOP", "DESKTOP_LEGACY", "MOBILE_NATIVE",
@@ -434,22 +452,25 @@ func (p *Platform) Schema() adfile.PlatformSchema {
 					),
 				},
 				{
-					Name: "placements",
+					Name:    "placements",
+					Default: []any{"comments_page", "feed"},
 					Schema: enums(
 						"Where on a page an ad is shown.",
 						"FEED", "COMMENTS_PAGE",
 					),
 				},
 				{
-					Name: "view_modes",
+					Name:    "view_modes",
+					Default: []any{"all"},
 					Schema: enums(
 						"The views of a feed to show in.",
 						"ALL", "CARD", "CLASSIC", "COMPACT", "IMMERSIVE",
 					),
 				},
 				{
-					Name:   "carriers",
-					Schema: carriersSchema,
+					Name:    "carriers",
+					Default: none,
+					Schema:  carriersSchema,
 				},
 				{
 					Name: "gender",

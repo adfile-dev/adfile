@@ -179,7 +179,7 @@ func (s utmScope) resolve(levels ...UTM) UTM {
 
 // merged is a block with the fields of another over its own. An object in
 // both is merged field by field; any other value of over replaces the
-// block's.
+// block's, and one that is null leaves the field not set.
 func merged(block, over Block) Block {
 	if len(over) == 0 {
 		return block
@@ -189,6 +189,11 @@ func merged(block, over Block) Block {
 		ret = make(Block)
 	}
 	for name, v := range over {
+		// What is laid over as null is not set.
+		if v == nil {
+			delete(ret, name)
+			continue
+		}
 		a, isObject := ret[name].(map[string]any)
 		b, overIsObject := v.(map[string]any)
 		if isObject && overIsObject {

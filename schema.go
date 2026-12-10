@@ -151,6 +151,16 @@ type Field struct {
 	// ([Budgets]).
 	Budget bool
 
+	// Default is an optional value the field has in an object of the
+	// configuration that does not write it, as the platform's docs have
+	// the field of an object that was given none: false for a flag, an
+	// empty list. Such a field is compared as any that is written, and
+	// an apply sets it.
+	//
+	// Zero means the field is the platform's where it is not written:
+	// it is not compared and not set.
+	Default any
+
 	Schema Schema
 }
 

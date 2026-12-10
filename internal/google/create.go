@@ -9,14 +9,11 @@ import (
 	"adfile.dev/adfile"
 )
 
-// createdStatus is the status of an object that is created: paused, so that
-// nothing starts to spend because it was written down, unless the
-// configuration says in so many words that it is not paused.
+// createdStatus is the status of an object that is created: what the
+// configuration says of it, where a paused that is not written is false,
+// as of an object that is there.
 func createdStatus(block adfile.Block) string {
-	if paused, written := block["paused"].(bool); written && !paused {
-		return "ENABLED"
-	}
-	return "PAUSED"
+	return status(block["paused"])
 }
 
 // The bidding strategies a campaign is created with, and for each the field

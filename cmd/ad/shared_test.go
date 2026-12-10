@@ -190,6 +190,35 @@ func TestShared(t *testing.T) {
 			expExit: 1,
 		},
 		{
+			name: "a field that is not written is its default, and is compared",
+			edit: []string{
+				"      name: Alone\n      paused: true\n",
+				"      name: Alone\n",
+				"      negative_keywords:\n      - text: free\n        match: broad\n" +
+					"      - shared: competitors\n      - shared: job-seekers\n",
+				"",
+			},
+			expStdout: "google\n" +
+				"  ~ campaign alone\n" +
+				"      ~ paused: true → false\n" +
+				"  ~ campaign generic-us\n" +
+				"      ~ negative_keywords:\n" +
+				"          - {text: free, match: broad}\n" +
+				"          - {shared: competitors}\n" +
+				"          - {shared: job-seekers}\n" +
+				"\n" +
+				"Plan: 0 to create, 2 to change, 0 to remove.\n",
+		},
+		{
+			name: "one that has to be there is an error where the file is read",
+			edit: []string{
+				"      name: Alone\n      paused: true\n      type: search\n      budget: 30/day\n",
+				"      name: Alone\n      paused: true\n      type: search\n",
+			},
+			expStderr: "adfile.d/google.yaml: line 44: campaigns.alone.google.budget: required\n",
+			expExit:   1,
+		},
+		{
 			name: "a budget and a campaign that are new",
 			edit: []string{
 				"budgets:\n",
@@ -410,7 +439,7 @@ func TestSharedApply(t *testing.T) {
 					`"containsEuPoliticalAdvertising":"DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING",` +
 					`"manualCpc":{},"name":"New","networkSettings":{"targetContentNetwork":false,` +
 					`"targetGoogleSearch":true,"targetPartnerSearchNetwork":false,"targetSearchNetwork":false},` +
-					`"resourceName":"` + prefix + `campaigns/-2","status":"PAUSED"}}}`,
+					`"resourceName":"` + prefix + `campaigns/-2","status":"ENABLED"}}}`,
 				`{"campaignCriterionOperation":{"create":{"campaign":"` + prefix + `campaigns/-2",` +
 					`"location":{"geoTargetConstant":"geoTargetConstants/2840"}}}}`,
 				`{"campaignSharedSetOperation":{"create":{"campaign":"` + prefix + `campaigns/-2",` +
@@ -419,8 +448,7 @@ func TestSharedApply(t *testing.T) {
 			expLock: map[string]string{
 				"aaa": "6000",
 			},
-			expStderr: ok + "Created paused: campaign aaa. Write `paused: false` on it to let it run.\n" +
-				"Applied 1 change. `ad plan` shows what is left.\n",
+			expStderr: ok + "Applied 1 change. `ad plan` shows what is left.\n",
 		},
 		{
 			name: "a budget that is not by the day",

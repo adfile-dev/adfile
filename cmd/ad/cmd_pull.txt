@@ -1,0 +1,23 @@
+Writes in the configuration what the accounts have, where the two
+differ: every field that `ad plan` shows as changed is given the value
+on the left of its arrow, so that the next plan changes none of them.
+It is `ad apply` the other way, for what was changed in an account and
+is to stay.
+
+A field the account has not set, or has as its default, is taken out of
+the file. A campaign's field is written in the campaign. A group is
+shared by the campaigns that link it, so what an ad group has otherwise
+is written in its campaign's link, under `with`, and the group is left
+as it is; where the group writes a field the ad group has not set, the
+link has it as `null`. An ad that one ad group has is written in; one
+that several have is left, and said.
+
+Only fields are written. An object the plan would create is the
+configuration's to make, and one it would remove is not written back:
+both are said and left.
+
+It shows what it writes, by file and object, `+` for a field as the
+file is to have it and `-` for one taken out, and asks before it
+writes. Only the lines of what
+changes are changed: every other line of a file is as it was, comments
+too. It changes nothing on a platform.

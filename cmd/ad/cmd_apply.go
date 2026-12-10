@@ -330,19 +330,6 @@ func (c *applyCommand) Run(ctx context.Context, args []string) error {
 			}
 		}
 	}
-	// What was created without a word about being paused is paused.
-	for _, b := range batches {
-		for _, change := range b.changes {
-			_, written := change.Block["paused"]
-			if change.Action != adfile.ActionCreate || written || change.Shared() {
-				continue
-			}
-			fmt.Fprintf(cfg.stderr,
-				"Created paused: %s %s. Write `paused: false` on it to let it run.\n",
-				change.Kind, change.Path,
-			)
-		}
-	}
 	fmt.Fprintf(cfg.stderr,
 		"Applied %s. `ad plan` shows what is left.\n",
 		count(total, "change"),

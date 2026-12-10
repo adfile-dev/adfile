@@ -178,6 +178,8 @@ func TestImportBeside(t *testing.T) {
 			"    google:\n" +
 			"      account: main\n" +
 			"      type: search\n" +
+			"      budget: 10/day\n" +
+			"      bidding: {strategy: manual_cpc}\n" +
 			"groups:\n" +
 			"  devs:\n" +
 			"    google: {}\n" +
@@ -527,7 +529,7 @@ func TestApplyReddit(t *testing.T) {
 		"    - CA\n    - US\n", "    - CA\n    - GB\n    - US\n",
 		"      - message queue\n", "      - message queue\n      - job queue\n",
 		"amount: 1.8", "amount: 2.05",
-		"      - comments_page\n      - feed\n", "      - feed\n",
+		"      expand_targeting: false\n", "      placements:\n      - feed\n      expand_targeting: false\n",
 		"        min_version: '17'\n", "        min_version: '18'\n",
 		"url: https://example.com/pricing\n", "url: https://example.com/pricing-2\n",
 		"headline: Ship faster with a queue you do not run", "headline: Ship faster",
@@ -580,7 +582,6 @@ func TestApplyReddit(t *testing.T) {
 			expStderr: notApplied + left +
 				"Checking account \"main\" on Reddit Ads... ok\n" +
 				"Applying to account \"main\" on Reddit Ads... ok\n" +
-				"Created paused: ad brand/brand/ship-faster. Write `paused: false` on it to let it run.\n" +
 				"Applied 5 changes. `ad plan` shows what is left.\n",
 			expRequests: "golden:../reddit/apply-requests.txt",
 			expLock:     "golden:../reddit/apply.lock",

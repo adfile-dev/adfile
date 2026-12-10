@@ -5,7 +5,7 @@ reddit
       headline: Ship faster
       body: Send, receive, ack. That is the whole API.
       allow_comments: true
-      paused: true (created paused; `paused: false` lets it run)
+      paused: false (it runs once it is made; `paused: true` makes it paused)
   }
   ~ campaign launch
       ~ geo:

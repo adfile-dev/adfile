@@ -742,9 +742,9 @@ func (sv *served) server() *mcp.Server {
 				" configuration are permanently deleted from the" +
 				" accounts, which cannot be undone; an object that" +
 				" stays in the configuration with paused: true is" +
-				" paused and kept. New objects are" +
-				" created paused unless the configuration says" +
-				" otherwise. It is refused unless the user has allowed" +
+				" paused and kept. A new object runs once it is" +
+				" created unless the configuration says paused:" +
+				" true. It is refused unless the user has allowed" +
 				" this agent to change the accounts. With commit, the" +
 				" applied configuration and its lock file are then" +
 				" saved as a revision.",

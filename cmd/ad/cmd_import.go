@@ -549,6 +549,8 @@ func importAccount(ctx context.Context, req importRequest) error {
 			}
 		}
 	}
+	// What is a field's default is not written.
+	res.Tree.Sparse(req.name, schema)
 	config, ids := adfile.Fold(res.Tree)
 	for _, k := range []struct {
 		kind    string

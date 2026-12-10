@@ -382,6 +382,16 @@ func (d *decoder) object(s *adfile.Schema, n *yaml.Node, path string, partial bo
 			if f.Name != key {
 				continue
 			}
+			// A field written null is not set, as one that is not
+			// written: in a part of an object it is kept, to unset what
+			// the part is laid over. A key with nothing after it is no
+			// null, and is read as the value it lacks.
+			if n.Kind == yaml.ScalarNode && n.Tag == "!!null" && n.Value != "" {
+				if partial {
+					obj[key] = nil
+				}
+				return nil
+			}
 			v, err := d.value(&f.Schema, n, join(path, key), partial)
 			obj[key] = v
 			return err

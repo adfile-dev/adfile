@@ -47,6 +47,9 @@ func stringsSchema(description string) adfile.Schema {
 	}
 }
 
+// none is the default of a list: an object that writes none has none.
+var none = []any{}
+
 var (
 	boolSchema = adfile.Schema{
 		Type:        adfile.TypeBool,
@@ -112,8 +115,9 @@ var (
 						Schema: stringSchema("The ad's name in OpenAI's Ads Manager, which is not shown."),
 					},
 					{
-						Name:   "paused",
-						Schema: boolSchema,
+						Name:    "paused",
+						Default: false,
+						Schema:  boolSchema,
 					},
 					{
 						Name:     "title",
@@ -184,8 +188,9 @@ func (p *Platform) Schema() adfile.PlatformSchema {
 					Schema: stringSchema("A note on the campaign, which is not shown."),
 				},
 				{
-					Name:   "paused",
-					Schema: boolSchema,
+					Name:    "paused",
+					Default: false,
+					Schema:  boolSchema,
 				},
 				{
 					Name:      "objective",
@@ -196,8 +201,9 @@ func (p *Platform) Schema() adfile.PlatformSchema {
 					),
 				},
 				{
-					Name:   "budget",
-					Budget: true,
+					Name:     "budget",
+					Required: true,
+					Budget:   true,
 					Schema: stringSchema(
 						"The most the campaign spends, in the account's" +
 							" currency: 50/day, or 500/lifetime.",
@@ -214,7 +220,8 @@ func (p *Platform) Schema() adfile.PlatformSchema {
 					Schema: stringSchema("When the campaign stops."),
 				},
 				{
-					Name: "platforms",
+					Name:    "platforms",
+					Default: none,
 					Schema: adfile.Schema{
 						Type:        adfile.TypeList,
 						Description: "Where in ChatGPT the campaign is shown; everywhere without it.",
@@ -225,7 +232,8 @@ func (p *Platform) Schema() adfile.PlatformSchema {
 					},
 				},
 				{
-					Name: "locations",
+					Name:    "locations",
+					Default: none,
 					Schema: stringsSchema(
 						"Places to target that are not countries, by their" +
 							" ids in OpenAI's catalog of them; countries" +
@@ -233,12 +241,14 @@ func (p *Platform) Schema() adfile.PlatformSchema {
 					),
 				},
 				{
-					Name:   "excluded_countries",
-					Schema: stringsSchema("Countries not to show in, by their two letters."),
+					Name:    "excluded_countries",
+					Default: none,
+					Schema:  stringsSchema("Countries not to show in, by their two letters."),
 				},
 				{
-					Name:   "excluded_locations",
-					Schema: stringsSchema("Places not to show in, by their ids."),
+					Name:    "excluded_locations",
+					Default: none,
+					Schema:  stringsSchema("Places not to show in, by their ids."),
 				},
 				{
 					Name:      "conversion_events",
@@ -263,15 +273,18 @@ func (p *Platform) Schema() adfile.PlatformSchema {
 					Schema: stringSchema("A note on the ad group, which is not shown."),
 				},
 				{
-					Name:   "paused",
-					Schema: boolSchema,
+					Name:    "paused",
+					Default: false,
+					Schema:  boolSchema,
 				},
 				{
-					Name:   "bid",
-					Schema: bidSchema,
+					Name:     "bid",
+					Required: true,
+					Schema:   bidSchema,
 				},
 				{
-					Name: "context_hints",
+					Name:    "context_hints",
+					Default: none,
 					Schema: stringsSchema(
 						"What a conversation is about where the ads are of" +
 							" use: descriptions or keywords.",

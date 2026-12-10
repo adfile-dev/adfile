@@ -164,7 +164,7 @@ Edit the configuration, then:
           url: https://example.com
           type: responsive_search_ad
           headlines: [Ship Faster, Ads as Code, Review Every Change]
-          paused: true (created paused; `paused: false` lets it run)
+          paused: false (it runs once it is made; `paused: true` makes it paused)
       }
 
     Plan: 1 to create, 1 to change, 0 to remove.
@@ -338,12 +338,24 @@ lowered or the limit is raised.
 
 ## What adfile changes, and what it leaves alone
 
-- **Only what the file says.** A field you did not write is never compared
-  and never reset. A campaign, ad group or ad that adfile did not import or
-  create is never touched.
+- **Only the objects it has.** A campaign, ad group or ad that adfile did
+  not import or create is never touched.
+- **An object it has is what the file says, whole.** Every field is
+  compared. One you did not write is its default where it has one
+  (`paused` is false, a list such as `keywords` or `geo` has nothing),
+  and is otherwise not set: if the account has a value, the plan shows
+  it going away, as `cpc: 0.75 → null`, and `ad apply` clears it. So
+  what someone changed in the account shows in the plan, and leaving a
+  line out of the file takes the setting out of the account.
+- **What an object cannot be without is required**, as a campaign's
+  budget: the file is not read without it.
+- **`null` is "not set", written out.** It is the same as leaving the
+  field out, and is of use in a link's `with`, to drop for one campaign
+  what the group sets: `with: { google: { cpc: null } }`.
 - **Objects are found by the lock file, never by name.** Commit
   `adfile.lock` with the configuration. If it is lost, import again.
-- **What is created starts paused**, unless the file says `paused: false`.
+- **What is created runs**, unless the file says `paused: true`. The plan
+  says so on each object it is to make.
 - **What is taken out of the file is removed for good**, with what is
   under it, and `ad apply` asks you to type the word first. To stop
   something and keep it, leave it in the file with `paused: true`.
@@ -442,6 +454,7 @@ how each is taken back; [tunnel.md](tunnel.md) has the design.
 | `ad plan` | Shows what differs. `--platform google,reddit` reads those platforms and no other. |
 | `ad apply` | Makes the changes. `--yes` does not ask; `--plan-id` applies the plan `ad plan` gave that id for, and nothing if the plan differs by now. |
 | `ad mv <kind> <old> <new>` | Tells the lock a campaign, group or ad was renamed. |
+| `ad pull` | Writes in the configuration what the accounts have, where `ad plan` shows a field as changed: `ad apply` the other way, for a change made in an account that is to stay. A campaign's field is written in the campaign; what an ad group has otherwise than its group is written in the campaign's link, under `with`. What the plan would create or remove is left. It shows the lines it writes in each file and asks; `--yes` does not ask. Nothing on a platform changes. |
 | `ad fix` | Rewrites the configuration to say the same in fewer words: countries and languages that every campaign has are written once in `defaults`, a UTM parameter that all the ads of a campaign or a group share is written there once, and ads or groups that are the same become one, with the lock told the new name. It shows what it changes and asks; `--yes` does not ask. No platform is read, and no other line of a file is changed. |
 | `ad stats` | Shows impressions, clicks, cost and conversions of every platform, a row for each campaign of the project; `--by group` or `--by ad` for those. A campaign the project does not have is not shown. The last 30 days, or from `--since` up to `--until`: each a time ago (`2d`, `36h`), a day (`2026-11-01`), a day and a time, or `now`, `today`, `yesterday`, in your time zone unless `--utc`. `--since yesterday --until today` is the day before this one. `--platform reddit` asks that platform and no other. `-o table\|text\|json\|csv`, `--columns`, `--template`. |
 | `ad accounts` | Lists the accounts your credentials reach on every platform that has credentials: the id and name of each, and its name in the configuration where it has one. It needs no configuration and changes nothing. `--platform`, `-o table\|text\|json\|csv`, `--columns`, `--template`. |

@@ -236,7 +236,7 @@ func (p *Platform) Import(ctx context.Context, req adfile.ImportRequest) (res ad
 			block["budget"] = adfile.Block{
 				"shared": r.CampaignBudget.ID.String(),
 			}
-		case r.CampaignBudget.AmountMicros != 0:
+		default:
 			block["budget"] = adfile.Block{
 				"amount": budget(r.CampaignBudget.AmountMicros, r.CampaignBudget.Period),
 			}

@@ -38,6 +38,8 @@ func (p *Platform) Narrow(c adfile.Change) (narrowed adfile.Change, ok bool, lef
 	narrowed.Fields = nil
 	for _, f := range c.Fields {
 		switch {
+		case f.Immutable && f.To == nil:
+			left = append(left, f.Name+" (the account has one, and it cannot be unset: write it)")
 		case f.Immutable:
 			left = append(left, f.Name+" (cannot be changed in place)")
 		case f.Name == "languages":
@@ -190,6 +192,11 @@ func (a *applier) campaign(ctx context.Context, at string, c adfile.Change) (map
 			}
 			data["budget"] = budget
 		case "start_time", "end_time":
+			// One that is not set is null there, which the API takes.
+			if f.To == nil {
+				data[f.Name] = nil
+				continue
+			}
 			seconds, err := seconds(f.Name, text(f.To))
 			if err != nil {
 				return nil, err
@@ -466,10 +473,7 @@ func (a *applier) file(ctx context.Context, ref string) (string, error) {
 func (a *applier) create(ctx context.Context, c adfile.Change) error {
 	data := map[string]any{
 		"name":   name(c),
-		"status": "paused",
-	}
-	if paused, written := c.Block["paused"].(bool); written && !paused {
-		data["status"] = "active"
+		"status": statusOf(c.Block["paused"]),
 	}
 	if description := text(c.Block["description"]); description != "" {
 		data["description"] = description

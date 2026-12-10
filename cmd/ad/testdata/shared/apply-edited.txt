@@ -19,7 +19,7 @@ google
           - No lock-in
           + Fast
   ~ group launch-search-us/brand
-      ~ paused: (not set) → true
+      ~ paused: false → true
       ~ keywords:
           + {text: ad file, match: phrase, paused: true}
   ~ ad launch-search-us/brand/ship-faster
@@ -51,7 +51,7 @@ google
       headlines: [{text: Ship Faster, pin: 1}, Ads as Code, Ship Today]
       descriptions: [Declare campaigns in YAML., Plan before you apply.]
       path1: launch
-      paused: true (created paused; `paused: false` lets it run)
+      paused: false (it runs once it is made; `paused: true` makes it paused)
   }
   ~ campaign retarget-search-us
       ~ networks:
@@ -60,7 +60,7 @@ google
           - {id: 2124, name: Canada}
           + {id: 2036}
   ~ group retarget-search-us/brand
-      ~ paused: (not set) → true
+      ~ paused: false → true
       ~ keywords:
           + {text: ad file, match: phrase, paused: true}
   - ad retarget-search-us/brand/ship-faster-2 {

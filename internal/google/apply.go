@@ -19,7 +19,8 @@ var applied = map[string][]string{
 	adfile.KindCampaign: {
 		"name", "paused", "budget",
 		"bidding.target_cpa", "bidding.target_roas", "bidding.max_cpc",
-		"networks", "tracking_template", "url_suffix", "negative_keywords",
+		"networks", "eu_political_ads",
+		"tracking_template", "url_suffix", "negative_keywords",
 		"geo", "languages", "locations", "excluded_locations",
 		"sitelinks", "callouts", "snippets",
 	},
@@ -463,6 +464,25 @@ func (u *update) set(path string, v any) {
 	obj[camel(names[len(names)-1])] = v
 }
 
+// clear leaves a field with no value: one that the mask names and the
+// update does not have is cleared.
+func (u *update) clear(path string) {
+	if u.fields == nil {
+		u.fields = make(operation)
+	}
+	u.mask = append(u.mask, path)
+}
+
+// setOrClear sets a field, or clears it where the configuration has it
+// not set.
+func (u *update) setOrClear(path string, v any) {
+	if v == nil {
+		u.clear(path)
+		return
+	}
+	u.set(path, v)
+}
+
 // op is the update as an operation of a kind, on a resource, or nil when
 // nothing was set.
 func (u *update) op(kind, resource string) []operation {
@@ -568,6 +588,17 @@ func campaignOperations(c adfile.Change, campaigns map[string]row, keywords []ke
 			} {
 				u.set(n.path, slices.Contains(list, any(n.name)))
 			}
+		case "eu_political_ads":
+			// An answer that is not set is cleared, and whether one
+			// that was given can be is Google's to say.
+			switch said, _ := f.To.(bool); {
+			case f.To == nil:
+				u.clear("contains_eu_political_advertising")
+			case said:
+				u.set("contains_eu_political_advertising", "CONTAINS_EU_POLITICAL_ADVERTISING")
+			default:
+				u.set("contains_eu_political_advertising", "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING")
+			}
 		case "bidding.target_cpa":
 			path, err := target(f.Name, map[string]string{
 				"MAXIMIZE_CONVERSIONS": "maximize_conversions.target_cpa_micros",
@@ -575,6 +606,10 @@ func campaignOperations(c adfile.Change, campaigns map[string]row, keywords []ke
 			})
 			if err != nil {
 				return nil, err
+			}
+			if f.To == nil {
+				u.clear(path)
+				continue
 			}
 			micros, err := parseMicros(f.To)
 			if err != nil {
@@ -592,6 +627,10 @@ func campaignOperations(c adfile.Change, campaigns map[string]row, keywords []ke
 			if err != nil {
 				return nil, err
 			}
+			if f.To == nil {
+				u.clear(path)
+				continue
+			}
 			s, _ := f.To.(string)
 			roas, err := strconv.ParseFloat(s, 64)
 			if err != nil {
@@ -607,6 +646,10 @@ func campaignOperations(c adfile.Change, campaigns map[string]row, keywords []ke
 			})
 			if err != nil {
 				return nil, err
+			}
+			if f.To == nil {
+				u.clear(path)
+				continue
 			}
 			micros, err := parseMicros(f.To)
 			if err != nil {
@@ -721,6 +764,10 @@ func groupOperations(c adfile.Change, groups map[string]row, keywords []keywordR
 		case "url_suffix":
 			u.set("final_url_suffix", f.To)
 		case "cpc":
+			if f.To == nil {
+				u.clear("cpc_bid_micros")
+				continue
+			}
 			micros, err := parseMicros(f.To)
 			if err != nil {
 				return nil, fmt.Errorf(
@@ -760,11 +807,11 @@ func adOperations(c adfile.Change, ads map[string]row) (ops []operation, err err
 		case "url":
 			ad.set("final_urls", []any{f.To})
 		case "tracking_template":
-			ad.set("tracking_url_template", f.To)
+			ad.setOrClear("tracking_url_template", f.To)
 		case "url_suffix":
-			ad.set("final_url_suffix", f.To)
+			ad.setOrClear("final_url_suffix", f.To)
 		case "path1", "path2":
-			ad.set("responsive_search_ad."+f.Name, f.To)
+			ad.setOrClear("responsive_search_ad."+f.Name, f.To)
 		case "headlines", "descriptions":
 			ad.set("responsive_search_ad."+f.Name, textAssets(f.Name, f.To))
 		}

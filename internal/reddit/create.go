@@ -182,13 +182,13 @@ func (a *applier) imageURL(ctx context.Context, ref string) (string, error) {
 	return u, nil
 }
 
-// status is how an object is made: paused, unless the configuration says
-// that it is not.
+// status is how an object is made: as the configuration says, where a
+// paused that is not written is false.
 func status(block adfile.Block) string {
-	if paused, written := block["paused"].(bool); written && !paused {
-		return "ACTIVE"
+	if paused, _ := block["paused"].(bool); paused {
+		return "PAUSED"
 	}
-	return "PAUSED"
+	return "ACTIVE"
 }
 
 // parent is the id of what an object to create is under: as the change has

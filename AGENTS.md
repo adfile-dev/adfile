@@ -73,7 +73,9 @@ all that changes if the repository moves.
 `defaults` holds what every campaign has unless it says otherwise: `geo`,
 `languages`, `utm`. A campaign's `geo` or `languages` replaces the
 defaults' whole; written empty (`geo: []`) it means the campaign has none
-and takes none, and the platform's is left as it is. Import writes each
+and takes none. A campaign that writes none where there is no default has
+none too: the lists are compared as any field with a default is (What is
+managed), and what the platform has more is removed. Import writes each
 campaign's own and no defaults.
 
 A key belongs in `defaults` when it is of the core, campaigns usually share
@@ -209,6 +211,10 @@ the platform's package knows its fields. Unknown fields are errors.
   set in the platform's UI and not by its API; it is compared and shown,
   the core strips it from every change before a platform sees it
   (`Change.Writable`), and a change that is all read-only is not counted.
+- A field may have a `Default`: what it is in an object that does not
+  write it (What is managed). `ad schema` has it as `default`. A field
+  with neither `Required` nor `Default` is not set where it is not
+  written, and is compared all the same.
 - `TypeEnum` is a sum type: its `Variants` are schemas. A string with a
   `Value` is a constant, and an enum of constants is a field with a few
   allowed words. A platform lists every word its API version has, so that
@@ -300,11 +306,51 @@ the first as the asset's, the rest as copies (`adfile.AssetCopyPath`).
 
 ## What is managed
 
-**What the configuration does not say is left alone.** An object owns the
-fields written for it and nothing else: an absent field means "not managed
-here", never "off", and is never reset. An object the lock does not have is
-never changed or removed. One the lock has and the configuration dropped is
-removed, and the plan says so first.
+**It is an object that is managed or is not, and the lock says which.**
+An object the lock does not have is never changed or removed. One the
+lock has and the configuration dropped is removed, and the plan says so
+first.
+
+An object that is managed is the configuration's whole: every field of
+its schema is compared and set, and none is "the platform's until it is
+written". The file is what the account has, and what was changed in the
+account shows in the plan. A field is one of three:
+
+- **Required**: every such object on the platform has it and it cannot
+  be taken away, as a campaign's budget. One that lacks it is an error
+  where the file is read.
+- **With a default** (`Field.Default`): not set reads back as a value,
+  which is what the field is where it is not written. `paused` is
+  false, a list has nothing, Reddit's `platforms` are `[all]`.
+- **Neither**: it can be absent on the platform, as a bid's cap or an
+  end time. Not written, it is not set, and what the account has of it
+  is taken away: `cpc: 0.75 → null`.
+
+And:
+
+- `null` is "not set" written out, the same as the field not being
+  there. It has a use in a link's `with`, where it unsets what the
+  group has (`merged`). Only the word counts: a key with nothing after
+  it is an error.
+- A platform clears what it is given as not set (`FieldChange.To` is
+  nil) where its API can, and where it cannot, `Narrow` says that the
+  account has one and that it is to be written. A field of which that
+  is always so is to be `Required`.
+- A default is what the platform's docs say the field is of an object
+  that was given none, or where they say nothing, what is read back of
+  one; an apply sets it either way. An object that is created is sent
+  each default that is a value (`defaulted`), and the plan shows it.
+- A new object with no `paused` runs, and the plan says so in the
+  object it shows.
+- A `name` that is not written is the object's key (`named`), which is
+  what it is made with.
+- Import writes nothing that is its default (`Tree.Sparse`), and the
+  plan of what it wrote is no changes.
+- A read-only field that is not written is not compared: one that
+  cannot be set is not shown as differing from what nobody wrote.
+- A campaign's `geo` and `languages` are the core's, and their default
+  is none on every platform (Defaults).
+- Leaving a field to the platform, by a mark on the field, is not built.
 
 A renamed object is, to the lock, one object gone and another to make. The
 plan hints at this where a created object says all that a removed one did;
@@ -374,8 +420,8 @@ terminal it needs `--yes`. A platform says what of a change it can make
 (`Narrow`); the rest is listed as not applied, never dropped silently.
 Where the platform allows, every account is checked without changing
 anything before any is changed, and each account's changes are made whole
-or not at all. Created objects are paused unless the configuration says
-otherwise. An object taken out of the configuration is removed for good,
+or not at all. A created object is paused where the configuration says
+so (What is managed). An object taken out of the configuration is removed for good,
 as far as its platform removes, and a plan that removes is confirmed by
 typing the word: a removal is a removal, and to stop an object and keep
 it is its `paused` field. The lock forgets it and what is under it. Ids
@@ -384,8 +430,35 @@ of created objects are written to the lock as each is made.
 **`ad mv <kind> <old> <new>`** tells the lock a new name after it was
 changed in the configuration. It rewrites paths and touches no platform.
 
+**`ad pull`** writes in the configuration what the accounts have: it is
+`ad apply` the other way, for what was changed in an account and is to
+stay. It makes the plan, and every field the plan would set is given the
+value it would be set from (`adfile.Pull`), so that the plan of what is
+written sets none. It changes nothing on a platform and nothing in the
+lock, takes `--platform` as `plan` does, and asks. What it shows is not
+the plan, which would read as what `ad plan` prints: it is what the
+files are given, by file and object, `+` a field as it is to be written
+and `-` one taken out (`printPulled`).
+
+- A field the account has not set, or has as its default, is taken out
+  of the file, and a name that is the object's key is not written.
+- A campaign's field, and a shared object's, is written in it. A group
+  is a template, so what an ad group has otherwise is written in the
+  link's `with`, in its campaign alone, and never in the group: `null`
+  there where the group writes what the ad group has not set, and
+  nothing where the two are the same. A `with` left with nothing is
+  taken out.
+- An ad has no `with`: one that a single ad group has is written in,
+  and one that several have is left and said. So is an image, and what
+  the plan would create or remove, which is no field.
+- A file is changed as `ad fix` changes one, in the lines of the field
+  (`yaml.SetField`): where the object it is in is on one line, in the
+  lines of the nearest field above that has its own. What is written
+  is read again, and is written only if it says what was pulled and is
+  a configuration.
+
 **`ad fix`** rewrites the configuration to say the same in fewer words. It
-is the only command that writes a file a person wrote, reads no platform,
+and `ad pull` are the commands that write a file a person wrote. It reads no platform,
 and leaves the plan unchanged. A fix is a rule of the root package
 (`LiftDefaults`, `LiftUTM`, `MergeSame`) that returns the fixed
 configuration and what differs; `internal/yaml` changes only those lines,
@@ -456,8 +529,9 @@ file and no settings and reaches no platform, and takes `--platform` as
   error of usage that lists the fields there are.
 - `--compact` has jq's letter, `-c`, here and wherever JSON is printed.
 - It takes what `Decode` takes and no other, which `TestDecode` holds
-  of each of its cases. The one thing it is stricter in is a text
-  written as a number, which it wants quoted.
+  of each of its cases. It is stricter in two things: a text written
+  as a number, which it wants quoted, and `null`, which it takes only
+  in a `with`, where it means something.
 
 **`ad mcp`** serves an agent on this machine over the Model Context
 Protocol, on standard input and output, or over HTTP with `--listen`.
@@ -632,11 +706,14 @@ Release notes: `https://developers.google.com/google-ads/api/docs/release-notes`
 - Apply sets fields of existing campaigns, ad groups and ads, with their
   keywords, locations, languages, sitelinks, callouts and snippets, and
   creates search campaigns, ad groups and responsive search ads.
-- A campaign to create needs a budget, a bidding strategy, networks, a
-  country and an answer on EU political advertising. These are not
-  `Required` in the schema, since an imported campaign may lack them;
-  `Narrow` checks them, and nothing under a campaign that is not created is
-  created.
+- A campaign's budget and bidding are `Required`. A campaign to create
+  needs networks, a country and an answer on EU political advertising
+  besides, which an imported campaign may lack: `Narrow` checks them,
+  and nothing under a campaign that is not created is created.
+- A field that is not set is cleared by naming it in the update's mask
+  with no value (`update.clear`), the answer on EU political
+  advertising too: whether one that was given can be taken back is
+  Google's to say.
 - `Tag` puts UTM parameters in the ad's `url_suffix`, unless the
   configuration wrote that field.
 - Images of a campaign or an ad group are read-only: the API cannot link
@@ -688,7 +765,18 @@ Spec: `https://ads-api.reddit.com/api/v3/openapi.json`
 - UTM parameters live in `url_parameters` or in the ad's URL; import reads
   both, apply writes them in the URL. A text post has no click URL: a text
   ad with a `url` is listed and not made, and `Tag` leaves it alone.
-- An ad group to create needs a bid, and a campaign an objective. An ad
+- A campaign's objective is `Required`, and an ad group to create needs
+  a bid. `platforms` and `view_modes` are `[all]` and `placements` both
+  places where they are not written: the spec states no default, and
+  that is what is read back. A field that is not set is sent as null,
+  which the spec takes for a budget, a cap, a bid and the times; a
+  pixel is sent so too, and what Reddit says of it is the answer. An ad
+  group's own `geolocations` and `languages` are its campaign's where
+  it has none. Where a campaign's ad groups differ in them the account
+  has none as the campaign's, so a campaign that writes any is changed
+  in the same plan, before its ad groups, and gives them to every one:
+  an ad group that no longer writes its own has nothing left to set,
+  and is given none where its campaign has none. An ad
   group with no `start_time` starts when it is made. A conversion pixel is
   sent only where an ad group has one, though the reference calls it
   required.
@@ -720,6 +808,9 @@ Docs: `https://developers.openai.com/ads/llms-full.txt`
   not have; the lock keeps the file's id.
 - Targeting, bidding and an ad's card are each set whole, so each is read
   first. Apply makes one change at a time and checks only the account.
+- A campaign's budget and an ad group's bid are `Required`, as the spec
+  has them of one that is made. A description and the times that are
+  not set are sent as null, which the spec takes.
 - Removal archives, which cannot be undone, and an archived object
   reads as absent.
 - Product-feed campaigns and multi-image ads are reported as not imported.

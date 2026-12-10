@@ -19,10 +19,85 @@ func TestDecode(t *testing.T) {
 		expErr string
 
 		// unquoted says that the file writes a text as a number, which
-		// is read as the text and which the schema of a file, the one
-		// thing it is stricter in, wants quoted.
+		// is read as the text and which the schema of a file, which is
+		// stricter in it, wants quoted.
 		unquoted bool
+
+		// unset says that the file writes null where it could write
+		// nothing, which the schema of a file, which is stricter in it,
+		// takes only where an override unsets a field.
+		unset bool
 	}{
+		{
+			name:  "a field written null is not set",
+			unset: true,
+			yaml: "campaigns:\n" +
+				"  launch:\n" +
+				"    test:\n" +
+				"      budget: 100/day\n" +
+				"      cpc: null\n" +
+				"      paused: ~\n",
+			exp: adfile.Config{
+				Campaigns: map[string]adfile.Campaign{
+					"launch": {
+						Platforms: map[string]adfile.Block{
+							"test": {
+								"budget": "100/day",
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "an override keeps a null, which unsets what the group has",
+			yaml: "campaigns:\n" +
+				"  launch:\n" +
+				"    groups:\n" +
+				"    - use: devs\n" +
+				"      with:\n" +
+				"        test:\n" +
+				"          bid: null\n" +
+				"          keywords: null\n" +
+				"groups:\n" +
+				"  devs:\n" +
+				"    test:\n" +
+				"      bid: auto\n",
+			exp: adfile.Config{
+				Campaigns: map[string]adfile.Campaign{
+					"launch": {
+						Groups: []adfile.GroupUse{
+							{
+								Use: "devs",
+								With: map[string]adfile.Block{
+									"test": {
+										"bid":      nil,
+										"keywords": nil,
+									},
+								},
+							},
+						},
+					},
+				},
+				Groups: map[string]adfile.Group{
+					"devs": {
+						Platforms: map[string]adfile.Block{
+							"test": {
+								"bid": "auto",
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "a key with nothing after it is no null",
+			yaml: "campaigns:\n" +
+				"  launch:\n" +
+				"    test:\n" +
+				"      paused:\n",
+			expErr: "line 4: campaigns.launch.test.paused: want true or false",
+		},
 		{
 			name:     "a configuration as a person writes it",
 			unquoted: true,
@@ -450,7 +525,7 @@ ads:
 			}
 			// The schema of a file takes what is read and no other.
 			valid := validates(t, JSONSchema(testSchemas), test.yaml)
-			if exp := test.expErr == "" && !test.unquoted; valid != exp {
+			if exp := test.expErr == "" && !test.unquoted && !test.unset; valid != exp {
 				t.Errorf("the schema takes it: %t; want %t", valid, exp)
 			}
 			if test.expErr != "" {

@@ -523,10 +523,7 @@ func printChange(w io.Writer, c adfile.Change) {
 	}
 	for _, f := range c.Fields {
 		if f.Schema.Type != adfile.TypeList {
-			from := "(not set)"
-			if f.From != nil {
-				from = written(f.Schema, f.From)
-			}
+			from := written(f.Schema, f.From)
 			// The value that goes is in grey, as an element a list loses
 			// is: it is what will not be there to read. The arrow is of
 			// the change, as the sign is, and has its colour.
@@ -567,8 +564,8 @@ func printChange(w io.Writer, c adfile.Change) {
 // it, every field it is made with or has on the platform. The line says
 // what is done; the braces are what it is done to, set apart so that they
 // are not read as the configuration they are written like. Of an object to
-// create they say that it starts paused, where the configuration does not
-// say whether it is. A note, where there is one, follows the object on its
+// create they say that it runs, where the configuration does not say
+// whether it is paused. A note, where there is one, follows the object on its
 // line: what the mark alone does not say of what happens to it.
 func printObject(w io.Writer, c adfile.Change, m mark) {
 	strings := &adfile.Schema{
@@ -588,8 +585,10 @@ func printObject(w io.Writer, c adfile.Change, m mark) {
 	if c.Schema != nil {
 		lines = fieldLines(lines, "", c.Schema, c.Block, c.Action == adfile.ActionCreate)
 	}
+	// What is not said of a new object's running is said here: it is
+	// what starts to spend.
 	if _, written := c.Block["paused"]; !written && c.Action == adfile.ActionCreate && !c.Shared() {
-		lines = append(lines, "paused: true (created paused; `paused: false` lets it run)")
+		lines = append(lines, "paused: false (it runs once it is made; `paused: true` makes it paused)")
 	}
 	headed(w, m, "%s %s", c.Kind, c.Name())
 	if len(lines) == 0 {
@@ -687,6 +686,10 @@ func variantOf(s *adfile.Schema, v any) *adfile.Schema {
 
 // written is a value as the configuration writes it on one line.
 func written(s *adfile.Schema, v any) string {
+	// What is not set is written as the configuration writes it.
+	if v == nil {
+		return "null"
+	}
 	s = variantOf(s, v)
 	// An object that has its short field alone is written as that field.
 	if obj, ok := v.(map[string]any); ok && s.Short != "" && len(obj) == 1 {

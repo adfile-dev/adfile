@@ -396,6 +396,195 @@ func RenameUses(src []byte, section, from, to string) ([]byte, error) {
 	return []byte(strings.Join(lines, "")), nil
 }
 
+// SetField returns a configuration file with a field of an object of it
+// as [adfile.Pull] has it: written with its value, or taken out. As
+// little of the file is written again as holds the change: the field's
+// own lines where the object it is in has a line for each of its fields,
+// and otherwise the nearest field above it that has lines of its own.
+// Every other line is as it was.
+func SetField(src []byte, e adfile.Pulled) ([]byte, error) {
+	var doc yaml.Node
+	if err := yaml.Load(src, &doc); err != nil {
+		return nil, err
+	}
+	root := &doc
+	if root.Kind == yaml.DocumentNode && len(root.Content) == 1 {
+		root = root.Content[0]
+	}
+	where := e.Section + "." + e.Name
+	_, object := field(valueOf(root, e.Section), e.Name)
+	if object == nil {
+		return nil, fmt.Errorf(
+			"%s: there is none",
+			where,
+		)
+	}
+	// The mapping to change lines of: the last on the way to the field
+	// that is there, and has a line for each of its fields.
+	var (
+		parent *yaml.Node
+		at     int
+	)
+	for i, n := 0, object; n != nil && i < len(e.Path); i++ {
+		switch name := e.Path[i].(type) {
+		case string:
+			if n.Kind != yaml.MappingNode {
+				n = nil
+				break
+			}
+			if n.Style&yaml.FlowStyle == 0 && len(n.Content) > 0 {
+				parent, at = n, i
+			}
+			n = valueOf(n, name)
+		case int:
+			if n.Kind != yaml.SequenceNode || name >= len(n.Content) {
+				return nil, fmt.Errorf(
+					"line %d: %s: it has no element %d",
+					n.Line, where, name,
+				)
+			}
+			n = n.Content[name]
+		}
+	}
+	if parent == nil {
+		return nil, fmt.Errorf(
+			"line %d: %s: it is written on one line, which is not changed: write each of its fields on a line of its own",
+			object.Line, where,
+		)
+	}
+	var leaf *yaml.Node
+	if !e.Remove {
+		leaf = value(e.Schema, e.Value)
+	}
+	var (
+		name     = e.Path[at].(string)
+		rest     = e.Path[at+1:]
+		key, old = field(parent, name)
+		ed       = editor{
+			lines: strings.SplitAfter(string(src), "\n"),
+		}
+		indent = strings.Repeat(" ", parent.Content[0].Column-1)
+		lines  = func(n *yaml.Node) (lines []string) {
+			m := mapping()
+			add(m, name, n)
+			for line := range strings.SplitAfterSeq(dump(m), "\n") {
+				if line != "" {
+					lines = append(lines, indent+line)
+				}
+			}
+			return lines
+		}
+	)
+	// Where the field's lines end is asked before it is changed.
+	var last int
+	if old != nil {
+		var err error
+		if last, err = lastLine(old); err != nil {
+			return nil, fmt.Errorf(
+				"%s: %w",
+				where, err,
+			)
+		}
+	}
+	switch {
+	case old == nil && e.Remove:
+		return src, nil
+	case old == nil:
+		// A new field goes after the last the mapping has.
+		end, err := lastLine(parent)
+		if err != nil {
+			return nil, fmt.Errorf(
+				"%s: %w",
+				where, err,
+			)
+		}
+		n := leaf
+		if len(rest) > 0 {
+			n = mapping()
+			if err := setIn(n, rest, leaf); err != nil {
+				return nil, fmt.Errorf(
+					"%s: %w",
+					where, err,
+				)
+			}
+		}
+		ed.replace(end+1, end+1, lines(n))
+	case len(rest) == 0 && e.Remove:
+		ed.replace(first(key), last+1, nil)
+	case len(rest) == 0:
+		ed.replace(key.Line, last+1, lines(leaf))
+	default:
+		if err := setIn(old, rest, leaf); err != nil {
+			return nil, fmt.Errorf(
+				"%s: %w",
+				where, err,
+			)
+		}
+		ed.replace(key.Line, last+1, lines(old))
+	}
+	return ed.bytes(), nil
+}
+
+// setIn sets the value a path leads to in a node, making the mappings on
+// the way that are not there, or takes it out where the value is nil.
+func setIn(n *yaml.Node, path []any, leaf *yaml.Node) error {
+	switch name := path[0].(type) {
+	case int:
+		if n.Kind != yaml.SequenceNode || name >= len(n.Content) {
+			return fmt.Errorf(
+				"line %d: it has no element %d",
+				n.Line, name,
+			)
+		}
+		return setIn(n.Content[name], path[1:], leaf)
+	case string:
+		if n.Kind != yaml.MappingNode {
+			return fmt.Errorf(
+				"line %d: want fields, to set %q of",
+				n.Line, name,
+			)
+		}
+		i := 0
+		for i+1 < len(n.Content) && n.Content[i].Value != name {
+			i += 2
+		}
+		there := i+1 < len(n.Content)
+		switch {
+		case len(path) > 1 && !there && leaf == nil:
+			return nil
+		case len(path) > 1 && !there:
+			inner := mapping()
+			add(n, name, inner)
+			return setIn(inner, path[1:], leaf)
+		case len(path) > 1:
+			return setIn(n.Content[i+1], path[1:], leaf)
+		case leaf == nil && there:
+			n.Content = slices.Delete(n.Content, i, i+2)
+		case leaf == nil:
+		case there:
+			n.Content[i+1] = leaf
+		default:
+			add(n, name, leaf)
+		}
+	}
+	return nil
+}
+
+// dump is a node as the lines of a file.
+func dump(n *yaml.Node) string {
+	var dumped bytes.Buffer
+	d, err := yaml.NewDumper(&dumped, yaml.WithIndent(2))
+	if err == nil {
+		if err = d.Dump(n); err == nil {
+			err = d.Close()
+		}
+	}
+	if err != nil {
+		panic(fmt.Sprintf("yaml: unexpected error: %v", err))
+	}
+	return dumped.String()
+}
+
 // following is the key of the field after one of a mapping, or nil.
 func following(n, key *yaml.Node) *yaml.Node {
 	for i := 0; i+2 < len(n.Content); i += 2 {

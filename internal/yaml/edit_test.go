@@ -1,6 +1,7 @@
 package yaml
 
 import (
+	"strings"
 	"testing"
 
 	"adfile.dev/adfile"
@@ -217,6 +218,208 @@ func TestRemoveField(t *testing.T) {
 				t.Fatalf("error: %q; want %q", actErr, test.expErr)
 			}
 			if diff := cmp.Diff(test.exp, string(act)); diff != "" {
+				t.Errorf("unexpected file (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// TestSetField holds that a field is written or taken out in its own
+// lines where it has them, and in those of the nearest field that has
+// lines of its own where it has not.
+func TestSetField(t *testing.T) {
+	const src = "" +
+		"campaigns:\n" +
+		"  # The first.\n" +
+		"  launch:\n" +
+		"    geo: [US] # where\n" +
+		"    groups:\n" +
+		"    - use: devs\n" +
+		"      ads: [one]\n" +
+		"    - use: ops\n" +
+		"      with:\n" +
+		"        test:\n" +
+		"          # What it costs here.\n" +
+		"          cpc: 2\n" +
+		"    test:\n" +
+		"      budget: 100/day\n" +
+		"      # How it bids.\n" +
+		"      bid: {amount: 2, limit: 9}\n" +
+		"\n" +
+		"  other:\n" +
+		"    test: {budget: 5/day}\n"
+	var (
+		decimal = &adfile.Schema{
+			Type: adfile.TypeDecimal,
+		}
+		text = &adfile.Schema{
+			Type: adfile.TypeString,
+		}
+		list = &adfile.Schema{
+			Type: adfile.TypeList,
+			Elem: text,
+		}
+	)
+	for _, test := range []struct {
+		name string
+		edit adfile.Pulled
+
+		// exp is the lines that are others, as pairs of what the file
+		// has and what it has in their place.
+		exp    []string
+		expErr string
+	}{
+		{
+			name: "a value on its line",
+			edit: adfile.Pulled{
+				Name:   "launch",
+				Path:   []any{"test", "budget"},
+				Schema: text,
+				Value:  "120/day",
+			},
+			exp: []string{
+				"      budget: 100/day\n",
+				"      budget: 120/day\n",
+			},
+		},
+		{
+			name: "a field that is new goes after the last",
+			edit: adfile.Pulled{
+				Name:   "launch",
+				Path:   []any{"test", "cpc"},
+				Schema: decimal,
+				Value:  "0.75",
+			},
+			exp: []string{
+				"      bid: {amount: 2, limit: 9}\n",
+				"      bid: {amount: 2, limit: 9}\n      cpc: 0.75\n",
+			},
+		},
+		{
+			name: "a field taken out goes with its comment",
+			edit: adfile.Pulled{
+				Name:   "launch",
+				Path:   []any{"test", "bid"},
+				Remove: true,
+			},
+			exp: []string{
+				"      # How it bids.\n      bid: {amount: 2, limit: 9}\n",
+				"",
+			},
+		},
+		{
+			name: "a field of what is on one line is that line again",
+			edit: adfile.Pulled{
+				Name:   "launch",
+				Path:   []any{"test", "bid", "limit"},
+				Remove: true,
+			},
+			exp: []string{
+				"      bid: {amount: 2, limit: 9}\n",
+				"      bid: {amount: 2}\n",
+			},
+		},
+		{
+			name: "a list",
+			edit: adfile.Pulled{
+				Name:   "launch",
+				Path:   []any{"geo"},
+				Schema: list,
+				Value:  []any{"US", "CA"},
+			},
+			exp: []string{
+				"    geo: [US] # where\n",
+				"    geo:\n    - US\n    - CA\n",
+			},
+		},
+		{
+			name: "a link that says nothing otherwise yet",
+			edit: adfile.Pulled{
+				Name:   "launch",
+				Path:   []any{"groups", 0, "with", "test", "cpc"},
+				Schema: decimal,
+				Value:  "3",
+			},
+			exp: []string{
+				"      ads: [one]\n",
+				"      ads: [one]\n      with:\n        test:\n          cpc: 3\n",
+			},
+		},
+		{
+			name: "a link that unsets what its group has",
+			edit: adfile.Pulled{
+				Name:   "launch",
+				Path:   []any{"groups", 1, "with", "test", "cpc"},
+				Schema: decimal,
+			},
+			exp: []string{
+				"          cpc: 2\n",
+				"          cpc: null\n",
+			},
+		},
+		{
+			name: "a link that says nothing otherwise any longer",
+			edit: adfile.Pulled{
+				Name:   "launch",
+				Path:   []any{"groups", 1, "with"},
+				Remove: true,
+			},
+			exp: []string{
+				"      with:\n        test:\n          # What it costs here.\n          cpc: 2\n",
+				"",
+			},
+		},
+		{
+			name: "a field that was not there is not taken out",
+			edit: adfile.Pulled{
+				Name:   "launch",
+				Path:   []any{"test", "cpc"},
+				Remove: true,
+			},
+		},
+		{
+			name: "an object on one line",
+			edit: adfile.Pulled{
+				Name:   "other",
+				Path:   []any{"test", "budget"},
+				Schema: text,
+				Value:  "6/day",
+			},
+			exp: []string{
+				"    test: {budget: 5/day}\n",
+				"    test: {budget: 6/day}\n",
+			},
+		},
+		{
+			name: "an object that is not there",
+			edit: adfile.Pulled{
+				Name: "none",
+				Path: []any{"test", "budget"},
+			},
+			expErr: "campaigns.none: there is none",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			exp := src
+			for i := 0; i+1 < len(test.exp); i += 2 {
+				if strings.Count(exp, test.exp[i]) != 1 {
+					t.Fatalf("the file has not once: %q", test.exp[i])
+				}
+				exp = strings.Replace(exp, test.exp[i], test.exp[i+1], 1)
+			}
+			test.edit.Section = "campaigns"
+			act, err := SetField([]byte(src), test.edit)
+			var actErr string
+			if err != nil {
+				actErr = err.Error()
+			}
+			if actErr != test.expErr {
+				t.Fatalf("error: %q; want %q", actErr, test.expErr)
+			}
+			if err != nil {
+				return
+			}
+			if diff := cmp.Diff(exp, string(act)); diff != "" {
 				t.Errorf("unexpected file (-want +got):\n%s", diff)
 			}
 		})

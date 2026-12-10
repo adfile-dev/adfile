@@ -317,7 +317,7 @@
           }
         },
         "adGroup": "customers/1234567890/adGroups/-4",
-        "status": "PAUSED"
+        "status": "ENABLED"
       }
     }
   },

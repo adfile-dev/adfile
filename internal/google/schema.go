@@ -48,8 +48,9 @@ func ad(kind, description string, fields ...adfile.Field) adfile.Schema {
 				},
 			},
 			{
-				Name:   "paused",
-				Schema: described(boolSchema, "Whether the ad is paused."),
+				Name:    "paused",
+				Default: false,
+				Schema:  described(boolSchema, "Whether the ad is paused."),
 			},
 		},
 	}
@@ -144,6 +145,9 @@ var (
 		Elem: &stringSchema,
 	}
 )
+
+// none is the default of a list: an object that writes none has none.
+var none = []any{}
 
 var locationsSchema = adfile.Schema{
 	Type: adfile.TypeList,
@@ -499,8 +503,9 @@ var schema = adfile.PlatformSchema{
 				Schema: described(stringSchema, "The campaign's name in Google Ads."),
 			},
 			{
-				Name:   "paused",
-				Schema: described(boolSchema, "Whether the campaign is paused."),
+				Name:    "paused",
+				Default: false,
+				Schema:  described(boolSchema, "Whether the campaign is paused."),
 			},
 			{
 				Name:      "type",
@@ -509,12 +514,14 @@ var schema = adfile.PlatformSchema{
 				Schema:    channelSchema,
 			},
 			{
-				Name:   "budget",
-				Budget: true,
-				Schema: budgetSchema,
+				Name:     "budget",
+				Required: true,
+				Budget:   true,
+				Schema:   budgetSchema,
 			},
 			{
-				Name: "bidding",
+				Name:     "bidding",
+				Required: true,
 				Schema: adfile.Schema{
 					Type:        adfile.TypeObject,
 					Description: "How the campaign bids.",
@@ -540,7 +547,8 @@ var schema = adfile.PlatformSchema{
 				},
 			},
 			{
-				Name: "networks",
+				Name:    "networks",
+				Default: none,
 				Schema: adfile.Schema{
 					Type:        adfile.TypeList,
 					Description: "Where the ads are served.",
@@ -552,20 +560,24 @@ var schema = adfile.PlatformSchema{
 				Schema: described(boolSchema, "Whether the campaign has political advertising in the EU, which Google asks of every new campaign."),
 			},
 			{
-				Name:   "negative_keywords",
-				Schema: campaignNegativesSchema,
+				Name:    "negative_keywords",
+				Default: none,
+				Schema:  campaignNegativesSchema,
 			},
 			{
-				Name:   "sitelinks",
-				Schema: sitelinksSchema,
+				Name:    "sitelinks",
+				Default: none,
+				Schema:  sitelinksSchema,
 			},
 			{
-				Name:   "callouts",
-				Schema: calloutsSchema,
+				Name:    "callouts",
+				Default: none,
+				Schema:  calloutsSchema,
 			},
 			{
-				Name:   "snippets",
-				Schema: snippetsSchema,
+				Name:    "snippets",
+				Default: none,
+				Schema:  snippetsSchema,
 			},
 			{
 				Name:     "images",
@@ -573,20 +585,24 @@ var schema = adfile.PlatformSchema{
 				Schema:   imagesSchema,
 			},
 			{
-				Name:   "tracking_template",
-				Schema: trackingTemplateSchema,
+				Name:    "tracking_template",
+				Default: "",
+				Schema:  trackingTemplateSchema,
 			},
 			{
-				Name:   "url_suffix",
-				Schema: urlSuffixSchema,
+				Name:    "url_suffix",
+				Default: "",
+				Schema:  urlSuffixSchema,
 			},
 			{
-				Name:   "locations",
-				Schema: described(locationsSchema, "Locations to target that are not whole countries; those are the campaign's geo."),
+				Name:    "locations",
+				Default: none,
+				Schema:  described(locationsSchema, "Locations to target that are not whole countries; those are the campaign's geo."),
 			},
 			{
-				Name:   "excluded_locations",
-				Schema: described(locationsSchema, "Locations the campaign's ads are not shown in."),
+				Name:    "excluded_locations",
+				Default: none,
+				Schema:  described(locationsSchema, "Locations the campaign's ads are not shown in."),
 			},
 		},
 	},
@@ -598,32 +614,38 @@ var schema = adfile.PlatformSchema{
 				Schema: described(stringSchema, "The ad group's name in Google Ads."),
 			},
 			{
-				Name:   "paused",
-				Schema: described(boolSchema, "Whether the ad group is paused."),
+				Name:    "paused",
+				Default: false,
+				Schema:  described(boolSchema, "Whether the ad group is paused."),
 			},
 			{
 				Name:   "cpc",
 				Schema: described(decimalSchema, "The maximum cost per click, in the account's currency."),
 			},
 			{
-				Name:   "keywords",
-				Schema: described(keywordsSchema, "Keywords the ad group's ads are shown for."),
+				Name:    "keywords",
+				Default: none,
+				Schema:  described(keywordsSchema, "Keywords the ad group's ads are shown for."),
 			},
 			{
-				Name:   "negative_keywords",
-				Schema: described(keywordsSchema, "Keywords the ad group's ads are not shown for."),
+				Name:    "negative_keywords",
+				Default: none,
+				Schema:  described(keywordsSchema, "Keywords the ad group's ads are not shown for."),
 			},
 			{
-				Name:   "sitelinks",
-				Schema: sitelinksSchema,
+				Name:    "sitelinks",
+				Default: none,
+				Schema:  sitelinksSchema,
 			},
 			{
-				Name:   "callouts",
-				Schema: calloutsSchema,
+				Name:    "callouts",
+				Default: none,
+				Schema:  calloutsSchema,
 			},
 			{
-				Name:   "snippets",
-				Schema: snippetsSchema,
+				Name:    "snippets",
+				Default: none,
+				Schema:  snippetsSchema,
 			},
 			{
 				Name:     "images",
@@ -631,12 +653,14 @@ var schema = adfile.PlatformSchema{
 				Schema:   imagesSchema,
 			},
 			{
-				Name:   "tracking_template",
-				Schema: trackingTemplateSchema,
+				Name:    "tracking_template",
+				Default: "",
+				Schema:  trackingTemplateSchema,
 			},
 			{
-				Name:   "url_suffix",
-				Schema: urlSuffixSchema,
+				Name:    "url_suffix",
+				Default: "",
+				Schema:  urlSuffixSchema,
 			},
 		},
 	},

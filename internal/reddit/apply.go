@@ -76,7 +76,7 @@ func (p *Platform) Narrow(c adfile.Change) (narrowed adfile.Change, ok bool, lef
 		switch {
 		case f.Immutable:
 			left = append(left, f.Name+" (cannot be changed in place)")
-		case f.Name == "budget" && period(f.From) != period(f.To):
+		case f.Name == "budget" && f.To != nil && period(f.From) != period(f.To):
 			// A goal's value is set, and its type is as it was made.
 			left = append(left, f.Name+" (its period cannot be changed in place)")
 		case slices.Contains(applied[c.Kind], f.Name),
@@ -362,6 +362,12 @@ func (a *applier) apply(ctx context.Context, c adfile.Change) error {
 				data["configured_status"] = "PAUSED"
 			}
 		case "budget":
+			// What is not set is null there, which the API takes for
+			// each of these.
+			if f.To == nil {
+				data["goal_value"] = nil
+				continue
+			}
 			amount, _, _ := strings.Cut(text(f.To), "/")
 			micros, err := parseMicros(amount)
 			if err != nil {
@@ -372,16 +378,20 @@ func (a *applier) apply(ctx context.Context, c adfile.Change) error {
 			}
 			data["goal_value"] = micros
 		case "spend_cap", "bid.amount":
+			name := "spend_cap"
+			if f.Name == "bid.amount" {
+				name = "bid_value"
+			}
+			if f.To == nil {
+				data[name] = nil
+				continue
+			}
 			micros, err := parseMicros(text(f.To))
 			if err != nil {
 				return fmt.Errorf(
 					"reddit ads: %s: %w",
 					f.Name, err,
 				)
-			}
-			name := "spend_cap"
-			if f.Name == "bid.amount" {
-				name = "bid_value"
 			}
 			data[name] = micros
 		case "bid.strategy":
@@ -406,6 +416,22 @@ func (a *applier) apply(ctx context.Context, c adfile.Change) error {
 					"reddit ads: field %q is not one that is set",
 					f.Name,
 				)
+			}
+			// An ad group with no places or languages of its own has
+			// its campaign's. Where they differ among a campaign's ad
+			// groups the account has none as the campaign's, so a
+			// campaign that has any is changed in this plan, before its
+			// ad groups, and gave them to every one of them: there is
+			// nothing left to set. A campaign that has none leaves the
+			// ad group with none.
+			if own := f.Name == "geolocations" || f.Name == "languages"; own && f.To == nil {
+				campaign, _, _ := strings.Cut(c.Path, "/")
+				set := a.geo[campaign]
+				if f.Name == "geolocations" && len(set.geo) > 0 || f.Name == "languages" && len(set.languages) > 0 {
+					continue
+				}
+				targeting[t.name] = []any{}
+				continue
 			}
 			targeting[t.name] = targetingValue(f.Name, f.To)
 		}

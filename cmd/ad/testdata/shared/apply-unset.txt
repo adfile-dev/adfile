@@ -1,0 +1,7 @@
+google
+  ~ campaign launch-search-us
+      ~ bidding.target_cpa: 12.5 → null
+  ~ group manual/exact
+      ~ cpc: 0.75 → null
+
+Plan: 0 to create, 2 to change, 0 to remove.

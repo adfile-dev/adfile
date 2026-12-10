@@ -71,7 +71,7 @@ func (l Lock) Rename(kind, from, to string) (n int, err error) {
 
 // orDefault is a list an object writes, or the default where it writes
 // none. A list written empty is the object's saying that it has none, the
-// default's neither: it is not one to compare.
+// default's neither.
 func orDefault[T any](list, def []T) []T {
 	switch {
 	case list == nil:

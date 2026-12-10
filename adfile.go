@@ -47,7 +47,7 @@ type Config struct {
 type Defaults struct {
 	// Geo and Languages are those of a campaign that writes none of its
 	// own: a campaign's replace them whole, and a campaign's empty list
-	// says that it has none, which leaves the platform's as they are.
+	// says that it has none, as one with no defaults to take has.
 	Geo       []iso.Country
 	Languages []iso.Language
 

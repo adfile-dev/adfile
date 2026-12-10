@@ -179,9 +179,12 @@ func (s *Schema) readOnly(b Block) (names []string) {
 // longer does is removed, if it is still there. Everything else the platform
 // has is left out of it.
 //
-// Only what the configuration says is compared: a field it does not have is
-// not a difference, whatever the platform's value. A list is compared whole,
-// in whatever order its elements are.
+// Every field of an object the two have is compared. One the configuration
+// does not write, or writes null, is its default, and is not set where it
+// has none: a value the platform has of it is a difference then, which
+// takes it away. A name that is not written is the object's own in the
+// configuration. A list is compared whole, in whatever order its elements
+// are.
 func Diff(s PlatformSchema, platform string, desired, live Tree, ids map[string]string) (changes []Change) {
 	var (
 		liveCampaigns = make(map[string]TreeCampaign)
@@ -209,6 +212,7 @@ func Diff(s PlatformSchema, platform string, desired, live Tree, ids map[string]
 		case !there:
 			c.Action = ActionCreate
 			c.ID = ""
+			c.Block = defaulted(c.Schema, c.Block)
 			changes = append(changes, c)
 		case len(fields) > 0:
 			c.Action = ActionUpdate
@@ -231,7 +235,8 @@ func Diff(s PlatformSchema, platform string, desired, live Tree, ids map[string]
 		if there {
 			fields = diffLists(fields, "geo", c.Campaign.Geo, lc.Campaign.Geo)
 			fields = diffLists(fields, "languages", c.Campaign.Languages, lc.Campaign.Languages)
-			fields = diffBlocks(fields, "", &s.Campaign, c.Campaign.Platforms[platform], lc.Campaign.Platforms[platform])
+			block := named(&s.Campaign, c.Campaign.Platforms[platform], c.Name)
+			fields = diffBlocks(fields, "", &s.Campaign, block, lc.Campaign.Platforms[platform])
 		}
 		add(Change{
 			Kind:      KindCampaign,
@@ -249,7 +254,8 @@ func Diff(s PlatformSchema, platform string, desired, live Tree, ids map[string]
 			groupThere = groupThere && there && g.ID != ""
 			var fields []FieldChange
 			if groupThere {
-				fields = diffBlocks(fields, "", &s.Group, g.Group.Platforms[platform], lg.Group.Platforms[platform])
+				block := named(&s.Group, g.Group.Platforms[platform], g.Name)
+				fields = diffBlocks(fields, "", &s.Group, block, lg.Group.Platforms[platform])
 			}
 			add(Change{
 				Kind:       KindGroup,
@@ -274,7 +280,8 @@ func Diff(s PlatformSchema, platform string, desired, live Tree, ids map[string]
 							To:     a.Ad.URL,
 						})
 					}
-					fields = diffBlocks(fields, "", &s.Ad, a.Ad.Platforms[platform], la.Ad.Platforms[platform])
+					block := named(&s.Ad, a.Ad.Platforms[platform], a.Name)
+					fields = diffBlocks(fields, "", &s.Ad, block, la.Ad.Platforms[platform])
 				}
 				add(Change{
 					Kind:       KindAd,
@@ -367,7 +374,77 @@ func Diff(s PlatformSchema, platform string, desired, live Tree, ids map[string]
 // with that value. It is how an object to create is seen to be one to
 // remove under another name.
 func Same(s *Schema, desired, live Block) bool {
-	return len(diffBlocks(nil, "", s, desired, live)) == 0
+	s = s.Of(desired)
+	if s == nil {
+		return true
+	}
+	for i := range s.Fields {
+		f := &s.Fields[i]
+		d, has := desired[f.Name]
+		if !has || f.Computed {
+			continue
+		}
+		dObj, _ := d.(map[string]any)
+		lObj, _ := live[f.Name].(map[string]any)
+		if f.Schema.Type == TypeObject && lObj != nil {
+			if !Same(&f.Schema, dObj, lObj) {
+				return false
+			}
+			continue
+		}
+		if !f.Schema.Equal(d, live[f.Name]) {
+			return false
+		}
+	}
+	return true
+}
+
+// defaulted is the block an object is made with: what it writes, and of
+// what it does not, each default that is a value, so that the platform is
+// told it and the plan shows it. A default that is the same as nothing,
+// as false or a list of nothing, is not added.
+func defaulted(s *Schema, block Block) Block {
+	if s = s.Of(block); s == nil {
+		return block
+	}
+	ret := block
+	for i := range s.Fields {
+		f := &s.Fields[i]
+		if block[f.Name] != nil || f.Default == nil || f.Schema.Equal(f.Default, nil) {
+			continue
+		}
+		if len(ret) == len(block) {
+			ret = maps.Clone(block)
+		}
+		if ret == nil {
+			ret = Block{}
+		}
+		ret[f.Name] = f.Default
+	}
+	return ret
+}
+
+// named is the block of an object with the name it has on the platform
+// where it writes none: the one it has in the configuration, which is
+// what it is made with.
+func named(s *Schema, block Block, name string) Block {
+	s = s.Of(block)
+	if s == nil || block["name"] != nil {
+		return block
+	}
+	for i := range s.Fields {
+		f := &s.Fields[i]
+		if f.Name != "name" || f.Schema.Type != TypeString || f.Schema.Value != "" {
+			continue
+		}
+		ret := maps.Clone(block)
+		if ret == nil {
+			ret = Block{}
+		}
+		ret["name"] = name
+		return ret
+	}
+	return block
 }
 
 // removedAbove reports whether an object above the one at path is in the
@@ -385,8 +462,11 @@ func removedAbove(path string, ids map[string]string, paths map[string]bool) boo
 	}
 }
 
-// diffBlocks appends the fields of desired that live has another value of.
-// An object within is compared field by field, by the same rule.
+// diffBlocks appends the fields that desired and live have another value
+// of, every field of the schema being compared. A field that is not
+// written, or is written null, is the default its schema has for it, and
+// is not set where it has none. An object both have is compared field by
+// field, by the same rule.
 func diffBlocks(fields []FieldChange, prefix string, s *Schema, desired, live Block) []FieldChange {
 	// Of the things an object may be, the fields compared are those of
 	// what the configuration says it is.
@@ -396,13 +476,26 @@ func diffBlocks(fields []FieldChange, prefix string, s *Schema, desired, live Bl
 	}
 	for i := range s.Fields {
 		f := &s.Fields[i]
+		if f.Computed {
+			continue
+		}
+		// What is not written is the field's default, or not set where
+		// it has none: nil, which is the same as a value that is zero.
 		d, has := desired[f.Name]
-		if !has || f.Computed {
+		if !has || d == nil {
+			d, has = f.Default, false
+		}
+		// What cannot be set is not shown as differing from what nobody
+		// wrote.
+		if !has && f.ReadOnly {
 			continue
 		}
 		l, there := live[f.Name]
+		if !there {
+			l = f.Default
+		}
 		name := prefix + f.Name
-		if f.Schema.Type == TypeObject && there {
+		if f.Schema.Type == TypeObject && there && has {
 			dObj, _ := d.(map[string]any)
 			lObj, _ := l.(map[string]any)
 			fields = diffBlocks(fields, name+".", &f.Schema, dObj, lObj)
@@ -424,12 +517,9 @@ func diffBlocks(fields []FieldChange, prefix string, s *Schema, desired, live Bl
 }
 
 // diffLists appends a core list of a campaign that the platform has other
-// members of, in whatever order. A list the configuration does not have is
-// not compared.
+// members of, in whatever order. A list the configuration does not have
+// has nothing, as one it writes empty.
 func diffLists[T ~string](fields []FieldChange, name string, desired, live []T) []FieldChange {
-	if desired == nil {
-		return fields
-	}
 	d, l := slices.Sorted(slices.Values(desired)), slices.Sorted(slices.Values(live))
 	if slices.Equal(d, l) {
 		return fields

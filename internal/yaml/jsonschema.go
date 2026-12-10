@@ -223,7 +223,10 @@ func JSONSchema(schemas map[string]adfile.PlatformSchema) *jsonschema.Schema {
 	root.Description = "A file of an adfile project: adfile.yaml, or a" +
 		" .yaml file of adfile.d beside it, which are read as one. A" +
 		" name is defined in one file only. A field that is not" +
-		" written is not managed: it is never compared and never reset."
+		" written is its default, where it has one, and is otherwise" +
+		" not set: every field is compared, and what the account has" +
+		" of one that is not set is taken away. In a link's with, null" +
+		" unsets what the group has."
 	name := text("The project's name. It is required in adfile.yaml and" +
 		" is written in no other file.")
 	name.MinLength = new(1)
@@ -341,6 +344,26 @@ func convertObject(s *adfile.Schema, partial bool) *jsonschema.Schema {
 		}
 		if f.Computed {
 			extra(js, keywordComputed)
+		}
+		// What the field is where it is not written. An override
+		// writes what differs, and leaves the rest as the group's.
+		if f.Default != nil && !partial {
+			js.Default, _ = json.Marshal(f.Default)
+		}
+		// An override may write a field null, which leaves it not set.
+		switch {
+		case !partial:
+		case js.Type != "" && js.Type != "object":
+			js.Types = []string{js.Type, "null"}
+			js.Type = ""
+		default:
+			js = &jsonschema.Schema{
+				Description: js.Description,
+				AnyOf: []*jsonschema.Schema{
+					js,
+					{Type: "null"},
+				},
+			}
 		}
 		property(obj, f.Name, js)
 		if f.Required && !partial {

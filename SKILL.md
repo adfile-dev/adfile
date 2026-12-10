@@ -130,8 +130,17 @@ written for its campaigns may add up to. A plan over it is not applied.
 It is the person's decision: say what the sum would be and ask before
 you raise it, and do not work around it.
 
-What is created starts paused unless the file says `paused: false`. A
-field the files do not write is never compared and never reset, and an
+What is created runs unless the file says `paused: true`: say so before
+the person agrees to a plan that creates. Every field of an object the
+files have is compared: one they do not write is its default where the
+schema gives it one (`paused` is false, a list such as `keywords` or
+`geo` is empty) and is otherwise not set, so leaving a line out of an
+object that is there removes what the account has, shown in the plan as
+`→ null`. `null` written out means the same, and in a link's `with` it
+drops what the group sets. A field the schema marks required, as a
+campaign's budget, must be written. Where the account's value is the one
+to keep, `ad pull` writes it in the files in place of the plan setting
+it. An
 object that was neither imported nor created by `ad` is never touched.
 
 ## As tools

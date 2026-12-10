@@ -182,7 +182,8 @@ One tool, `apply`, changes an account.
 - It applies the plan the agent was shown and no other, by the plan's
   id. If the files or the accounts changed since, nothing is applied.
 - It does what `ad apply` does: what was taken out of the files is
-  removed for good, and what is new is created paused.
+  removed for good, and what is new runs once it is made unless the
+  files say `paused: true`.
 - It is not asked about at your terminal again. That was your answer
   at the pairing; the agent asks you in its own interface.
 - It is held to an account's `max_budget`, where you wrote one: a plan

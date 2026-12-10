@@ -133,9 +133,12 @@ real account yet.
 
 ## What it leaves alone
 
-- A field the file does not write is never compared and never reset.
 - An object adfile did not import or create is never touched.
-- What is created starts paused.
+- An object it did import or create is what the file says, whole: a
+  field the file does not write is its default (`paused` is false, a
+  list is empty) or not set, and what the account has of it shows in
+  the plan and is cleared on apply.
+- What is created runs unless the file says `paused: true`.
 - What is taken out of the file is removed for good, after you type the
   word. To stop it and keep it, write `paused: true`.
 

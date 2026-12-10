@@ -62,6 +62,40 @@ type TreeAd struct {
 	Ad Ad
 }
 
+// Sparse takes out of the blocks of a tree read from a platform every
+// field that has there the default its schema gives it, which a
+// configuration does not write.
+func (t *Tree) Sparse(platform string, s PlatformSchema) {
+	sparse := func(s *Schema, block Block) {
+		if s = s.Of(block); s == nil {
+			return
+		}
+		for i := range s.Fields {
+			f := &s.Fields[i]
+			v, has := block[f.Name]
+			if has && f.Default != nil && f.Schema.Equal(v, f.Default) {
+				delete(block, f.Name)
+			}
+		}
+	}
+	for i := range t.Campaigns {
+		c := &t.Campaigns[i]
+		sparse(&s.Campaign, c.Campaign.Platforms[platform])
+		for j := range c.Groups {
+			g := &c.Groups[j]
+			sparse(&s.Group, g.Group.Platforms[platform])
+			for k := range g.Ads {
+				sparse(&s.Ad, g.Ads[k].Ad.Platforms[platform])
+			}
+		}
+	}
+	for i := range t.Shared {
+		if shared := s.SharedOf(t.Shared[i].Section); shared != nil {
+			sparse(&shared.Schema, t.Shared[i].Block)
+		}
+	}
+}
+
 // Fold turns a tree into a configuration: every ad group becomes a group and
 // every ad an ad, and those that are the same in every field become one,
 // linked from each place it was.

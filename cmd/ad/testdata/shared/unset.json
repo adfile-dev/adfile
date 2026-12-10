@@ -1,0 +1,18 @@
+[
+  {
+    "campaignOperation": {
+      "update": {
+        "resourceName": "customers/1234567890/campaigns/101"
+      },
+      "updateMask": "maximize_conversions.target_cpa_micros"
+    }
+  },
+  {
+    "adGroupOperation": {
+      "update": {
+        "resourceName": "customers/1234567890/adGroups/204"
+      },
+      "updateMask": "cpc_bid_micros"
+    }
+  }
+]

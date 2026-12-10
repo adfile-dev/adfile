@@ -365,9 +365,9 @@ func TestApply(t *testing.T) {
 				},
 			},
 			exp: []string{
-				`POST /v1/campaigns {"bidding_type":"clicks","budget":{"lifetime_spend_limit_micros":500000000},"name":"New","status":"paused","targeting":{"locations":{"countries":["US"]},"platforms":{"included":["web"]}}}`,
+				`POST /v1/campaigns {"bidding_type":"clicks","budget":{"lifetime_spend_limit_micros":500000000},"name":"New","status":"active","targeting":{"locations":{"countries":["US"]},"platforms":{"included":["web"]}}}`,
 				`POST /v1/ad_groups {"bidding_config":{"billing_event_type":"click","max_bid_micros":2000000,"strategy":"fixed_bid"},"campaign_id":"cmpn_new1","context_hints":["queues"],"name":"builders","status":"active"}`,
-				`POST /v1/ads {"ad_group_id":"adgrp_new2","creative":{"body":"A simple message queue.","file_id":"file_1","target_url":"https://example.com/?utm_source=chatgpt","title":"Stay focused","type":"chat_card"},"name":"focus","status":"paused"}`,
+				`POST /v1/ads {"ad_group_id":"adgrp_new2","creative":{"body":"A simple message queue.","file_id":"file_1","target_url":"https://example.com/?utm_source=chatgpt","title":"Stay focused","type":"chat_card"},"name":"focus","status":"active"}`,
 			},
 			expIDs: map[string]string{
 				"new":                "cmpn_new1",

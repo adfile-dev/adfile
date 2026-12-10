@@ -1,0 +1,23 @@
+google
+  + group manual/generic {
+      name: Generic
+      paused: true
+      keywords:
+        {text: ads as code, match: phrase}
+        {text: 2024, match: broad, paused: true}
+      sitelinks: [{text: Compare, url: https://example.com/compare}]
+      images: [hero@ca4f1b69bb06] (read-only, not set: change it on the platform, then import)
+  }
+  + ad manual/generic/ship-faster {
+      url: https://example.com/launch
+      type: responsive_search_ad
+      headlines:
+        {text: Ship Faster, pin: 1}
+        Ads as Code
+        Review Every Change
+      descriptions: [Declare campaigns in YAML., Plan before you apply.]
+      path1: launch
+      paused: false (it runs once it is made; `paused: true` makes it paused)
+  }
+
+Plan: 2 to create, 0 to change, 0 to remove.

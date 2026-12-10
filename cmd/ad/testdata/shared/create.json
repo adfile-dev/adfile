@@ -27,7 +27,7 @@
           "targetSearchNetwork": false
         },
         "resourceName": "customers/1234567890/campaigns/-2",
-        "status": "PAUSED"
+        "status": "ENABLED"
       }
     }
   },
@@ -71,7 +71,7 @@
         "finalUrlSuffix": "utm_content=exact",
         "name": "Exact",
         "resourceName": "customers/1234567890/adGroups/-3",
-        "status": "PAUSED",
+        "status": "ENABLED",
         "type": "SEARCH_STANDARD"
       }
     }
@@ -108,7 +108,7 @@
           }
         },
         "adGroup": "customers/1234567890/adGroups/-3",
-        "status": "PAUSED"
+        "status": "ENABLED"
       }
     }
   }

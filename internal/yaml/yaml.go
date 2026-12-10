@@ -333,6 +333,10 @@ func addUTM(dst *yaml.Node, utm adfile.UTM) {
 
 // value is the node of a value its schema has already accepted.
 func value(s *adfile.Schema, v any) *yaml.Node {
+	// What an override leaves not set.
+	if v == nil {
+		return plainNode("null")
+	}
 	// A value of an enum is written as the variant it is; an object that
 	// overrides another and does not say which it is, as any of them.
 	if s.Type == adfile.TypeEnum {

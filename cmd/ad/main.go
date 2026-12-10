@@ -64,6 +64,9 @@ func app(config *config) (*cli.Runner, cli.Command) {
 			"apply": &applyCommand{
 				config: config,
 			},
+			"pull": &pullCommand{
+				config: config,
+			},
 			"fix": &fixCommand{
 				config: config,
 			},
