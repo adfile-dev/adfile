@@ -10,5 +10,11 @@ imported under it has "-openai" after its name.
 
 A key is of one ad account, so there is none to pick.
 
+With --campaign only the campaigns it names are written, with what is
+under them and the images they show: each is a campaign's name as the
+account has it, or a glob of names, as 'Launch*', and it may be given
+several times. One that names no campaign is an error that lists those
+the account has.
+
 The key is the one `ad connect openai` saved, or the one in the
 environment, as ADFILE_OPENAI_API_KEY.

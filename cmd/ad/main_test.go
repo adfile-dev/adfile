@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -281,6 +282,150 @@ func TestImportGoogle(t *testing.T) {
 					"configuration written again: %s",
 					cmp.Diff(exp, act),
 				)
+			}
+		})
+	}
+}
+
+// TestImportCampaign holds that --campaign has an import write the
+// campaigns it names and nothing of any other: no object, no id and no
+// asset.
+func TestImportCampaign(t *testing.T) {
+	const wrote = "Wrote adfile.d/google.yaml and adfile.lock: "
+	for _, test := range []struct {
+		name      string
+		campaigns []string
+
+		// expPaths is the paths the lock has, with spaces between, ""
+		// for a lock that was not written.
+		expPaths  string
+		expExit   int
+		expStderr string
+	}{
+		{
+			name:      "a campaign by its name in the account",
+			campaigns: []string{"Manual"},
+			expPaths:  "manual manual/exact",
+			expStderr: wrote + "1 campaign, 1 group, 0 ads.\n" +
+				"Left out 2 campaigns that --campaign does not name.\n",
+		},
+		{
+			name:      "a glob, in which a slash is a character",
+			campaigns: []string{"* | Search | US"},
+			expPaths: "@asset/hero@ca4f1b69bb06 @asset/logo@9b3c76785e29" +
+				" launch-search-us launch-search-us/brand" +
+				" launch-search-us/brand/ship-faster launch-search-us/generic" +
+				" launch-search-us/generic/ship-faster retarget-search-us" +
+				" retarget-search-us/brand retarget-search-us/brand/ship-faster-2",
+			expStderr: wrote + "2 campaigns, 2 groups, 2 ads.\n" +
+				"Left out 1 campaign that --campaign does not name.\n" +
+				"Wrote 2 assets under assets.\n",
+		},
+		{
+			name:      "given twice",
+			campaigns: []string{"Manual", "Retarget*"},
+			// An ad is named among those that are imported.
+			expPaths: "manual manual/exact retarget-search-us" +
+				" retarget-search-us/brand retarget-search-us/brand/ship-faster",
+			expStderr: wrote + "2 campaigns, 2 groups, 1 ad.\n" +
+				"Left out 1 campaign that --campaign does not name.\n",
+		},
+		{
+			name:      "every campaign, and none left out",
+			campaigns: []string{"*"},
+			expPaths: "@asset/hero@ca4f1b69bb06 @asset/logo@9b3c76785e29" +
+				" launch-search-us launch-search-us/brand" +
+				" launch-search-us/brand/ship-faster launch-search-us/generic" +
+				" launch-search-us/generic/ship-faster manual manual/exact" +
+				" retarget-search-us retarget-search-us/brand" +
+				" retarget-search-us/brand/ship-faster-2",
+			expStderr: wrote + "3 campaigns, 3 groups, 2 ads.\n" +
+				"Wrote 2 assets under assets.\n",
+		},
+		{
+			name:      "a name the account has no campaign of",
+			campaigns: []string{"Manual", "manual"},
+			expExit:   1,
+			expStderr: "--campaign: no campaign matches \"manual\": the account has" +
+				" \"Launch | Search | US\", \"Manual\", \"Retarget | Search | US\"\n",
+		},
+		{
+			name:      "no glob",
+			campaigns: []string{"["},
+			expExit:   2,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			args := []string{
+				"--google.client-id", "client",
+				"import", "google",
+				"--customer-id", "123-456-7890",
+				"--login-customer-id", "111-222-3333",
+				"--account", "main",
+			}
+			for _, c := range test.campaigns {
+				args = append(args, "--campaign", c)
+			}
+			act := run(t, scenario{
+				args: args,
+				env: map[string]string{
+					"ADFILE_GOOGLE_CLIENT_SECRET": "client-secret",
+					"ADFILE_GOOGLE_REFRESH_TOKEN": "refresh-token",
+				},
+				rows: filepath.Join(golden, "shared"),
+				project: map[string]string{
+					"adfile.yaml": named,
+				},
+			})
+			if act.exit != test.expExit {
+				t.Errorf("exit: %d; want %d", act.exit, test.expExit)
+			}
+			// What the account has that no import reads is said of the
+			// whole account, and what a glob has wrong is the library's
+			// to word.
+			var said []string
+			for line := range strings.Lines(act.stderr) {
+				if !strings.HasPrefix(line, "not imported: ") {
+					said = append(said, line)
+				}
+			}
+			if act := strings.Join(said, ""); test.expExit != 2 && act != test.expStderr {
+				t.Errorf("stderr: %q; want %q", act, test.expStderr)
+			}
+			var paths []string
+			if file, has := act.files["adfile.lock"]; has {
+				lock, err := yaml.DecodeLock(strings.NewReader(file))
+				if err != nil {
+					t.Fatal(err)
+				}
+				paths = slices.Sorted(maps.Keys(lock[google.Name]))
+			}
+			if act := strings.Join(paths, " "); act != test.expPaths {
+				t.Errorf("paths: %q; want %q", act, test.expPaths)
+			}
+			// The file has the campaigns the lock has, and is whole
+			// without the rest.
+			file, has := act.files["adfile.d/google.yaml"]
+			if !has {
+				if test.expPaths != "" {
+					t.Errorf("no file was written")
+				}
+				return
+			}
+			schemas := map[string]adfile.PlatformSchema{
+				google.Name: new(google.Platform).Schema(),
+			}
+			config, err := yaml.Decode(strings.NewReader(file), schemas)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := config.Validate(schemas); err != nil {
+				t.Errorf("configuration read back: %v", err)
+			}
+			for name := range config.Campaigns {
+				if !slices.Contains(paths, name) {
+					t.Errorf("campaign %q is written; want it left out", name)
+				}
 			}
 		})
 	}

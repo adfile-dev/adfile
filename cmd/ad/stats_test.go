@@ -48,7 +48,6 @@ func TestStats(t *testing.T) {
 			},
 			expStdout: "" +
 				"PLATFORM  CAMPAIGN            IMPRESSIONS  CLICKS  CTR   COST    CPC   CONVERSIONS  CURRENCY\n" +
-				"google    Made by hand        500          5       1.00  2.50    0.50  0.00         USD\n" +
 				"google    launch-search-us    12050        305     2.53  153.50  0.50  12.50        USD\n" +
 				"google    manual              0            0       -     0.00    -     0.00         -\n" +
 				"google    retarget-search-us  4000         0       -     0.00    -     0.00         USD\n",

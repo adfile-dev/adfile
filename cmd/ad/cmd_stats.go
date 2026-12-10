@@ -43,7 +43,8 @@ type statsOutput struct {
 	Ad       string `json:"ad,omitempty"`
 
 	// Managed says that the object is one of the configuration's: the
-	// lock has it. One that is not is named as the platform names it.
+	// lock has it. One that is not, as an ad made by hand in a campaign
+	// of the configuration's, is named as the platform names it.
 	Managed bool `json:"managed"`
 
 	Impressions int64 `json:"impressions"`
@@ -383,6 +384,11 @@ func statsRows(p *project, platform, account, kind string, res adfile.StatsResul
 	}
 	seen := make(map[string]bool)
 	for _, r := range res.Rows {
+		// A campaign the lock does not have is not the project's, as
+		// an account may hold the campaigns of several.
+		if _, has := names[1][r.CampaignID]; !has {
+			continue
+		}
 		row := statsOutput{
 			Platform: platform,
 			Account:  account,

@@ -23,5 +23,7 @@ Google Ads has an ad's numbers by the day alone: with --by ad the rows
 of a Google account are of the days of the account's time zone that the
 period has a part of, whole, which is said.
 
-What an account has and the configuration does not is shown too, under
-the platform's name for it, and with false for the column managed.
+A campaign the project does not have is not shown, as an account may
+hold the campaigns of several projects. An ad group or an ad that was
+made by hand in a campaign of the project's is shown, under the
+platform's name for it, and with false for the column managed.

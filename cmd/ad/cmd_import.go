@@ -168,6 +168,89 @@ type importTarget struct {
 	into      string
 	assets    string
 	overwrite bool
+
+	// campaigns is the campaigns to import, each by its name in the
+	// account or a glob of names. It is optional.
+	//
+	// Zero means every campaign of the account.
+	campaigns patterns
+}
+
+// patterns is a flag that may be given several times, each a name or a
+// glob of names.
+type patterns []string
+
+// String implements [flag.Value].
+func (p *patterns) String() string {
+	return strings.Join(*p, ", ")
+}
+
+// Set implements [flag.Value].
+func (p *patterns) Set(s string) error {
+	if _, err := matchName(s, ""); err != nil {
+		return fmt.Errorf(
+			"%q is not a name or a glob of names: %w",
+			s, err,
+		)
+	}
+	*p = append(*p, s)
+	return nil
+}
+
+// matchName reports whether a name is the pattern's, a glob as the
+// shell has them, in which a slash is a character as any: a name is no
+// path.
+func matchName(pattern, name string) (bool, error) {
+	plain := strings.NewReplacer("/", "\x00")
+	return path.Match(plain.Replace(pattern), plain.Replace(name))
+}
+
+// pick leaves in a tree the campaigns the patterns name, and returns how
+// many it took out. A pattern that is no campaign's is an error that
+// says what the account has.
+func (p patterns) pick(tree *adfile.Tree) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	var (
+		kept []adfile.TreeCampaign
+		used = make([]bool, len(p))
+	)
+	for _, c := range tree.Campaigns {
+		var keep bool
+		for i, pattern := range p {
+			// A pattern was checked where it was given.
+			if ok, _ := matchName(pattern, c.Name); ok {
+				keep, used[i] = true, true
+			}
+		}
+		if keep {
+			kept = append(kept, c)
+		}
+	}
+	for i, pattern := range p {
+		if used[i] {
+			continue
+		}
+		if len(tree.Campaigns) == 0 {
+			return 0, cli.Exitf(1,
+				"--campaign: no campaign matches %q: the account has none",
+				pattern,
+			)
+		}
+		names := make([]string, len(tree.Campaigns))
+		for i, c := range tree.Campaigns {
+			names[i] = fmt.Sprintf("%q", c.Name)
+		}
+		slices.Sort(names)
+		return 0, cli.Exitf(1,
+			"--campaign: no campaign matches %q: the account has %s",
+			pattern, strings.Join(names, ", "),
+		)
+	}
+	out := len(tree.Campaigns) - len(kept)
+	tree.Campaigns = kept
+	return out, nil
 }
 
 // defineFlags defines the flags of a platform's import that say where it
@@ -187,6 +270,11 @@ func (t *importTarget) defineFlags(fs *flag.FlagSet, platform string) {
 		"assets", "assets",
 		"`directory` to write the account's images to as files, relative"+
 			" to the configuration file's",
+	)
+	fs.Var(&t.campaigns,
+		"campaign",
+		"`name` of a campaign to import, as the account has it, or a glob"+
+			" of names; may be given several times; every campaign unless given",
 	)
 }
 
@@ -334,6 +422,23 @@ func importAccount(ctx context.Context, req importRequest) error {
 	if err != nil {
 		return err
 	}
+	schema := req.platform.Schema()
+	// The campaigns that were asked for, and of the assets those that
+	// they name.
+	leftOut, err := req.campaigns.pick(&res.Tree)
+	if err != nil {
+		return err
+	}
+	if leftOut > 0 {
+		used := make(map[string]bool)
+		res.Tree.MapAssets(req.name, schema, func(id string) string {
+			used[id] = true
+			return id
+		})
+		res.Assets = slices.DeleteFunc(res.Assets, func(a adfile.ImportedAsset) bool {
+			return !used[a.ID]
+		})
+	}
 	// A file that an asset of another file is, is not one to write over.
 	otherFiles := make(map[string]bool)
 	for _, a := range others.config.Assets {
@@ -350,7 +455,6 @@ func importAccount(ctx context.Context, req importRequest) error {
 		ids   []string
 	}
 	var (
-		schema   = req.platform.Schema()
 		assets   = make(map[string]adfile.Asset)
 		assetIDs = make(map[string]string)
 		named    = make(map[string]string)
@@ -583,6 +687,12 @@ func importAccount(ctx context.Context, req importRequest) error {
 		count(len(config.Groups), "group"),
 		count(len(config.Ads), "ad"),
 	)
+	if leftOut > 0 {
+		fmt.Fprintf(req.stderr,
+			"Left out %s that --campaign does not name.\n",
+			count(leftOut, "campaign"),
+		)
+	}
 	if len(files) > 0 {
 		fmt.Fprintf(req.stderr,
 			"Wrote %s under %s.\n",

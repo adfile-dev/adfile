@@ -11,6 +11,12 @@ name.
 Without --ad-account-id it lists the ad accounts the credentials reach
 and imports the only one, or the one picked on the terminal.
 
+With --campaign only the campaigns it names are written, with what is
+under them and the images they show: each is a campaign's name as the
+account has it, or a glob of names, as 'Launch*', and it may be given
+several times. One that names no campaign is an error that lists those
+the account has.
+
 The credentials are those `ad connect` saved, or adfile's own options,
 given before the command: --reddit.client-id, and the secrets in the
 environment, as `ad help` lists them.

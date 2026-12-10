@@ -254,6 +254,13 @@ or `--into`, and never one a person wrote. A name another file already has
 gets the platform's name appended, and import says so. It adds to the lock;
 `--overwrite` replaces that file and has the lock forget what the file had.
 It reports on stderr what it saw and left out. It does not run `fix`.
+`--campaign`, which may be given several times, is the campaigns to
+write, each by its name on the platform or a glob of names
+(`patterns.pick`): the account is read whole and the tree loses the
+rest, with the assets no campaign that is left names, so no platform
+knows of it. A project then has those campaigns alone of an account
+that others have theirs in. One that is no campaign's is an error that
+lists the names the account has.
 
 **`ad plan`** changes nothing. Per platform it expands the configuration
 (`adfile.Expand`), reads every account at once, and prints the difference
@@ -315,8 +322,11 @@ impressions, clicks, spend in millionths of the account's currency, and
 conversions by the platform's own count. Rates and costs per click,
 thousand impressions and conversion are computed by the command. Rows are
 named by the lock; an object the lock has and the platform did not report
-gets an empty row, and one the lock lacks is shown under the platform's
-name as not managed. Costs are not summed across accounts. A platform's
+gets an empty row. A campaign the lock lacks has no row, nor has
+anything under it, as an account may hold the campaigns of several
+projects; an ad group or an ad the lock lacks in a campaign it has is
+shown under the platform's name as not managed. Costs are not summed
+across accounts. A platform's
 extra metric is not a column until every platform has it.
 
 The period is `--since` up to `--until`: a time ago (`2d`), a day, a day

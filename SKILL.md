@@ -98,6 +98,8 @@ when it is done.
    It writes `adfile.d/google.yaml`, adds to `adfile.lock`, and puts
    the account's images in `assets/`. It says what of the account it
    left out. `ad accounts` lists the accounts the credentials reach.
+   Where the project is to have only some campaigns of the account,
+   add `--campaign '<name or glob>'`, as often as needed.
 
 6. **Look.** Read the files with the person, and run `ad plan`: it
    changes nothing. Suggest keeping the directory in git, lock

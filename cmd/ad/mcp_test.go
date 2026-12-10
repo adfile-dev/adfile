@@ -410,8 +410,7 @@ func TestMCP(t *testing.T) {
 			tool:      "stats",
 			arguments: `{"since":"2026-11-01","until":"2026-12-01","utc":true}`,
 			exp: []string{
-				`{"platform":"google","account":"main","campaign":"Made by hand","managed":false,"impressions":500,"clicks":5,"ctr":1,"cost":2.5,"cpc":0.5,"cpm":5,"conversions":0,"currency":"USD"}` + "\n" +
-					`{"platform":"google","account":"main","campaign":"launch-search-us","managed":true,"impressions":12050,"clicks":305,"ctr":2.53,"cost":153.5,"cpc":0.5,"cpm":12.74,"conversions":12.5,"cpa":12.28,"currency":"USD"}` + "\n" +
+				`{"platform":"google","account":"main","campaign":"launch-search-us","managed":true,"impressions":12050,"clicks":305,"ctr":2.53,"cost":153.5,"cpc":0.5,"cpm":12.74,"conversions":12.5,"cpa":12.28,"currency":"USD"}` + "\n" +
 					`{"platform":"google","account":"main","campaign":"manual","managed":true,"impressions":0,"clicks":0,"cost":0,"conversions":0}` + "\n" +
 					`{"platform":"google","account":"main","campaign":"retarget-search-us","managed":true,"impressions":4000,"clicks":0,"cost":0,"conversions":0,"currency":"USD"}` + "\n",
 				"Stats of 2026-11-01 00:00 to 2026-12-01 00:00 UTC, by campaign.\n",
