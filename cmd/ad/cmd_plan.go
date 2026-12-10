@@ -94,6 +94,12 @@ func (c *planCommand) Run(ctx context.Context, args []string) error {
 	if c.quiet || len(c.platforms) > 0 || len(plan.changes) == 0 {
 		return nil
 	}
+	// Nor has one that is over a limit, which is said in place of the
+	// command that applies it.
+	if err := plan.overLimit(); err != nil {
+		fmt.Fprintln(c.config.stderr, err)
+		return nil
+	}
 	said := planSaid{
 		ID: plan.id(),
 	}
@@ -120,6 +126,70 @@ type plan struct {
 
 	// changes is the differences on each platform, by its name.
 	changes map[string][]adfile.Change
+
+	// over says, a line for each, where the budgets the configuration
+	// writes are more than an account's max_budget: such a plan is not
+	// applied.
+	over []string
+}
+
+// overLimit is the error of a plan that is not to be applied, as the
+// budgets it would leave are over a limit, and nil of any other.
+func (p *plan) overLimit() error {
+	if len(p.over) == 0 {
+		return nil
+	}
+	return fmt.Errorf(
+		"%s\nThis plan is not applied: write lower budgets, or a higher"+
+			" max_budget for the account",
+		strings.Join(p.over, "\n"),
+	)
+}
+
+// overBudget says where the budgets the configuration writes for the
+// campaigns of an account are over the account's limit. It asks no
+// platform: what the campaigns are given once a plan is applied is what
+// the files say, on every platform, whichever of them are read.
+func (c *config) overBudget(p project) (over []string, err error) {
+	platforms, schemas := c.platforms()
+	for _, account := range slices.Sorted(maps.Keys(p.config.Accounts)) {
+		a := p.config.Accounts[account]
+		if len(a.MaxBudget) == 0 {
+			continue
+		}
+		sums := make(map[string]int64)
+		for _, name := range slices.Sorted(maps.Keys(a.Platforms)) {
+			tree := adfile.Expand(p.config, adfile.ExpandRequest{
+				Platform: name,
+				Account:  account,
+				IDs:      p.lock[name],
+				Tag:      platforms[name].Tag,
+				Schema:   schemas[name],
+				Assets:   p.assetRefs(),
+			})
+			budgets, err := adfile.Budgets(schemas[name], name, tree)
+			if err != nil {
+				return nil, err
+			}
+			for _, b := range budgets {
+				sums[b.Period] += b.Micros
+			}
+		}
+		var budgets []adfile.Budget
+		for _, period := range slices.Sorted(maps.Keys(sums)) {
+			budgets = append(budgets, adfile.Budget{
+				Micros: sums[period],
+				Period: period,
+			})
+		}
+		for _, line := range a.OverBudget(budgets) {
+			over = append(over, fmt.Sprintf(
+				"account %q: %s",
+				account, line,
+			))
+		}
+	}
+	return over, nil
 }
 
 // planRequest is what a plan is made of.
@@ -146,6 +216,10 @@ func (c *config) plan(ctx context.Context, req planRequest) (*plan, error) {
 		return nil, err
 	}
 	c.noteUnused(p, req.Platforms)
+	over, err := c.overBudget(p)
+	if err != nil {
+		return nil, err
+	}
 	// read is an account of a platform and what it was read as.
 	type read struct {
 		platform string
@@ -205,6 +279,16 @@ func (c *config) plan(ctx context.Context, req planRequest) (*plan, error) {
 			Schema:   schemas[name],
 			Assets:   p.assetRefs(),
 		})
+		// What the account's campaigns share is named there by its id,
+		// and here by the name the lock has for the id.
+		schema := schemas[name]
+		shared := schema.SharedIDs(p.lock[name])
+		a.res.Tree.MapRefs(name, schema, func(section, id string) string {
+			if name, has := shared[section][id]; has {
+				return name
+			}
+			return id
+		})
 		diff := adfile.Diff(schemas[name], name, desired, a.res.Tree, p.lock[name])
 		for i := range diff {
 			diff[i].Account = a.account
@@ -219,6 +303,7 @@ func (c *config) plan(ctx context.Context, req planRequest) (*plan, error) {
 		schemas:   schemas,
 		only:      req.Platforms,
 		changes:   changes,
+		over:      over,
 	}, nil
 }
 
@@ -324,7 +409,8 @@ func (p *plan) renames() (commands []string) {
 	for _, name := range slices.Sorted(maps.Keys(p.changes)) {
 		changes := p.changes[name]
 		for _, removed := range changes {
-			if removed.Action != adfile.ActionRemove {
+			// What campaigns share is not moved: ad mv has no word for it.
+			if removed.Action != adfile.ActionRemove || removed.Shared() {
 				continue
 			}
 			for _, created := range changes {
@@ -433,7 +519,7 @@ func printChange(w io.Writer, c adfile.Change) {
 	case adfile.ActionRemove:
 		printObject(w, c, removed)
 	case adfile.ActionUpdate:
-		headed(w, changed, "%s %s\n", c.Kind, c.Path)
+		headed(w, changed, "%s %s\n", c.Kind, c.Name())
 	}
 	for _, f := range c.Fields {
 		if f.Schema.Type != adfile.TypeList {
@@ -502,10 +588,10 @@ func printObject(w io.Writer, c adfile.Change, m mark) {
 	if c.Schema != nil {
 		lines = fieldLines(lines, "", c.Schema, c.Block, c.Action == adfile.ActionCreate)
 	}
-	if _, written := c.Block["paused"]; !written && c.Action == adfile.ActionCreate {
+	if _, written := c.Block["paused"]; !written && c.Action == adfile.ActionCreate && !c.Shared() {
 		lines = append(lines, "paused: true (created paused; `paused: false` lets it run)")
 	}
-	headed(w, m, "%s %s", c.Kind, c.Path)
+	headed(w, m, "%s %s", c.Kind, c.Name())
 	if len(lines) == 0 {
 		fmt.Fprintln(w)
 		return
@@ -612,7 +698,7 @@ func written(s *adfile.Schema, v any) string {
 		}
 	}
 	switch s.Type {
-	case adfile.TypeString, adfile.TypeDecimal, adfile.TypeAsset:
+	case adfile.TypeString, adfile.TypeDecimal, adfile.TypeAsset, adfile.TypeRef:
 		str, _ := v.(string)
 		if str == "" {
 			return `""`

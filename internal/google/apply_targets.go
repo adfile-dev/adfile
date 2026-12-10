@@ -94,6 +94,16 @@ type lookups struct {
 	// temporary is the last of the negative ids that name, within the
 	// request, what the request creates.
 	temporary int
+
+	// shared is the id of what campaigns share, by its section and its
+	// name in the configuration, and made the name within the request
+	// of each that the request creates, by section, a slash and name.
+	shared map[string]map[string]string
+	made   map[string]string
+
+	// criteria is the keywords of each list of negative keywords, by
+	// the list's id.
+	criteria map[string][]keywordRef
 }
 
 // targetOperations makes the locations or the languages of a campaign those

@@ -40,11 +40,44 @@ const (
 		` campaign.network_settings.target_partner_search_network,` +
 		` campaign.tracking_url_template, campaign.final_url_suffix,` +
 		` campaign.contains_eu_political_advertising,` +
-		` campaign_budget.amount_micros, campaign_budget.period,` +
-		` campaign_budget.explicitly_shared` +
+		` campaign_budget.id, campaign_budget.amount_micros,` +
+		` campaign_budget.period, campaign_budget.explicitly_shared` +
 		` FROM campaign` +
 		` WHERE campaign.status != 'REMOVED'` +
 		` ORDER BY campaign.id`
+
+	// sharedBudgetsQuery reads the budgets made to be shared, whether a
+	// campaign has one or not yet.
+	sharedBudgetsQuery = `SELECT campaign_budget.id, campaign_budget.name,` +
+		` campaign_budget.amount_micros, campaign_budget.period` +
+		` FROM campaign_budget` +
+		` WHERE campaign_budget.explicitly_shared = TRUE` +
+		` AND campaign_budget.status != 'REMOVED'` +
+		` ORDER BY campaign_budget.id`
+
+	// The lists of negative keywords that campaigns share: of the types
+	// of a shared set, that one alone.
+	sharedSetsQuery = `SELECT shared_set.id, shared_set.name` +
+		` FROM shared_set` +
+		` WHERE shared_set.type = 'NEGATIVE_KEYWORDS'` +
+		` AND shared_set.status != 'REMOVED'` +
+		` ORDER BY shared_set.id`
+
+	sharedCriteriaQuery = `SELECT shared_set.id,` +
+		` shared_criterion.keyword.text,` +
+		` shared_criterion.keyword.match_type` +
+		` FROM shared_criterion` +
+		` WHERE shared_criterion.type = 'KEYWORD'` +
+		` AND shared_set.type = 'NEGATIVE_KEYWORDS'` +
+		` AND shared_set.status != 'REMOVED'` +
+		` ORDER BY shared_criterion.criterion_id`
+
+	campaignSharedSetsQuery = `SELECT campaign.id, shared_set.id` +
+		` FROM campaign_shared_set` +
+		` WHERE campaign_shared_set.status != 'REMOVED'` +
+		` AND shared_set.type = 'NEGATIVE_KEYWORDS'` +
+		` AND campaign.status != 'REMOVED'` +
+		` ORDER BY shared_set.id`
 
 	campaignCriteriaQuery = `SELECT campaign.id, campaign.status,` +
 		` campaign_criterion.type,` +
@@ -196,19 +229,20 @@ func (p *Platform) Import(ctx context.Context, req adfile.ImportRequest) (res ad
 		if r.Campaign.Status == "PAUSED" {
 			block["paused"] = true
 		}
-		if r.CampaignBudget.AmountMicros != 0 {
-			block["budget"] = budget(r.CampaignBudget.AmountMicros, r.CampaignBudget.Period)
+		// A budget made to be shared is an object of its own, which the
+		// campaign names; any other is the campaign's, and its amount.
+		switch {
+		case r.CampaignBudget.ExplicitlyShared:
+			block["budget"] = adfile.Block{
+				"shared": r.CampaignBudget.ID.String(),
+			}
+		case r.CampaignBudget.AmountMicros != 0:
+			block["budget"] = adfile.Block{
+				"amount": budget(r.CampaignBudget.AmountMicros, r.CampaignBudget.Period),
+			}
 		}
 		if r.Campaign.BiddingStrategyType != "" {
 			block["bidding"] = bidding(r)
-		}
-		// The amount is read all the same, and apply refuses to change it:
-		// it is not this campaign's alone.
-		if r.CampaignBudget.ExplicitlyShared {
-			res.Skipped = append(res.Skipped, fmt.Sprintf(
-				"campaign %q: that its budget is shared with other campaigns",
-				r.Campaign.Name,
-			))
 		}
 		if r.Campaign.BiddingStrategy != "" {
 			res.Skipped = append(res.Skipped, fmt.Sprintf(
@@ -571,6 +605,74 @@ func (p *Platform) Import(ctx context.Context, req adfile.ImportRequest) (res ad
 			))
 		}
 		g.node.Ads = append(g.node.Ads, node)
+	}
+
+	// What campaigns share: the budgets made to be shared, and the lists
+	// of negative keywords with the campaigns each is of. A campaign's
+	// block names one by its id.
+	for r, err := range search(sharedBudgetsQuery) {
+		if err != nil {
+			return res, err
+		}
+		b := r.CampaignBudget
+		res.Tree.Shared = append(res.Tree.Shared, adfile.TreeShared{
+			Section:  sectionBudgets,
+			Kind:     kindBudget,
+			Platform: Name,
+			ID:       b.ID.String(),
+			Name:     b.Name,
+			Block: adfile.Block{
+				"account": req.Account,
+				"name":    b.Name,
+				"amount":  budget(b.AmountMicros, b.Period),
+			},
+		})
+	}
+	lists := make(map[integer]adfile.Block)
+	for r, err := range search(sharedSetsQuery) {
+		if err != nil {
+			return res, err
+		}
+		block := adfile.Block{
+			"account": req.Account,
+			"name":    r.SharedSet.Name,
+		}
+		lists[r.SharedSet.ID] = block
+		res.Tree.Shared = append(res.Tree.Shared, adfile.TreeShared{
+			Section:  sectionNegativeKeywords,
+			Kind:     kindNegativeKeywordList,
+			Platform: Name,
+			ID:       r.SharedSet.ID.String(),
+			Name:     r.SharedSet.Name,
+			Block:    block,
+		})
+	}
+	for r, err := range search(sharedCriteriaQuery) {
+		if err != nil {
+			return res, err
+		}
+		block, has := lists[r.SharedSet.ID]
+		if !has {
+			continue
+		}
+		keywords, _ := block["keywords"].([]any)
+		block["keywords"] = append(keywords, adfile.Block{
+			"text":  r.SharedCriterion.Keyword.Text,
+			"match": lower(r.SharedCriterion.Keyword.MatchType),
+		})
+	}
+	for r, err := range search(campaignSharedSetsQuery) {
+		if err != nil {
+			return res, err
+		}
+		campaign, has := campaigns[r.Campaign.ID]
+		if _, list := lists[r.SharedSet.ID]; !has || !list {
+			continue
+		}
+		negatives, _ := campaign.block["negative_keywords"].([]any)
+		campaign.block["negative_keywords"] = append(negatives, adfile.Block{
+			"shared": r.SharedSet.ID.String(),
+		})
 	}
 
 	for _, id := range campaignIDs {

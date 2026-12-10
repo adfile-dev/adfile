@@ -10,6 +10,11 @@ not a key pressed. To stop an object and keep it, leave it in the
 configuration with `paused: true`. What of the plan it cannot make, it
 lists and leaves as it is.
 
+Where an account has a max_budget, and the budgets the configuration
+writes for its campaigns are more than that together, nothing is
+applied, on any account: the budgets are lowered or the limit is raised
+in the file first.
+
 Without a terminal it asks nothing and needs --yes.
 
 With --plan-id it applies the plan `ad plan` printed that id for, and

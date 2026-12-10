@@ -1,0 +1,18 @@
+[
+  {
+    "campaignBudget": {
+      "id": "900",
+      "name": "Search US",
+      "amountMicros": "200000000",
+      "period": "DAILY"
+    }
+  },
+  {
+    "campaignBudget": {
+      "id": "905",
+      "name": "Nobody's yet",
+      "amountMicros": "15000000",
+      "period": "DAILY"
+    }
+  }
+]

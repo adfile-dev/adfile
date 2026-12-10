@@ -185,6 +185,10 @@ One tool, `apply`, changes an account.
   removed for good, and what is new is created paused.
 - It is not asked about at your terminal again. That was your answer
   at the pairing; the agent asks you in its own interface.
+- It is held to an account's `max_budget`, where you wrote one: a plan
+  that leaves the campaigns' budgets over it is not applied. The limit
+  is a line of the files, which an agent can edit as any other, so it
+  guards against a mistake and the files' history shows a change of it.
 
 An agent that may not apply edits the files and shows the plan, and
 you run `ad apply` yourself.

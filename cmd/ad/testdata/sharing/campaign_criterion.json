@@ -1,0 +1,34 @@
+[
+  {
+    "campaign": {"id": "201"},
+    "campaignCriterion": {
+      "type": "LOCATION",
+      "negative": false,
+      "location": {"geoTargetConstant": "geoTargetConstants/2840"}
+    }
+  },
+  {
+    "campaign": {"id": "202"},
+    "campaignCriterion": {
+      "type": "LOCATION",
+      "negative": false,
+      "location": {"geoTargetConstant": "geoTargetConstants/2840"}
+    }
+  },
+  {
+    "campaign": {"id": "202"},
+    "campaignCriterion": {
+      "type": "KEYWORD",
+      "negative": true,
+      "keyword": {"text": "free", "matchType": "BROAD"}
+    }
+  },
+  {
+    "campaign": {"id": "203"},
+    "campaignCriterion": {
+      "type": "LOCATION",
+      "negative": false,
+      "location": {"geoTargetConstant": "geoTargetConstants/2840"}
+    }
+  }
+]

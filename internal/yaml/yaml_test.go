@@ -116,6 +116,143 @@ ads:
 			expErr: "line 2: name: want text",
 		},
 		{
+			name: "what campaigns share, and a campaign that names it",
+			yaml: "pools:\n" +
+				"  eu:\n" +
+				"    test: {account: main, amount: 200/day}\n" +
+				"campaigns:\n" +
+				"  a:\n" +
+				"    test:\n" +
+				"      pool: {shared: eu}\n" +
+				"  b:\n" +
+				"    test:\n" +
+				"      pool: 100/day\n" +
+				"  c:\n" +
+				"    test:\n" +
+				"      pool: {amount: 100/day}\n",
+			exp: adfile.Config{
+				Shared: map[string]map[string]adfile.Shared{
+					"pools": {
+						"eu": {
+							Platforms: map[string]adfile.Block{
+								"test": {
+									"account": "main",
+									"amount":  "200/day",
+								},
+							},
+						},
+					},
+				},
+				Campaigns: map[string]adfile.Campaign{
+					"a": {
+						Platforms: map[string]adfile.Block{
+							"test": {
+								"pool": map[string]any{
+									"shared": "eu",
+								},
+							},
+						},
+					},
+					"b": {
+						Platforms: map[string]adfile.Block{
+							"test": {
+								"pool": map[string]any{
+									"amount": "100/day",
+								},
+							},
+						},
+					},
+					"c": {
+						Platforms: map[string]adfile.Block{
+							"test": {
+								"pool": map[string]any{
+									"amount": "100/day",
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "a pool that is both",
+			yaml: "campaigns:\n" +
+				"  a:\n" +
+				"    test:\n" +
+				"      pool: {shared: eu, amount: 100/day}\n",
+			expErr: "line 4: campaigns.a.test.pool.amount: unknown field",
+		},
+		{
+			name: "a section of a platform that has none such",
+			yaml: "pools:\n" +
+				"  eu:\n" +
+				"    plain: {}\n",
+			expErr: "line 3: pools.eu.plain: the platform has no pools",
+		},
+		{
+			name: "an account's limit",
+			yaml: "accounts:\n" +
+				"  main:\n" +
+				"    max_budget: 300/day\n",
+			exp: adfile.Config{
+				Accounts: map[string]adfile.Account{
+					"main": {
+						MaxBudget: []adfile.Budget{
+							{
+								Micros: 300_000_000,
+								Period: "day",
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "a limit for each period",
+			yaml: "accounts:\n" +
+				"  main:\n" +
+				"    max_budget: [40.5/day, 5000/lifetime]\n",
+			exp: adfile.Config{
+				Accounts: map[string]adfile.Account{
+					"main": {
+						MaxBudget: []adfile.Budget{
+							{
+								Micros: 40_500_000,
+								Period: "day",
+							},
+							{
+								Micros: 5_000_000_000,
+								Period: "lifetime",
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "a limit that is no budget",
+			yaml: "accounts:\n" +
+				"  main:\n" +
+				"    max_budget: plenty\n",
+			expErr: "line 3: accounts.main.max_budget: \"plenty\" is not a" +
+				" budget: it is an amount and its period, as 100/day",
+		},
+		{
+			name: "a limit of no amount",
+			yaml: "accounts:\n" +
+				"  main:\n" +
+				"    max_budget: much/day\n",
+			expErr: "line 3: accounts.main.max_budget: \"much/day\" is not a" +
+				" budget: \"much\" is not an amount",
+		},
+		{
+			name: "no limits in a list of them",
+			yaml: "accounts:\n" +
+				"  main:\n" +
+				"    max_budget: []\n",
+			expErr: "line 3: accounts.main.max_budget: want a budget, as 300/day",
+		},
+		{
 			name:   "a name of nothing",
 			yaml:   "name: ''\n",
 			expErr: "line 1: name: it is empty",
@@ -413,6 +550,42 @@ var testSchemas = map[string]adfile.PlatformSchema{
 						Type: adfile.TypeDecimal,
 					},
 				},
+				// A pool is the campaign's own, an amount, or one it
+				// shares: an enum of objects told apart by their field.
+				{
+					Name: "pool",
+					Schema: adfile.Schema{
+						Type: adfile.TypeEnum,
+						Variants: []adfile.Schema{
+							{
+								Type:  adfile.TypeObject,
+								Short: "amount",
+								Fields: []adfile.Field{
+									{
+										Name:     "amount",
+										Required: true,
+										Schema: adfile.Schema{
+											Type: adfile.TypeString,
+										},
+									},
+								},
+							},
+							{
+								Type: adfile.TypeObject,
+								Fields: []adfile.Field{
+									{
+										Name:     "shared",
+										Required: true,
+										Schema: adfile.Schema{
+											Type: adfile.TypeRef,
+											Ref:  "pools",
+										},
+									},
+								},
+							},
+						},
+					},
+				},
 				{
 					Name: "strategy",
 					Schema: adfile.Schema{
@@ -552,6 +725,46 @@ var testSchemas = map[string]adfile.PlatformSchema{
 					},
 				},
 			},
+		},
+		// A pool is what campaigns share, which a campaign's pool names.
+		Shared: []adfile.SharedSchema{
+			{
+				Section: "pools",
+				Kind:    "pool",
+				Schema: adfile.Schema{
+					Type: adfile.TypeObject,
+					Fields: []adfile.Field{
+						{
+							Name:     "account",
+							Required: true,
+							Schema: adfile.Schema{
+								Type: adfile.TypeString,
+							},
+						},
+						{
+							Name: "amount",
+							Schema: adfile.Schema{
+								Type: adfile.TypeString,
+							},
+						},
+					},
+				},
+			},
+		},
+	},
+	// A platform that has nothing campaigns share.
+	"plain": {
+		Account: adfile.Schema{
+			Type: adfile.TypeObject,
+		},
+		Campaign: adfile.Schema{
+			Type: adfile.TypeObject,
+		},
+		Group: adfile.Schema{
+			Type: adfile.TypeObject,
+		},
+		Ad: adfile.Schema{
+			Type: adfile.TypeObject,
 		},
 	},
 }

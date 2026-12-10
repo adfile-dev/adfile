@@ -1,6 +1,10 @@
 package google
 
-import "adfile.dev/adfile"
+import (
+	"slices"
+
+	"adfile.dev/adfile"
+)
 
 // Name is the platform's name: the key of its blocks.
 const Name = "google"
@@ -183,6 +187,175 @@ var keywordsSchema = adfile.Schema{
 	},
 }
 
+// The sections of what campaigns share, and what one of each is called.
+const (
+	sectionBudgets          = "budgets"
+	kindBudget              = "budget"
+	sectionNegativeKeywords = "negative_keywords"
+	kindNegativeKeywordList = "negative_keyword_list"
+)
+
+// ownBudget returns the amount and period of a budget that is a
+// campaign's own, as 100/day, and nothing of one it shares.
+func ownBudget(v any) string {
+	obj, _ := v.(map[string]any)
+	amount, _ := obj["amount"].(string)
+	return amount
+}
+
+// namesShared reports whether a value of a campaign names what campaigns
+// share: a budget that is one, or a list of keywords that has such a
+// list among its own.
+func namesShared(v any) bool {
+	switch v := v.(type) {
+	case map[string]any:
+		_, shared := v["shared"]
+		return shared
+	case []any:
+		return slices.ContainsFunc(v, namesShared)
+	}
+	return false
+}
+
+// budgetSchema is a campaign's budget: its own, an amount, or one it
+// shares with other campaigns, by its name under budgets.
+var budgetSchema = adfile.Schema{
+	Type: adfile.TypeEnum,
+	Description: "The campaign's budget: its own, as 100/day, which is" +
+		" short for {amount: 100/day}, or one it shares with other" +
+		" campaigns, as {shared: search-us}.",
+	Variants: []adfile.Schema{
+		{
+			Type:  adfile.TypeObject,
+			Short: "amount",
+			Fields: []adfile.Field{
+				{
+					Name:     "amount",
+					Required: true,
+					Budget:   true,
+					Schema:   described(stringSchema, "The average daily amount in the account's currency, and its period: 100/day."),
+				},
+			},
+		},
+		{
+			Type: adfile.TypeObject,
+			Fields: []adfile.Field{
+				{
+					Name:     "shared",
+					Required: true,
+					Schema: adfile.Schema{
+						Type:        adfile.TypeRef,
+						Ref:         sectionBudgets,
+						Description: "The name, under budgets, of a budget of the same account.",
+					},
+				},
+			},
+		},
+	},
+}
+
+// campaignNegativesSchema is what a campaign's ads are not shown for:
+// keywords of its own, and lists of them it shares with other campaigns,
+// each by its name under negative_keywords.
+var campaignNegativesSchema = adfile.Schema{
+	Type: adfile.TypeList,
+	Description: "Keywords the campaign's ads are not shown for: its own," +
+		" as {text: free, match: broad}, and lists it shares with other" +
+		" campaigns, as {shared: competitors}.",
+	Elem: &adfile.Schema{
+		Type: adfile.TypeEnum,
+		Variants: []adfile.Schema{
+			*keywordsSchema.Elem,
+			{
+				Type: adfile.TypeObject,
+				Fields: []adfile.Field{
+					{
+						Name:     "shared",
+						Required: true,
+						Schema: adfile.Schema{
+							Type:        adfile.TypeRef,
+							Ref:         sectionNegativeKeywords,
+							Description: "The name, under negative_keywords, of a list of the same account.",
+						},
+					},
+				},
+			},
+		},
+	},
+}
+
+// sharedSchemas is what campaigns of an account share.
+var sharedSchemas = []adfile.SharedSchema{
+	{
+		Section: sectionBudgets,
+		Kind:    kindBudget,
+		Schema: adfile.Schema{
+			Type: adfile.TypeObject,
+			Fields: []adfile.Field{
+				{
+					Name:      "account",
+					Required:  true,
+					Immutable: true,
+					Schema:    described(stringSchema, "The name of the account the budget is in."),
+				},
+				{
+					Name:     "name",
+					Required: true,
+					Schema:   described(stringSchema, "The budget's name in Google Ads, which a shared budget must have."),
+				},
+				{
+					Name:     "amount",
+					Required: true,
+					Budget:   true,
+					Schema:   described(stringSchema, "The average daily amount the campaigns spend together, in the account's currency, and its period: 200/day."),
+				},
+			},
+		},
+	},
+	{
+		Section: sectionNegativeKeywords,
+		Kind:    kindNegativeKeywordList,
+		Schema: adfile.Schema{
+			Type: adfile.TypeObject,
+			Fields: []adfile.Field{
+				{
+					Name:      "account",
+					Required:  true,
+					Immutable: true,
+					Schema:    described(stringSchema, "The name of the account the list is in."),
+				},
+				{
+					Name:     "name",
+					Required: true,
+					Schema:   described(stringSchema, "The list's name in Google Ads: 1 to 255 bytes, and no other list's."),
+				},
+				{
+					Name: "keywords",
+					Schema: adfile.Schema{
+						Type:        adfile.TypeList,
+						Description: "The keywords the campaigns' ads are not shown for.",
+						Elem: &adfile.Schema{
+							Type: adfile.TypeObject,
+							Fields: []adfile.Field{
+								{
+									Name:     "text",
+									Required: true,
+									Schema:   described(stringSchema, "The keyword's text: at most 80 characters and 10 words."),
+								},
+								{
+									Name:     "match",
+									Required: true,
+									Schema:   matchSchema,
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	},
+}
+
 // imagesSchema is the images shown beside the ads of a campaign or an ad
 // group, each an asset of the configuration. The field is read-only: the
 // API, asked to link an image, answers that the field type is not supported
@@ -337,7 +510,8 @@ var schema = adfile.PlatformSchema{
 			},
 			{
 				Name:   "budget",
-				Schema: described(stringSchema, "The budget as an amount in the account's currency and its period: 100/day."),
+				Budget: true,
+				Schema: budgetSchema,
 			},
 			{
 				Name: "bidding",
@@ -379,7 +553,7 @@ var schema = adfile.PlatformSchema{
 			},
 			{
 				Name:   "negative_keywords",
-				Schema: described(keywordsSchema, "Keywords the campaign's ads are not shown for."),
+				Schema: campaignNegativesSchema,
 			},
 			{
 				Name:   "sitelinks",
@@ -466,7 +640,8 @@ var schema = adfile.PlatformSchema{
 			},
 		},
 	},
-	Ad: adSchema,
+	Ad:     adSchema,
+	Shared: sharedSchemas,
 }
 
 // described returns s with a description.

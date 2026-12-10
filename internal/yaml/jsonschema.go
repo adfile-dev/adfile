@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strings"
 
 	"adfile.dev/adfile"
 	"github.com/google/jsonschema-go/jsonschema"
@@ -23,6 +24,10 @@ const (
 	// keywordAsset is of a text that names an asset of the
 	// configuration.
 	keywordAsset = "x-asset"
+
+	// keywordRef is of a text that names an object of a section of the
+	// configuration, and is the section's name.
+	keywordRef = "x-ref"
 )
 
 // JSONSchema returns the JSON Schema, of the 2020-12 draft, of a
@@ -74,6 +79,10 @@ func JSONSchema(schemas map[string]adfile.PlatformSchema) *jsonschema.Schema {
 		}
 		// A group that overrides another need not have what is
 		// required. Where nothing is, it is the group's own schema.
+		for i := range s.Shared {
+			shared := &s.Shared[i]
+			b.defs[platform+"."+shared.Kind] = convert(&shared.Schema, false)
+		}
 		whole := b.defs[platform+".group"]
 		partial := convert(&s.Group, true)
 		if !same(whole, partial) {
@@ -126,6 +135,28 @@ func JSONSchema(schemas map[string]adfile.PlatformSchema) *jsonschema.Schema {
 	account := object()
 	account.Description = "Where a platform's campaigns are. It holds" +
 		" no secret."
+	// A limit is a budget as [adfile.ParseBudget] reads one.
+	limit := func() *jsonschema.Schema {
+		return &jsonschema.Schema{
+			Type:    "string",
+			Pattern: `^[0-9]+(\.[0-9]{1,6})?/\S+$`,
+		}
+	}
+	limits := &jsonschema.Schema{
+		Type:     "array",
+		Items:    limit(),
+		MinItems: new(1),
+	}
+	property(account, "max_budget", &jsonschema.Schema{
+		Description: "The most the project's campaigns in the account" +
+			" may be given to spend, as the sum of the budgets written" +
+			" for them, in the account's currency: 300/day, or a list" +
+			" with one limit for each period, as 300/day and" +
+			" 5000/lifetime. An apply that would leave the budgets over" +
+			" it changes nothing. It is a person's decision: ask before" +
+			" changing it.",
+		AnyOf: []*jsonschema.Schema{limit(), limits},
+	})
 	b.blocks(account, "account")
 
 	asset := object()
@@ -200,6 +231,19 @@ func JSONSchema(schemas map[string]adfile.PlatformSchema) *jsonschema.Schema {
 	property(root, "defaults", defaults)
 	property(root, "accounts", named(account, "The accounts, by name."))
 	property(root, "assets", named(asset, "The assets, by name."))
+	// What campaigns share, of the platforms that have such a thing.
+	for _, section := range sharedSections(schemas) {
+		shared := object()
+		for _, platform := range b.platforms {
+			if s := schemas[platform]; s.SharedOf(section) != nil {
+				property(shared, platform, ref(platform+"."+s.SharedOf(section).Kind))
+			}
+		}
+		shared.Description = "An object of an account that campaigns" +
+			" name and several may have at once."
+		property(root, section, named(shared, "The "+
+			strings.ReplaceAll(section, "_", " ")+" that campaigns share, by name."))
+	}
 	property(root, "campaigns", named(campaign, "The campaigns, by name."))
 	property(root, "groups", named(group, "The groups, by name."))
 	property(root, "ads", named(ad, "The ads, by name."))
@@ -244,6 +288,13 @@ func convert(s *adfile.Schema, partial bool) *jsonschema.Schema {
 			Type: "string",
 			Extra: map[string]any{
 				keywordAsset: true,
+			},
+		}
+	case adfile.TypeRef:
+		js = &jsonschema.Schema{
+			Type: "string",
+			Extra: map[string]any{
+				keywordRef: s.Ref,
 			},
 		}
 	case adfile.TypeBool:

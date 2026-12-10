@@ -35,6 +35,11 @@ type Config struct {
 	Campaigns map[string]Campaign
 	Groups    map[string]Group
 	Ads       map[string]Ad
+
+	// Shared is the objects that campaigns share, by the name of their
+	// section, which a platform's schema declares
+	// ([SharedSchema.Section]), and then by their own.
+	Shared map[string]map[string]Shared
 }
 
 // Defaults is what every object of a configuration has unless it says
@@ -59,6 +64,14 @@ func (d Defaults) IsZero() bool {
 type Account struct {
 	// Platforms is the account's block on each platform, by platform name.
 	Platforms map[string]Block
+
+	// MaxBudget is an optional limit of what the configuration's
+	// campaigns in the account may be given to spend, one for a period
+	// at most: an apply that would leave their budgets over it makes
+	// nothing ([Account.OverBudget]).
+	//
+	// Zero means no limit.
+	MaxBudget []Budget
 }
 
 // Campaign is a campaign on every platform it has a block for.
@@ -195,6 +208,11 @@ type ApplyRequest struct {
 	// Assets is the assets of the configuration, by the references the
 	// changes name them by.
 	Assets map[string]ApplyAsset
+
+	// Shared is the id on the platform of each object campaigns share
+	// that the lock has, by its section and its name in the
+	// configuration, which the changes name it by.
+	Shared map[string]map[string]string
 
 	// ValidateOnly is an optional request to have the platform check the
 	// changes and make none.
@@ -394,6 +412,9 @@ func (c *Config) Validate(schemas map[string]PlatformSchema) error {
 			}
 		}
 	}
+	if err := c.validateShared(schemas); err != nil {
+		return err
+	}
 	for _, name := range slices.Sorted(maps.Keys(c.Groups)) {
 		err := c.validateBlocks(
 			schemas, c.Groups[name].Platforms,
@@ -532,7 +553,16 @@ func (c *Config) validateBlocks(
 				platform,
 			)
 		}
+		if kind(&s) == nil {
+			return fmt.Errorf(
+				"%s: the platform has no such objects",
+				platform,
+			)
+		}
 		if err := kind(&s).validate(platform, blocks[platform]); err != nil {
+			return err
+		}
+		if err := c.validateRefs(platform, &s, kind(&s), blocks[platform]); err != nil {
 			return err
 		}
 		// Every asset a block names is one the configuration has.

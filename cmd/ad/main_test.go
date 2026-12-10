@@ -482,6 +482,24 @@ func TestPlan(t *testing.T) {
 			expApply:  "ad apply",
 		},
 		{
+			// It is said in place of the command that applies the plan.
+			name: "a plan that leaves the budgets over the account's limit",
+			scenario: scenario{
+				args: []string{
+					"plan",
+				},
+				project: map[string]string{
+					"adfile.yaml": strings.Replace(edited, "  main:\n", "  main:\n    max_budget: 150/day\n", 1),
+					"adfile.lock": lock,
+				},
+			},
+			expStdout: "golden:plan-edited.txt",
+			expStderr: "account \"main\": its campaigns' budgets are 165.5/day," +
+				" over its max_budget of 150/day\n" +
+				"This plan is not applied: write lower budgets, or a higher" +
+				" max_budget for the account\n",
+		},
+		{
 			name: "the plan of some platforms is not one to apply",
 			scenario: scenario{
 				args: []string{
@@ -1213,6 +1231,53 @@ func TestApply(t *testing.T) {
 			expStderr: "the plan is not the one that id is of: the configuration or the" +
 				" accounts changed since. Nothing is applied: see the plan again\n",
 			expExit: 1,
+		},
+		{
+			// The budgets the file writes are 120, 7.5 and 40.5 a day.
+			name: "a plan that leaves the budgets over the account's limit is not applied",
+			scenario: scenario{
+				args: []string{
+					"apply", "--yes",
+				},
+				project: map[string]string{
+					"adfile.yaml": strings.Replace(edited, "  main:\n", "  main:\n    max_budget: 167.99/day\n", 1),
+					"adfile.lock": lock,
+				},
+				noTerminal: true,
+			},
+			expStdout: editedPlan,
+			expStderr: "account \"main\": its campaigns' budgets are 168/day," +
+				" over its max_budget of 167.99/day\n" +
+				"This plan is not applied: write lower budgets, or a higher" +
+				" max_budget for the account\n",
+			expExit: 1,
+		},
+		{
+			name: "budgets that are the account's limit are applied",
+			scenario: scenario{
+				args: []string{
+					"apply", "--yes",
+				},
+				project: map[string]string{
+					"adfile.yaml": strings.Replace(edited, "  main:\n", "  main:\n    max_budget: 168/day\n", 1),
+					"adfile.lock": lock,
+				},
+				noTerminal: true,
+			},
+			expStdout: editedPlan,
+			expStderr: editedLeft +
+				"Checking account \"main\" on Google Ads... ok\n" +
+				"Applying to account \"main\" on Google Ads... ok\n" +
+				"Created paused: ad manual/generic/ship-faster. Write `paused: false` on it to let it run.\n" +
+				"Applied 11 changes. `ad plan` shows what is left.\n",
+			golden: "apply.json",
+			expCreated: map[string]string{
+				"manual/generic":             "70",
+				"manual/generic/ship-faster": "80",
+			},
+			expForgotten: []string{
+				"retarget-search-us/brand/ship-faster-2",
+			},
 		},
 		{
 			name: "a campaign is created with what is under it",
@@ -2801,8 +2866,9 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // mutated is the API's answer to a request to change something: nothing for
 // one that is only checked, and otherwise an entry for each operation, with
-// the name of the ad group or the ad it created. An ad group gets the id
-// 7000 and the operation's number, an ad 8000 and it.
+// the name of what it created. An ad group gets the id 7000 and the
+// operation's number, an ad 8000 and it, a campaign 6000, a budget 9000
+// and a shared set 5000.
 func mutated(t *testing.T, customer string, body []byte) map[string]any {
 	var req struct {
 		MutateOperations []map[string]struct {
@@ -2829,6 +2895,16 @@ func mutated(t *testing.T, customer string, body []byte) map[string]any {
 		if create := op["campaignOperation"].Create; create != nil {
 			response["campaignResult"] = map[string]any{
 				"resourceName": fmt.Sprintf("%scampaigns/%d", prefix, 6000+i),
+			}
+		}
+		if create := op["campaignBudgetOperation"].Create; create != nil {
+			response["campaignBudgetResult"] = map[string]any{
+				"resourceName": fmt.Sprintf("%scampaignBudgets/%d", prefix, 9000+i),
+			}
+		}
+		if create := op["sharedSetOperation"].Create; create != nil {
+			response["sharedSetResult"] = map[string]any{
+				"resourceName": fmt.Sprintf("%ssharedSets/%d", prefix, 5000+i),
 			}
 		}
 		if create := op["adGroupOperation"].Create; create != nil {

@@ -1,0 +1,23 @@
+[
+  {
+    "sharedSet": {"id": "700"},
+    "sharedCriterion": {
+      "resourceName": "customers/1234567890/sharedCriteria/700~1",
+      "keyword": {"text": "acme rival", "matchType": "PHRASE"}
+    }
+  },
+  {
+    "sharedSet": {"id": "700"},
+    "sharedCriterion": {
+      "resourceName": "customers/1234567890/sharedCriteria/700~2",
+      "keyword": {"text": "other tool", "matchType": "EXACT"}
+    }
+  },
+  {
+    "sharedSet": {"id": "701"},
+    "sharedCriterion": {
+      "resourceName": "customers/1234567890/sharedCriteria/701~3",
+      "keyword": {"text": "jobs", "matchType": "BROAD"}
+    }
+  }
+]

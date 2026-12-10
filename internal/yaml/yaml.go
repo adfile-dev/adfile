@@ -39,6 +39,18 @@ func Encode(w io.Writer, c adfile.Config, schemas map[string]adfile.PlatformSche
 	accounts := mapping()
 	for _, name := range slices.Sorted(maps.Keys(c.Accounts)) {
 		n := mapping()
+		// One limit is written bare, as it usually is one.
+		switch max := c.Accounts[name].MaxBudget; len(max) {
+		case 0:
+		case 1:
+			add(n, "max_budget", stringNode(max[0].String()))
+		default:
+			list := sequence()
+			for _, b := range max {
+				list.Content = append(list.Content, stringNode(b.String()))
+			}
+			add(n, "max_budget", list)
+		}
 		err := e.blocks(n, c.Accounts[name].Platforms, func(s *adfile.PlatformSchema) *adfile.Schema {
 			return &s.Account
 		})
@@ -142,17 +154,42 @@ func Encode(w io.Writer, c adfile.Config, schemas map[string]adfile.PlatformSche
 		}
 		add(ads, name, n)
 	}
-	sections := []struct {
+	type section struct {
 		name string
 		node *yaml.Node
-	}{
+	}
+	sections := []section{
 		{"defaults", defaults},
 		{"accounts", accounts},
 		{"assets", assets},
-		{"campaigns", campaigns},
-		{"groups", groups},
-		{"ads", ads},
 	}
+	// What campaigns share is written before them, in the order the
+	// platforms have their sections.
+	for _, name := range sharedSections(e.schemas) {
+		shared := mapping()
+		for _, object := range slices.Sorted(maps.Keys(c.Shared[name])) {
+			n := mapping()
+			err := e.blocks(n, c.Shared[name][object].Platforms, func(s *adfile.PlatformSchema) *adfile.Schema {
+				if shared := s.SharedOf(name); shared != nil {
+					return &shared.Schema
+				}
+				return nil
+			})
+			if err != nil {
+				return fmt.Errorf(
+					"%s.%s.%w",
+					name, object, err,
+				)
+			}
+			add(shared, object, n)
+		}
+		sections = append(sections, section{name, shared})
+	}
+	sections = append(sections,
+		section{"campaigns", campaigns},
+		section{"groups", groups},
+		section{"ads", ads},
+	)
 	for _, s := range sections {
 		if len(s.node.Content) > 0 {
 			add(root, s.name, s.node)
@@ -214,6 +251,20 @@ type encoder struct {
 	schemas map[string]adfile.PlatformSchema
 }
 
+// sharedSections returns the names of the sections of shared objects the
+// platforms have, each once: in the order of the platforms' names, and
+// of a platform as its schema has them.
+func sharedSections(schemas map[string]adfile.PlatformSchema) (names []string) {
+	for _, platform := range slices.Sorted(maps.Keys(schemas)) {
+		for _, shared := range schemas[platform].Shared {
+			if !slices.Contains(names, shared.Section) {
+				names = append(names, shared.Section)
+			}
+		}
+	}
+	return names
+}
+
 // blocks adds an object's block on each platform to its node.
 func (e *encoder) blocks(
 	dst *yaml.Node,
@@ -229,6 +280,12 @@ func (e *encoder) blocks(
 			)
 		}
 		schema := kind(&s)
+		if schema == nil {
+			return fmt.Errorf(
+				"%s: the platform has no such objects",
+				platform,
+			)
+		}
 		if err := schema.Validate(blocks[platform]); err != nil {
 			return fmt.Errorf(
 				"%s.%w",
@@ -295,7 +352,7 @@ func value(s *adfile.Schema, v any) *yaml.Node {
 		}
 	}
 	switch s.Type {
-	case adfile.TypeString, adfile.TypeAsset:
+	case adfile.TypeString, adfile.TypeAsset, adfile.TypeRef:
 		return stringNode(v.(string))
 	case adfile.TypeBool:
 		return plainNode(strconv.FormatBool(v.(bool)))

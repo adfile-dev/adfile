@@ -20,6 +20,19 @@ import (
 	"github.com/gobwas/cli"
 )
 
+// sharedIDs returns the id of each object campaigns share that a
+// platform's part of the lock has, by its section and its name.
+func sharedIDs(schema adfile.PlatformSchema, ids map[string]string) map[string]map[string]string {
+	shared := make(map[string]map[string]string)
+	for section, names := range schema.SharedIDs(ids) {
+		shared[section] = make(map[string]string)
+		for id, name := range names {
+			shared[section][name] = id
+		}
+	}
+	return shared
+}
+
 // refusedAbove returns the path of an object above the one at path that is
 // not made, or nothing.
 func refusedAbove(path string, refused map[string]bool) string {
@@ -122,6 +135,9 @@ func (c *applyCommand) Run(ctx context.Context, args []string) error {
 	if len(plan.changes) == 0 {
 		return nil
 	}
+	if err := plan.overLimit(); err != nil {
+		return err
+	}
 	// What each account is to have changed, and what of the plan is left.
 	type batch struct {
 		platform string
@@ -168,7 +184,7 @@ func (c *applyCommand) Run(ctx context.Context, args []string) error {
 			if len(rest) > 0 {
 				left = append(left, fmt.Sprintf(
 					"%s %s: %s",
-					change.Kind, change.Path, strings.Join(rest, "; "),
+					change.Kind, change.Name(), strings.Join(rest, "; "),
 				))
 			}
 			if !ok {
@@ -246,6 +262,7 @@ func (c *applyCommand) Run(ctx context.Context, args []string) error {
 				Settings:     plan.project.config.Accounts[b.account].Platforms[b.platform],
 				Changes:      b.changes,
 				Assets:       plan.project.applyAssets(b.platform),
+				Shared:       sharedIDs(plan.schemas[b.platform], plan.project.lock[b.platform]),
 				ValidateOnly: validate,
 			})
 			if err != nil {
@@ -285,7 +302,9 @@ func (c *applyCommand) Run(ctx context.Context, args []string) error {
 				// it by: a name it had once goes with the one it has.
 				gone := []string{change.Path}
 				for path, id := range lock[b.platform] {
-					if id == change.ID && strings.Count(path, "/") == strings.Count(change.Path, "/") {
+					same := strings.Count(path, "/") == strings.Count(change.Path, "/") &&
+						strings.HasPrefix(path, "@") == change.Shared()
+					if id == change.ID && same {
 						gone = append(gone, path)
 					}
 				}
@@ -315,7 +334,7 @@ func (c *applyCommand) Run(ctx context.Context, args []string) error {
 	for _, b := range batches {
 		for _, change := range b.changes {
 			_, written := change.Block["paused"]
-			if change.Action != adfile.ActionCreate || written {
+			if change.Action != adfile.ActionCreate || written || change.Shared() {
 				continue
 			}
 			fmt.Fprintf(cfg.stderr,

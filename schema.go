@@ -39,6 +39,11 @@ const (
 	// configuration, and its reference, as [AssetRef] gives it, where the
 	// configuration is expanded for a platform.
 	TypeAsset
+
+	// TypeRef is an object of a section of shared objects, which the
+	// schema's Ref names, held as a string: the object's name in the
+	// configuration.
+	TypeRef
 )
 
 // String returns the type's name as an error message prints it.
@@ -60,6 +65,8 @@ func (t Type) String() string {
 		return "enum"
 	case TypeAsset:
 		return "asset"
+	case TypeRef:
+		return "name"
 	}
 	return fmt.Sprintf("Type(%d)", uint8(t))
 }
@@ -78,6 +85,10 @@ type Schema struct {
 	//
 	// Zero means any string.
 	Value string
+
+	// Ref is the section a [TypeRef] names an object of
+	// ([SharedSchema.Section]).
+	Ref string
 
 	// Elem describes the elements of a list.
 	Elem *Schema
@@ -104,7 +115,11 @@ type Schema struct {
 	//
 	// Zero means that the variants are told apart by their shape: a
 	// constant by its value, and anything else by its type, of which at
-	// most one variant may then be.
+	// most one variant may then be. Objects are the exception: several
+	// may be variants where each has a required field that no other has,
+	// and a value is the one whose field it has, as a budget is
+	// {amount: ...} or {shared: ...}. A bare value that is no variant
+	// is the object variant whose Short it is.
 	Tag string
 }
 
@@ -131,6 +146,11 @@ type Field struct {
 	// neither with an object that is created nor to one that is there.
 	ReadOnly bool
 
+	// Budget says that the field is the most its object spends, a text
+	// as [ParseBudget] reads one: what an account's limit counts
+	// ([Budgets]).
+	Budget bool
+
 	Schema Schema
 }
 
@@ -140,18 +160,28 @@ type PlatformSchema struct {
 	Campaign Schema
 	Group    Schema
 	Ad       Schema
+
+	// Shared is the kinds of object the platform has that campaigns
+	// share, in the order a plan has them. It is optional.
+	//
+	// Zero means the platform has none.
+	Shared []SharedSchema
 }
 
 // Check reports the first enum of the schemas whose variants cannot be told
 // apart. A platform's schema is checked once, where it is written, so that
 // no configuration is ever read by one that is ambiguous.
 func (p *PlatformSchema) Check() error {
-	return errors.Join(
+	errs := []error{
 		p.Account.check("account"),
 		p.Campaign.check("campaign"),
 		p.Group.check("group"),
 		p.Ad.check("ad"),
-	)
+	}
+	for i := range p.Shared {
+		errs = append(errs, p.Shared[i].Schema.check(p.Shared[i].Kind))
+	}
+	return errors.Join(errs...)
 }
 
 // Of returns the schema of a value: the schema itself, or, of an enum, the
@@ -173,10 +203,83 @@ func (s *Schema) Of(v any) *Schema {
 			}
 		}
 	}
+	// Of several objects, the one whose own field the value has.
+	if obj, ok := v.(map[string]any); ok && s.objects() > 1 {
+		for i := range s.Variants {
+			key := s.keyField(i)
+			if _, has := obj[key]; has && key != "" {
+				return &s.Variants[i]
+			}
+		}
+		return nil
+	}
 	for i := range s.Variants {
 		variant := &s.Variants[i]
 		if variant.Value == "" && shape(variant.Type) == shapeOf(v) {
 			return variant
+		}
+	}
+	return nil
+}
+
+// objects is how many of the variants of an enum are objects.
+func (s *Schema) objects() (n int) {
+	for i := range s.Variants {
+		if s.Variants[i].Type == TypeObject {
+			n++
+		}
+	}
+	return n
+}
+
+// Keyed returns the variant of an enum without a Tag that is the object
+// told from the others by a field of the name, or nil where none is.
+func (s *Schema) Keyed(name string) *Schema {
+	for i := range s.Variants {
+		if key := s.keyField(i); key != "" && key == name {
+			return &s.Variants[i]
+		}
+	}
+	return nil
+}
+
+// keyField returns the name of the field by which an object that is a
+// variant of an enum without a Tag is told from the other objects: its
+// first required field that none of them has. It is empty for a variant
+// that has none.
+func (s *Schema) keyField(i int) string {
+	variant := &s.Variants[i]
+	if variant.Type != TypeObject {
+		return ""
+	}
+	for _, f := range variant.Fields {
+		if !f.Required {
+			continue
+		}
+		own := true
+		for j := range s.Variants {
+			other := &s.Variants[j]
+			if j != i && other.Type == TypeObject && other.field(f.Name) != nil {
+				own = false
+			}
+		}
+		if own {
+			return f.Name
+		}
+	}
+	return ""
+}
+
+// ShortOf returns the object variant of an enum that a bare value stands
+// for: the one that has a Short, where no variant is of the value's own
+// shape. It is nil where there is none.
+func (s *Schema) ShortOf() *Schema {
+	if s.Type != TypeEnum || s.Tag != "" {
+		return nil
+	}
+	for i := range s.Variants {
+		if s.Variants[i].Type == TypeObject && s.Variants[i].Short != "" {
+			return &s.Variants[i]
 		}
 	}
 	return nil
@@ -216,7 +319,8 @@ func (s *Schema) Union() *Schema {
 }
 
 // Names returns what a value of an enum may be, as an error lists it: the
-// constants of its Tag, or its variants' own constants and types.
+// constants of its Tag, or its variants' own constants and types, an
+// object that is told from the others by a field as that field in braces.
 func (s *Schema) Names() string {
 	var names []string
 	for i := range s.Variants {
@@ -226,6 +330,8 @@ func (s *Schema) Names() string {
 			names = append(names, f.Schema.Value)
 		case variant.Value != "":
 			names = append(names, variant.Value)
+		case s.objects() > 1 && s.keyField(i) != "":
+			names = append(names, "{"+s.keyField(i)+"}")
 		default:
 			names = append(names, variant.Type.String())
 		}
@@ -246,7 +352,7 @@ func (s *Schema) field(name string) *Field {
 // shape is what variants of an enum without a Tag are told apart by, where
 // they are not constants. A string and a decimal are both written as text.
 func shape(t Type) string {
-	if t == TypeDecimal || t == TypeAsset {
+	if t == TypeDecimal || t == TypeAsset || t == TypeRef {
 		return TypeString.String()
 	}
 	return t.String()
@@ -308,6 +414,17 @@ func (s *Schema) check(path string) error {
 				key = "=" + f.Schema.Value
 			case variant.Type == TypeString && variant.Value != "":
 				key = "=" + variant.Value
+			case variant.Type == TypeObject && s.objects() > 1:
+				// One of several objects, by a field of its own.
+				field := s.keyField(i)
+				if field == "" {
+					return fmt.Errorf(
+						"%s: variant %d is an object as another is, and has"+
+							" no required field of its own to be told by",
+						path, i,
+					)
+				}
+				key = "." + field
 			default:
 				key = shape(variant.Type)
 			}
@@ -345,7 +462,7 @@ func (s *Schema) validate(path string, v any) error {
 				path, str, s.Value,
 			)
 		}
-	case TypeAsset:
+	case TypeAsset, TypeRef:
 		_, ok = v.(string)
 	case TypeBool:
 		_, ok = v.(bool)

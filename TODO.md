@@ -45,11 +45,20 @@ what is not known of the platforms' APIs.
 - **The images of a campaign or an ad group are read and never set**: the
   API does not link them. The plan shows where they differ. A paused
   image link has no place in the configuration, and import says so.
-- **Shared objects are not managed**: portfolio bidding strategies,
-  shared budgets, shared negative keyword lists, and the account's own
-  sitelinks, callouts, snippets, tracking template and URL suffix. Import
-  says where it meets one, but for shared negative keyword lists. Apply
-  refuses to change a shared budget or a portfolio strategy's target.
+- **Shared budgets and shared negative keyword lists are unproven on a
+  real account**: what apply sends for them is from the reference, and
+  was checked against a fake. The reference does not say that a
+  campaign's `campaign_budget` may be set on a campaign that is there,
+  nor what removing a budget or a list that campaigns still have does.
+- **A campaign's own budget is left in the account** when the campaign
+  takes a shared one.
+- **A shared budget by another period than the day** is not made or
+  changed.
+- **Other shared objects are not managed**: portfolio bidding
+  strategies, shared sets of another type than negative keywords, and
+  the account's own sitelinks, callouts, snippets, tracking template
+  and URL suffix. Import says where it meets a strategy or one of the
+  account's. Apply refuses to change a portfolio strategy's target.
 - **Switching a bidding strategy** of a campaign that is there is not
   applied.
 - **Chinese is not a campaign's language**: Google has it as two, and

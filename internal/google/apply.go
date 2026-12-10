@@ -36,6 +36,13 @@ var applied = map[string][]string{
 
 // Narrow implements [adfile.Platform].
 func (p *Platform) Narrow(c adfile.Change) (narrowed adfile.Change, ok bool, left []string) {
+	fields := applied[c.Kind]
+	if c.Shared() {
+		fields = sharedApplied[c.Kind]
+		if problems := sharedProblems(c); len(problems) > 0 && c.Action != adfile.ActionRemove {
+			return c, false, problems
+		}
+	}
 	switch c.Action {
 	case adfile.ActionCreate:
 		// A campaign that lacks something is not created, and the plan
@@ -55,7 +62,7 @@ func (p *Platform) Narrow(c adfile.Change) (narrowed adfile.Change, ok bool, lef
 		switch {
 		case f.Immutable:
 			left = append(left, f.Name+" (cannot be changed in place)")
-		case slices.Contains(applied[c.Kind], f.Name):
+		case slices.Contains(fields, f.Name):
 			narrowed.Fields = append(narrowed.Fields, f)
 		default:
 			left = append(left, f.Name)
@@ -160,6 +167,8 @@ func (p *Platform) Apply(ctx context.Context, req adfile.ApplyRequest) (res adfi
 	l := &lookups{
 		search:     search,
 		customerID: customerID,
+		shared:     req.Shared,
+		made:       make(map[string]string),
 	}
 	var (
 		ops []operation
@@ -175,6 +184,21 @@ func (p *Platform) Apply(ctx context.Context, req adfile.ApplyRequest) (res adfi
 			more []operation
 			err  error
 		)
+		if c.Shared() {
+			more, err = l.sharedOperations(c)
+			if err != nil {
+				return res, err
+			}
+			if c.Action == adfile.ActionCreate {
+				created = append(created, creation{
+					index: len(ops),
+					kind:  c.Kind,
+					path:  c.Path,
+				})
+			}
+			ops = append(ops, more...)
+			continue
+		}
 		if c.Action == adfile.ActionRemove {
 			// The operation and the name of what it is on.
 			var kind, resource string
@@ -221,8 +245,12 @@ func (p *Platform) Apply(ctx context.Context, req adfile.ApplyRequest) (res adfi
 			)
 			switch c.Kind {
 			case adfile.KindCampaign:
+				// After its budget, where it has one of its own.
 				more, resource, err = l.createCampaign(c)
-				at = 1
+				at = slices.IndexFunc(more, func(op operation) bool {
+					_, is := op["campaignOperation"]
+					return is
+				})
 			case adfile.KindGroup:
 				// The campaign is there, or made earlier in the request,
 				// as a search campaign.
@@ -487,7 +515,12 @@ func campaignOperations(c adfile.Change, campaigns map[string]row, keywords []ke
 		}
 		return path, nil
 	}
-	var u update
+	var (
+		u update
+
+		// before is what is made for the campaign to be given.
+		before []operation
+	)
 	for _, f := range c.Fields {
 		switch {
 		case isTargetField(f.Name):
@@ -584,13 +617,17 @@ func campaignOperations(c adfile.Change, campaigns map[string]row, keywords []ke
 			}
 			u.set(path, micros)
 		case "budget":
-			if ref.CampaignBudget.ExplicitlyShared {
-				return nil, fmt.Errorf(
-					"google ads: campaign %q: its budget is shared with other campaigns, and is changed for all of them in Google Ads",
-					c.Path,
-				)
+			// One that campaigns share is the campaign's by its name.
+			if obj, _ := f.To.(map[string]any); namesShared(f.To) {
+				name, _ := obj["shared"].(string)
+				budget, err := l.sharedResource(sectionBudgets, name)
+				if err != nil {
+					return nil, err
+				}
+				u.set("campaign_budget", budget)
+				continue
 			}
-			s, _ := f.To.(string)
+			s := ownBudget(f.To)
 			amount, period, _ := strings.Cut(s, "/")
 			if period != "day" {
 				return nil, fmt.Errorf(
@@ -605,6 +642,27 @@ func campaignOperations(c adfile.Change, campaigns map[string]row, keywords []ke
 					c.Path, err,
 				)
 			}
+			// A campaign that leaves a budget it shares takes one of
+			// its own, made before the campaign is given it: a shared
+			// budget never becomes one campaign's.
+			if ref.CampaignBudget.ExplicitlyShared {
+				l.temporary--
+				budget := fmt.Sprintf("customers/%s/campaignBudgets/%d", l.customerID, l.temporary)
+				name := ref.Campaign.Name
+				before = append(before, operation{
+					"campaignBudgetOperation": operation{
+						"create": operation{
+							"resourceName":     budget,
+							"name":             name + " budget",
+							"amountMicros":     micros,
+							"deliveryMethod":   "STANDARD",
+							"explicitlyShared": false,
+						},
+					},
+				})
+				u.set("campaign_budget", budget)
+				continue
+			}
 			var b update
 			b.set("amount_micros", micros)
 			ops = append(ops, b.op("campaignBudgetOperation", ref.Campaign.CampaignBudget)...)
@@ -614,12 +672,18 @@ func campaignOperations(c adfile.Change, campaigns map[string]row, keywords []ke
 				parent:   "campaign",
 				resource: ref.Campaign.ResourceName,
 				negative: true,
-				desired:  f.To,
+				desired:  ownKeywords(f.To),
 				live:     keywords,
 			})...)
+			more, err := l.linkOperations(ref.Campaign.ResourceName, c.ID, f.From, f.To)
+			if err != nil {
+				return nil, err
+			}
+			ops = append(ops, more...)
 		}
 	}
-	return append(u.op("campaignOperation", ref.Campaign.ResourceName), ops...), nil
+	ops = append(u.op("campaignOperation", ref.Campaign.ResourceName), ops...)
+	return append(before, ops...), nil
 }
 
 func groupOperations(c adfile.Change, groups map[string]row, keywords []keywordRef, l *lookups) (ops []operation, err error) {

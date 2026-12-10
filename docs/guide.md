@@ -268,6 +268,74 @@ In a file of `adfile.d` the path is `../adfile.schema.json`. The schema
 is of the version of `ad` that printed it, so print it again
 after an upgrade.
 
+### What campaigns share
+
+On Google a budget and a list of negative keywords may be of several
+campaigns at once. Each is an object of its own, in a section of its
+own, and a campaign names it:
+
+```yaml
+budgets:
+  search-us:
+    google: { account: main, name: Search US, amount: 200/day }
+
+negative_keywords:
+  competitors:
+    google:
+      account: main
+      name: Competitors
+      keywords:
+        - { text: acme rival, match: phrase }
+
+campaigns:
+  launch:
+    google:
+      account: main
+      budget: { shared: search-us }
+      negative_keywords:
+        - { text: free, match: broad }
+        - { shared: competitors }
+```
+
+- A campaign's `budget` is its own, `100/day`, which is short for
+  `{ amount: 100/day }`, or a shared one, `{ shared: search-us }`.
+- A campaign's `negative_keywords` are its own keywords and the lists
+  it shares, in one list.
+- `ad import google` writes the account's shared budgets and lists,
+  `ad plan` shows where they differ, and `ad apply` makes, changes and
+  removes them, and gives a campaign the ones it names.
+- One that is taken out of the files is removed, as a campaign is. A
+  campaign that leaves a shared budget gets a new budget of its own.
+
+### A limit on budgets
+
+An account may say the most its campaigns in this project are given to
+spend:
+
+```yaml
+accounts:
+  main:
+    max_budget: 300/day
+    google: { customer_id: "1234567890" }
+```
+
+`ad` adds up the budgets the files write for the campaigns of that
+account. Where the sum is over the limit, `ad plan` says so and
+`ad apply` changes nothing, on any account, until the budgets are
+lowered or the limit is raised.
+
+- A limit is of one period. Where campaigns have budgets of several,
+  write one for each: `max_budget: [300/day, 5000/lifetime]`. A budget
+  of a period that has no limit stops the apply too.
+- On Reddit a campaign's budget counts, or the budgets of its ad
+  groups where the campaign has none.
+- A budget that campaigns share counts once, however many have it.
+- It counts what this project writes. Campaigns of the account that
+  the project does not have, and a campaign whose budget the files do
+  not write, are not counted.
+- It is a line of the file as any other: whoever edits the files can
+  change it, an agent too, and the change shows in the files' history.
+
 ## What adfile changes, and what it leaves alone
 
 - **Only what the file says.** A field you did not write is never compared

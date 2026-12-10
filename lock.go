@@ -40,8 +40,9 @@ func (l Lock) Rename(kind, from, to string) (n int, err error) {
 	renamed := make(map[string]map[string]string)
 	for platform, ids := range l {
 		for path := range ids {
+			// What is not of the tree, as an asset, has no such name.
 			names := strings.Split(path, "/")
-			if at >= len(names) || names[at] != from {
+			if strings.HasPrefix(path, "@") || at >= len(names) || names[at] != from {
 				continue
 			}
 			names[at] = to
@@ -174,6 +175,7 @@ func Expand(c Config, req ExpandRequest) (t Tree) {
 		}
 		t.Campaigns = append(t.Campaigns, tc)
 	}
+	t.Shared = expandShared(c, req)
 	if len(req.Assets) > 0 {
 		t.MapAssets(platform, req.Schema, func(name string) string {
 			if ref, has := req.Assets[name]; has {

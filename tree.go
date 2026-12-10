@@ -12,6 +12,11 @@ import (
 // campaign, every ad in one ad group.
 type Tree struct {
 	Campaigns []TreeCampaign
+
+	// Shared is the objects of the account that campaigns share, which
+	// a campaign's block names: by their names in a tree expanded from
+	// the configuration, and by their ids in one a platform read.
+	Shared []TreeShared
 }
 
 // TreeCampaign is a campaign of a [Tree].
@@ -142,6 +147,23 @@ func Fold(t Tree) (c Config, ids map[string]string) {
 			campaign.Groups = append(campaign.Groups, use)
 		}
 		c.Campaigns[campaignName] = campaign
+	}
+	// A shared object is one by its name, which [Tree.NameShared] gave.
+	for _, ts := range t.Shared {
+		if c.Shared == nil {
+			c.Shared = make(map[string]map[string]Shared)
+		}
+		if c.Shared[ts.Section] == nil {
+			c.Shared[ts.Section] = make(map[string]Shared)
+		}
+		c.Shared[ts.Section][ts.Name] = Shared{
+			Platforms: map[string]Block{
+				ts.Platform: ts.Block,
+			},
+		}
+		if ts.ID != "" {
+			ids[SharedPath(ts.Kind, ts.Name)] = ts.ID
+		}
 	}
 	return c, ids
 }

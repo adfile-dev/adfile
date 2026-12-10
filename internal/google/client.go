@@ -331,7 +331,26 @@ type row struct {
 		} `json:"targetSpend"`
 	} `json:"campaign"`
 
+	// SharedSet is a list that campaigns share, and SharedCriterion a
+	// member of one.
+	SharedSet struct {
+		ID   integer `json:"id"`
+		Name string  `json:"name"`
+	} `json:"sharedSet"`
+
+	SharedCriterion struct {
+		ResourceName string `json:"resourceName"`
+
+		Keyword struct {
+			Text      string `json:"text"`
+			MatchType string `json:"matchType"`
+		} `json:"keyword"`
+	} `json:"sharedCriterion"`
+
 	CampaignBudget struct {
+		ID   integer `json:"id"`
+		Name string  `json:"name"`
+
 		AmountMicros integer `json:"amountMicros"`
 		Period       string  `json:"period"`
 

@@ -45,7 +45,8 @@ all that changes if the repository moves.
 
 - Four kinds, `accounts`, `campaigns`, `groups`, `ads`, each a top-level map
   by name. An account says where a platform's campaigns live and holds no
-  secret; a campaign's platform block names its `account`.
+  secret; a campaign's platform block names its `account`. An account
+  may have a `max_budget` (Limits, below).
 - Every object is a small shared core plus one block per platform. The
   campaign's blocks decide which platforms exist; a group or an ad used
   there without that platform's block is an error.
@@ -80,6 +81,94 @@ it, and a platform without such a thing can ignore it without the campaign
 doing other than the file reads. A platform without the key says nothing
 about an inherited value, and says "not applied" only about one a campaign
 of that platform alone writes itself.
+
+- One field for one thing. Where an object has one of a thing in
+  several forms, the forms are values of one field, told apart by
+  shape, and never two fields of which one is written: a campaign's
+  `budget` is its own, `100/day`, or a shared one,
+  `{shared: search-us}`, and there is no `shared_budget`. So both
+  cannot be written, a change from one to the other is one line of the
+  plan, and the field is compared whichever the account has. Two
+  fields would be at odds with an absent field meaning "not managed".
+- A name is written bare where a field can only name an object, as the
+  field says what it names: `account: main`, `use: devs-us`,
+  `images: [hero]`. An object of one key, the key saying which form it
+  is, is for a value that has several forms: `{amount: 100/day}` or
+  `{shared: search-us}`, with the usual form's bare value its `Short`.
+  A field that gets a second form gets that shape then, and no field
+  is wrapped that has one.
+
+### What campaigns share
+
+An object of an account that several campaigns may have at once, as a
+budget or a list of negative keywords, is a kind of its own, and its
+section is the kind's key, as `campaigns` is: `budgets`,
+`negative_keywords`. There is no section of them all with a `type`.
+
+    budgets:
+      search-us:
+        google: { account: main, name: Search US, amount: 200/day }
+
+    campaigns:
+      launch:
+        google:
+          budget: { shared: search-us }
+          negative_keywords:
+            - { text: free, match: broad }
+            - { shared: competitors }
+
+- A platform declares the sections it has (`PlatformSchema.Shared`,
+  an `adfile.SharedSchema` each: the section, what one of it is called,
+  and its block's schema), and the core knows none by name. A platform
+  that has none declares none, and the section is an error there.
+- A field names one with `TypeRef`, whose `Ref` is the section. The
+  core checks that the name is there, with the platform's block, in
+  the account of what names it (`validateRefs`).
+- It is no object of the tree and no template: one object on the
+  platform, by its name, with a block that names its `account`. In a
+  plan it is its kind and its name, `~ budget search-us`, before the
+  campaigns where it is made or changed and after them where it is
+  removed (`diffShared`). The lock keeps its id under
+  `adfile.SharedPath`, `@budget/search-us`.
+- A platform reads them into `Tree.Shared` and names one by its id
+  where a campaign has it. Import gives each a name
+  (`Tree.NameShared`); a plan gives the ids the names the lock has
+  (`Tree.MapRefs`), so one the lock lacks stays an id and differs.
+- An enum without a tag may have several objects, each told from the
+  others by a required field no other has (`Schema.Keyed`): `{amount}`
+  and `{shared}`.
+- A change names one by its name. An apply is given the ids the lock
+  has (`ApplyRequest.Shared`), and one the request creates is named
+  within it by the platform; its id is kept as any created object's.
+
+### Limits
+
+An account's `max_budget` is the most the project's campaigns there may
+be given to spend: a budget as the platforms write one (`300/day`,
+`adfile.Budget`), or a list with one for each period. It is of the
+account because that is where the currency is, and of the project
+because it counts what the files write and no more.
+
+- What is counted is `adfile.Budgets`: of each campaign the fields its
+  platform's schema says are a budget (`Field.Budget`), or where the
+  campaign writes none those of its ad groups, a sum for each period,
+  over every platform the account has a block of. A budget campaigns
+  share is counted once, however many name it, and not at all where
+  none does: the core follows the `TypeRef` to the shared object's
+  own `Field.Budget`, and no platform's code counts. A campaign that
+  writes no budget is not counted, as its budget is not the file's.
+- It is known from the files alone, as what an apply leaves is what
+  they say: no platform is asked for it, and it is the same whichever
+  platforms a plan reads.
+- A sum over its period's limit, and one of a period no limit is of,
+  make a plan that is not applied (`plan.overLimit`): `ad plan` says so
+  on stderr in place of the command that applies, and `ad apply` makes
+  nothing, on any account.
+- It is a field of the file as any other, and an agent may write it:
+  what holds an agent to it is that the change is in the files'
+  history, for a person to see.
+- It is not of the whole account: what others give campaigns there, in
+  the platform's UI or from another project, is read by nobody.
 
 ### Countries and languages
 
@@ -552,6 +641,19 @@ Release notes: `https://developers.google.com/google-ads/api/docs/release-notes`
   configuration wrote that field.
 - Images of a campaign or an ad group are read-only: the API cannot link
   them.
+- A budget made to be shared (`explicitly_shared`) is one of `budgets`,
+  and a shared set of type `NEGATIVE_KEYWORDS` one of
+  `negative_keywords`, with its criteria as its `keywords`; a
+  campaign's link to a set is `{shared: ...}` among its own negative
+  keywords. Shared sets of another type are not read.
+- Apply makes, changes and removes the two, in the request the
+  campaigns are in: a budget's name and amount, a list's name, and its
+  keywords one by one, as a shared criterion is added or removed and
+  never changed. A campaign is given a shared budget by its
+  `campaign_budget`, and is put on a list or taken off by a campaign
+  shared set. A shared budget never becomes one campaign's, so a
+  campaign that leaves one is given a new budget of its own; the
+  budget of its own that a campaign leaves is left in the account.
 - Stats: reports are by days of the account's time zone and hours of a day.
   Whole days are asked as days, the first and last by the hour. Ads have no
   hours, so an ad's period is the whole days it touches.

@@ -196,7 +196,8 @@ func (p *Platform) Schema() adfile.PlatformSchema {
 					),
 				},
 				{
-					Name: "budget",
+					Name:   "budget",
+					Budget: true,
 					Schema: stringSchema(
 						"The most the campaign spends, in the account's" +
 							" currency: 50/day, or 500/lifetime.",

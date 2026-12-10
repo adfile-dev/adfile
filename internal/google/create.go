@@ -53,9 +53,11 @@ func campaignProblems(c adfile.Change) (problems []string) {
 	if kind, _ := c.Block["type"].(string); kind != "search" {
 		problems = append(problems, fmt.Sprintf("only search campaigns are created, not %q ones", kind))
 	}
-	budget, _ := c.Block["budget"].(string)
-	amount, period, _ := strings.Cut(budget, "/")
-	if _, err := parseMicros(amount); err != nil || period != "day" {
+	amount, period, _ := strings.Cut(ownBudget(c.Block["budget"]), "/")
+	switch _, err := parseMicros(amount); {
+	case namesShared(c.Block["budget"]):
+		// One that campaigns share, which has its own amount.
+	case err != nil || period != "day":
 		problems = append(problems, "it takes a budget, as 10/day")
 	}
 	bidding, _ := c.Block["bidding"].(map[string]any)
@@ -96,23 +98,33 @@ func (l *lookups) createCampaign(c adfile.Change) (ops []operation, resource str
 	if name == "" {
 		name = c.Path
 	}
-	amount, _, _ := strings.Cut(c.Block["budget"].(string), "/")
-	micros, err := parseMicros(amount)
-	if err != nil {
-		return nil, "", err
-	}
-	// A budget of the campaign's own, which no other campaign spends.
-	ops = append(ops, operation{
-		"campaignBudgetOperation": operation{
-			"create": operation{
-				"resourceName":     budget,
-				"name":             name + " budget",
-				"amountMicros":     micros,
-				"deliveryMethod":   "STANDARD",
-				"explicitlyShared": false,
+	if shared, _ := c.Block["budget"].(map[string]any); namesShared(c.Block["budget"]) {
+		// A budget that campaigns share, which is there or made earlier
+		// in the request.
+		ref, _ := shared["shared"].(string)
+		budget, err = l.sharedResource(sectionBudgets, ref)
+		if err != nil {
+			return nil, "", err
+		}
+	} else {
+		amount, _, _ := strings.Cut(ownBudget(c.Block["budget"]), "/")
+		micros, err := parseMicros(amount)
+		if err != nil {
+			return nil, "", err
+		}
+		// A budget of the campaign's own, which no other campaign spends.
+		ops = append(ops, operation{
+			"campaignBudgetOperation": operation{
+				"create": operation{
+					"resourceName":     budget,
+					"name":             name + " budget",
+					"amountMicros":     micros,
+					"deliveryMethod":   "STANDARD",
+					"explicitlyShared": false,
+				},
 			},
-		},
-	})
+		})
+	}
 	bidding, _ := c.Block["bidding"].(map[string]any)
 	strategy := strategies[bidding["strategy"].(string)]
 	settings := operation{}
@@ -192,8 +204,13 @@ func (l *lookups) createCampaign(c adfile.Change) (ops []operation, resource str
 		parent:   "campaign",
 		resource: resource,
 		negative: true,
-		desired:  c.Block["negative_keywords"],
+		desired:  ownKeywords(c.Block["negative_keywords"]),
 	})...)
+	links, err := l.linkOperations(resource, "", nil, c.Block["negative_keywords"])
+	if err != nil {
+		return nil, "", err
+	}
+	ops = append(ops, links...)
 	for _, field := range assetFieldNames {
 		more, err := l.assetOperations(assetChange{
 			kind:     "campaignAssetOperation",

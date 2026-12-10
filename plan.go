@@ -36,10 +36,12 @@ type Change struct {
 	Action Action
 
 	// Kind is the kind of the object: [KindCampaign], [KindGroup] or
-	// [KindAd].
+	// [KindAd], or what a platform calls one of the objects campaigns
+	// share ([SharedSchema]).
 	Kind string
 
-	// Path is the object's [Path] in the configuration.
+	// Path is the object's [Path] in the configuration, or its
+	// [SharedPath].
 	Path string
 
 	// ID is the object's id on the platform, empty for one to create.
@@ -97,6 +99,20 @@ type FieldChange struct {
 	// configuration's.
 	From any
 	To   any
+}
+
+// Name returns what a plan calls the object, after its kind: its path, or
+// of an object campaigns share its name in the configuration.
+func (c Change) Name() string {
+	if rest, ok := strings.CutPrefix(c.Path, "@"+c.Kind+"/"); ok {
+		return rest
+	}
+	return c.Path
+}
+
+// Shared reports whether the object is one campaigns share.
+func (c Change) Shared() bool {
+	return strings.HasPrefix(c.Path, "@")
 }
 
 // Writable returns the change without what is read-only: an update without
@@ -182,6 +198,9 @@ func Diff(s PlatformSchema, platform string, desired, live Tree, ids map[string]
 		}
 	}
 	paths := make(map[string]bool)
+	// What campaigns share is made before the campaigns that name it,
+	// and removed after them.
+	changes, sharedRemoved := diffShared(s, desired, live, ids)
 	// add adds the change it takes to make an object what the
 	// configuration says: c names the object and has what a create makes.
 	add := func(c Change, there bool, fields []FieldChange) {
@@ -297,8 +316,9 @@ func Diff(s PlatformSchema, platform string, desired, live Tree, ids map[string]
 	}
 	for _, path := range slices.Sorted(maps.Keys(ids)) {
 		// An asset is not an object of the tree, and is left on a
-		// platform when nothing names it.
-		if paths[path] || strings.HasPrefix(path, assetPrefix) {
+		// platform when nothing names it; nor is a shared object, which
+		// is compared on its own.
+		if paths[path] || strings.HasPrefix(path, "@") {
 			continue
 		}
 		if settled[of(path)] {
@@ -339,7 +359,7 @@ func Diff(s PlatformSchema, platform string, desired, live Tree, ids map[string]
 		}
 		changes = append(changes, c)
 	}
-	return changes
+	return append(changes, sharedRemoved...)
 }
 
 // Same reports whether an object the platform has is what the configuration
@@ -452,7 +472,7 @@ func (s *Schema) Equal(a, b any) bool {
 			return true
 		}
 		return va != nil && va == vb && va.Equal(a, b)
-	case TypeString, TypeAsset:
+	case TypeString, TypeAsset, TypeRef:
 		x, _ := a.(string)
 		y, _ := b.(string)
 		return x == y

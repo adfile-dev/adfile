@@ -120,6 +120,16 @@ when it is done.
 4. `ad stats` shows what the campaigns did: the last 30 days, or
    `--since` and `--until`.
 
+On Google, what campaigns share is under `budgets` and
+`negative_keywords`, and a campaign names one as `{shared: <name>}`.
+A change to one is a change for every campaign that names it, so say
+which those are before the person agrees to the plan.
+
+An account may have a `max_budget`, as `300/day`: the most the budgets
+written for its campaigns may add up to. A plan over it is not applied.
+It is the person's decision: say what the sum would be and ask before
+you raise it, and do not work around it.
+
 What is created starts paused unless the file says `paused: false`. A
 field the files do not write is never compared and never reset, and an
 object that was neither imported nor created by `ad` is never touched.

@@ -3,6 +3,7 @@ package yaml
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -70,7 +71,11 @@ func Decode(r io.Reader, schemas map[string]adfile.PlatformSchema) (c adfile.Con
 			return d.mapping(n, section, func(name string, n *yaml.Node) error {
 				var a adfile.Account
 				path := join(section, name)
-				err := d.mapping(n, path, func(key string, n *yaml.Node) error {
+				err := d.mapping(n, path, func(key string, n *yaml.Node) (err error) {
+					if key == "max_budget" {
+						a.MaxBudget, err = d.budgets(n, join(path, key))
+						return err
+					}
 					return d.block(&a.Platforms, key, n, path, false, func(s *adfile.PlatformSchema) *adfile.Schema {
 						return &s.Account
 					})
@@ -140,6 +145,27 @@ func Decode(r io.Reader, schemas map[string]adfile.PlatformSchema) (c adfile.Con
 					})
 				})
 				c.Ads[name] = a
+				return err
+			})
+		}
+		// A section of what campaigns share, which a platform has.
+		if slices.Contains(sharedSections(schemas), section) {
+			if c.Shared == nil {
+				c.Shared = make(map[string]map[string]adfile.Shared)
+			}
+			c.Shared[section] = make(map[string]adfile.Shared)
+			return d.mapping(n, section, func(name string, n *yaml.Node) error {
+				var shared adfile.Shared
+				path := join(section, name)
+				err := d.mapping(n, path, func(key string, n *yaml.Node) error {
+					if s, has := schemas[key]; has && s.SharedOf(section) == nil {
+						return errorf(n, join(path, key), "the platform has no %s", section)
+					}
+					return d.block(&shared.Platforms, key, n, path, false, func(s *adfile.PlatformSchema) *adfile.Schema {
+						return &s.SharedOf(section).Schema
+					})
+				})
+				c.Shared[section][name] = shared
 				return err
 			})
 		}
@@ -307,7 +333,7 @@ func (d *decoder) value(s *adfile.Schema, n *yaml.Node, path string, partial boo
 			err = errorf(n, path, "%q is not %q", v, s.Value)
 		}
 		return v, err
-	case adfile.TypeAsset:
+	case adfile.TypeAsset, adfile.TypeRef:
 		return d.string(n, path)
 	case adfile.TypeBool:
 		if n.Kind == yaml.ScalarNode && n.Tag == "!!bool" {
@@ -411,6 +437,15 @@ func (d *decoder) enum(s *adfile.Schema, n *yaml.Node, path string, partial bool
 			}
 		}
 	}
+	// An object with the field that only one variant has is that one,
+	// and what is wrong with it is said of it.
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			if variant := s.Keyed(n.Content[i].Value); variant != nil {
+				return d.value(variant, n, path, partial)
+			}
+		}
+	}
 	for i := range s.Variants {
 		variant := &s.Variants[i]
 		var fits bool
@@ -492,6 +527,38 @@ func (d *decoder) strings(n *yaml.Node, path string) (list []string, err error) 
 		list = append(list, s)
 		return err
 	})
+	return list, err
+}
+
+// budgets reads the limits of an account: one budget, or a list of
+// them, each of a period of its own.
+func (d *decoder) budgets(n *yaml.Node, path string) (list []adfile.Budget, err error) {
+	one := func(n *yaml.Node, path string) error {
+		s, err := d.string(n, path)
+		if err != nil {
+			return err
+		}
+		b, err := adfile.ParseBudget(s)
+		if err != nil {
+			return errorf(n, path, "%v", err)
+		}
+		for _, other := range list {
+			if other.Period == b.Period {
+				return errorf(n, path, "a second limit for a %s", b.Period)
+			}
+		}
+		list = append(list, b)
+		return nil
+	}
+	if n.Kind != yaml.SequenceNode {
+		return list, one(n, path)
+	}
+	err = d.sequence(n, path, func(i int, n *yaml.Node) error {
+		return one(n, fmt.Sprintf("%s[%d]", path, i))
+	})
+	if err == nil && len(list) == 0 {
+		err = errorf(n, path, "want a budget, as 300/day")
+	}
 	return list, err
 }
 

@@ -1,0 +1,64 @@
+[
+  {
+    "campaign": {
+      "id": "201",
+      "name": "Brand | US",
+      "status": "ENABLED",
+      "advertisingChannelType": "SEARCH",
+      "biddingStrategyType": "MANUAL_CPC",
+      "networkSettings": {
+        "targetGoogleSearch": true,
+        "targetSearchNetwork": false,
+        "targetContentNetwork": false,
+        "targetPartnerSearchNetwork": false
+      }
+    },
+    "campaignBudget": {
+      "id": "900",
+      "amountMicros": "200000000",
+      "period": "DAILY",
+      "explicitlyShared": true
+    }
+  },
+  {
+    "campaign": {
+      "id": "202",
+      "name": "Generic | US",
+      "status": "ENABLED",
+      "advertisingChannelType": "SEARCH",
+      "biddingStrategyType": "MANUAL_CPC",
+      "networkSettings": {
+        "targetGoogleSearch": true,
+        "targetSearchNetwork": false,
+        "targetContentNetwork": false,
+        "targetPartnerSearchNetwork": false
+      }
+    },
+    "campaignBudget": {
+      "id": "900",
+      "amountMicros": "200000000",
+      "period": "DAILY",
+      "explicitlyShared": true
+    }
+  },
+  {
+    "campaign": {
+      "id": "203",
+      "name": "Alone",
+      "status": "PAUSED",
+      "advertisingChannelType": "SEARCH",
+      "biddingStrategyType": "MANUAL_CPC",
+      "networkSettings": {
+        "targetGoogleSearch": true,
+        "targetSearchNetwork": false,
+        "targetContentNetwork": false,
+        "targetPartnerSearchNetwork": false
+      }
+    },
+    "campaignBudget": {
+      "id": "903",
+      "amountMicros": "30000000",
+      "period": "DAILY"
+    }
+  }
+]

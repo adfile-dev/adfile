@@ -337,6 +337,7 @@ func (p *Platform) Schema() adfile.PlatformSchema {
 				},
 				{
 					Name:   "budget",
+					Budget: true,
 					Schema: budgetSchema,
 				},
 				{
@@ -361,6 +362,7 @@ func (p *Platform) Schema() adfile.PlatformSchema {
 				},
 				{
 					Name:   "budget",
+					Budget: true,
 					Schema: budgetSchema,
 				},
 				{

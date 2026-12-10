@@ -264,7 +264,7 @@ func TestTunnelServeProjects(t *testing.T) {
 			tool:      "schema",
 			arguments: `{"path":"nope"}`,
 			expStatus: http.StatusOK,
-			exp:       "--path: nope: no such field: the file has accounts, ads, assets, campaigns, defaults, groups, name",
+			exp:       "--path: nope: no such field: the file has accounts, ads, assets, budgets, campaigns, defaults, groups, name, negative_keywords",
 			expError:  true,
 		},
 		{

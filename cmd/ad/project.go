@@ -289,6 +289,16 @@ func (p *project) add(c adfile.Config, file string) error {
 	if err := addSection(p, &p.config.Groups, c.Groups, "groups", file); err != nil {
 		return err
 	}
+	for _, section := range slices.Sorted(maps.Keys(c.Shared)) {
+		if p.config.Shared == nil {
+			p.config.Shared = make(map[string]map[string]adfile.Shared)
+		}
+		dst := p.config.Shared[section]
+		if err := addSection(p, &dst, c.Shared[section], section, file); err != nil {
+			return err
+		}
+		p.config.Shared[section] = dst
+	}
 	return addSection(p, &p.config.Ads, c.Ads, "ads", file)
 }
 

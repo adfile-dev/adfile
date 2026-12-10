@@ -438,7 +438,23 @@ func importAccount(ctx context.Context, req importRequest) error {
 		res.Assets = slices.DeleteFunc(res.Assets, func(a adfile.ImportedAsset) bool {
 			return !used[a.ID]
 		})
+		// And of what campaigns share, what these do.
+		shared := make(map[[2]string]bool)
+		res.Tree.MapRefs(req.name, schema, func(section, id string) string {
+			shared[[2]string{section, id}] = true
+			return id
+		})
+		res.Tree.Shared = slices.DeleteFunc(res.Tree.Shared, func(s adfile.TreeShared) bool {
+			return !shared[[2]string{s.Section, s.ID}]
+		})
 	}
+	res.Tree.NameShared(req.name, schema, func(section, name string) string {
+		to := unique(name, req.name, taken(section))
+		if to != name {
+			rename(schema.SharedOf(section).Kind, section, name, to)
+		}
+		return to
+	})
 	// A file that an asset of another file is, is not one to write over.
 	otherFiles := make(map[string]bool)
 	for _, a := range others.config.Assets {
@@ -633,6 +649,16 @@ func importAccount(ctx context.Context, req importRequest) error {
 				name, _, _ := strings.Cut(ref, "@")
 				_, has := old.Assets[name]
 				return has
+			}
+			if rest, ok := strings.CutPrefix(p, "@"); ok {
+				kind, name, _ := strings.Cut(rest, "/")
+				for _, s := range schema.Shared {
+					if s.Kind == kind {
+						_, has := old.Shared[s.Section][name].Platforms[req.name]
+						return has
+					}
+				}
+				return false
 			}
 			name, _, _ := strings.Cut(p, "/")
 			_, has := old.Campaigns[name].Platforms[req.name]

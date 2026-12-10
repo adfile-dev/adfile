@@ -245,12 +245,12 @@ func TestJSONSchemaAt(t *testing.T) {
 		{
 			name:   "a field there is not",
 			path:   "campaigns.launch.test.nope",
-			expErr: "campaigns.launch.test.nope: no such field: campaigns.launch.test has budget, cpc, paused, strategy",
+			expErr: "campaigns.launch.test.nope: no such field: campaigns.launch.test has budget, cpc, paused, pool, strategy",
 		},
 		{
 			name:   "a section there is not",
 			path:   "nope",
-			expErr: "nope: no such field: the file has accounts, ads, assets, campaigns, defaults, groups, name",
+			expErr: "nope: no such field: the file has accounts, ads, assets, campaigns, defaults, groups, name, pools",
 		},
 		{
 			name:   "a field of what has none",
