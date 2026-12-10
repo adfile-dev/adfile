@@ -144,8 +144,10 @@ real account yet.
 - [The guide](docs/guide.md): credentials, the configuration, every command.
 - [SKILL.md](SKILL.md): the same for an agent, in the Agent Skills
   format: how to set adfile up with you and change campaigns safely.
+- [docs/security.md](docs/security.md): what is kept where, what an
+  agent and the relay can see, and how each is taken back.
 - [docs/tunnel.md](docs/tunnel.md): how an agent elsewhere reaches your
-  machine, and what the relay sees.
+  machine, and why it is made so.
 - [TODO.md](TODO.md): what it does not do yet.
 - [AGENTS.md](AGENTS.md): the design, and the rules the code follows.
 - [CONTRIBUTING.md](CONTRIBUTING.md): issues are welcome; pull requests

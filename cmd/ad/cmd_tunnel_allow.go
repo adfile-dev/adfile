@@ -26,6 +26,10 @@ type tunnelAllowText struct {
 	// In says the agent is let in to the project already, and is asked
 	// about only for what it may do there.
 	In bool
+
+	// Pairings is how many times the agent was paired with the
+	// machine: the answer is of them all.
+	Pairings int
 }
 
 // tunnelAllowCommand lets agents that are paired in to a project.
@@ -87,9 +91,30 @@ func (c *tunnelAllowCommand) Run(ctx context.Context, args []string) error {
 			strings.Join(args, " "),
 		)
 	}
+	// An agent that was paired several times, as one whose connector
+	// was added again, is one agent to a person, who is asked of it
+	// once: the answer is of every pairing it has.
+	var (
+		order   []string
+		agentOf = make(map[string][]grant)
+	)
 	for _, g := range paired {
-		old, in := grants.Get(g.id)
-		if in && old.allows(applyTool) {
+		if _, seen := agentOf[g.clientID]; !seen {
+			order = append(order, g.clientID)
+		}
+		agentOf[g.clientID] = append(agentOf[g.clientID], g)
+	}
+	for _, clientID := range order {
+		pairings := agentOf[clientID]
+		// The agent is named as the first of its pairings has it.
+		g := pairings[0]
+		in, applies := true, true
+		for _, p := range pairings {
+			old, has := grants.Get(p.id)
+			in = in && has
+			applies = applies && has && old.allows(applyTool)
+		}
+		if applies {
 			fmt.Fprintf(cfg.stderr,
 				"%s is let in to the project in %s already, and may apply the plan.\n",
 				g.agent(), grants.dir,
@@ -97,9 +122,10 @@ func (c *tunnelAllowCommand) Run(ctx context.Context, args []string) error {
 			continue
 		}
 		said := tunnelAllowText{
-			Agent:   g.agent(),
-			Project: grants.dir,
-			In:      in,
+			Agent:    g.agent(),
+			Project:  grants.dir,
+			In:       in,
+			Pairings: len(pairings),
 		}
 		err := render(cfg.stderr, renderRequest{
 			Name: "cmd_tunnel_allow_ask.txt",
@@ -141,14 +167,21 @@ func (c *tunnelAllowCommand) Run(ctx context.Context, args []string) error {
 			fmt.Fprintln(cfg.stderr, "Nothing is changed: it may not change the accounts.")
 			continue
 		}
-		_, err = grants.Add(addRequest{
-			ID:       g.id,
-			ClientID: g.clientID,
-			Name:     g.name,
-			Allow:    allowed(apply),
-		})
-		if err != nil {
-			return err
+		for _, p := range pairings {
+			// A pairing that is in keeps what it may do where the
+			// answer adds nothing to it.
+			if _, has := grants.Get(p.id); has && !apply {
+				continue
+			}
+			_, err = grants.Add(addRequest{
+				ID:       p.id,
+				ClientID: p.clientID,
+				Name:     p.name,
+				Allow:    allowed(apply),
+			})
+			if err != nil {
+				return err
+			}
 		}
 		may := "It may not change the accounts: you run `ad apply`."
 		if apply {

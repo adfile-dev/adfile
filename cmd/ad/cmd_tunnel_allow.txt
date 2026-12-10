@@ -7,7 +7,9 @@ is told.
 It asks what a pairing asks, for each agent: whether it may reach this
 project, and then whether it may apply the plan here, which takes the
 phrase. What an agent may do is each project's own. For an agent that
-is let in already, it asks only whether it may apply.
+is let in already, it asks only whether it may apply. An agent that was
+paired several times, as one whose connector was added again, is asked
+of once, and the answer is of every pairing it has.
 
 The answer is kept in the project's .adfile directory, until
 `ad tunnel forget` takes it back. An `ad tunnel serve` that serves the

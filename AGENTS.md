@@ -503,7 +503,9 @@ design, with the reason of each decision and what is built, is
   agent in to the project it is run in, `ad tunnel serve --pair-code`
   to those it serves, and `ad tunnel allow <host>...` lets agents that
   are paired in to another project, asking what a pairing asks and
-  reaching no relay. `ad tunnel forget <host>...` takes a project's
+  reaching no relay. An agent that has several grants, as one whose
+  connector was added again, is asked of once, by its client id, and
+  the answer is of them all. `ad tunnel forget <host>...` takes a project's
   back, and with `--all` the pairing.
 - **Who is answered.** A grant the machine no longer has enters
   nothing, whatever a project keeps. An agent is answered for the

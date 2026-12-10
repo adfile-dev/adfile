@@ -98,6 +98,14 @@ func TestTunnelServeProjects(t *testing.T) {
 		// between.
 		list bool
 
+		// message is the whole message the agent sends, in place of a
+		// call of a tool, and protocol the revision it says it speaks,
+		// in the header. It is optional.
+		//
+		// Zero means the latest revision, and a call of the tool.
+		message  string
+		protocol string
+
 		expStatus int
 		exp       string
 		expError  bool
@@ -179,6 +187,48 @@ func TestTunnelServeProjects(t *testing.T) {
 			name:      "the tools an agent is told of",
 			grant:     "g2",
 			list:      true,
+			expStatus: http.StatusOK,
+			exp: "apply edit_file list_accounts list_files list_projects" +
+				" list_revisions plan read_file schema stats write_file",
+		},
+		{
+			// An agent of the latest revision asks what the server
+			// is before anything else.
+			name:  "what the server speaks, asked in the latest revision",
+			grant: "g2",
+			message: `{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{` +
+				`"io.modelcontextprotocol/protocolVersion":"2026-07-28",` +
+				`"io.modelcontextprotocol/clientCapabilities":{}}}}`,
+			expStatus: http.StatusOK,
+			exp:       "speaks 2026-07-28 2025-11-25 2025-06-18 2025-03-26 2024-11-05",
+		},
+		{
+			// An agent that does not say so in the request is told
+			// there is no such method, as the revisions before had
+			// none, and goes on with their handshake.
+			name:      "the same asked as an earlier revision asks",
+			grant:     "g2",
+			protocol:  "2025-11-25",
+			message:   `{"jsonrpc":"2.0","id":1,"method":"server/discover"}`,
+			expStatus: http.StatusOK,
+			exp:       `method not found: "server/discover"`,
+		},
+		{
+			name:     "the handshake of an earlier revision",
+			grant:    "g2",
+			protocol: "2025-11-25",
+			message: `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{` +
+				`"protocolVersion":"2025-11-25","capabilities":{},` +
+				`"clientInfo":{"name":"agent","version":"1"}}}`,
+			expStatus: http.StatusOK,
+			exp:       "settled on 2025-11-25",
+		},
+		{
+			name:      "the tools, asked in an earlier revision",
+			grant:     "g2",
+			list:      true,
+			protocol:  "2025-11-25",
+			message:   `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
 			expStatus: http.StatusOK,
 			exp: "apply edit_file list_accounts list_files list_projects" +
 				" list_revisions plan read_file schema stats write_file",
@@ -266,6 +316,13 @@ func TestTunnelServeProjects(t *testing.T) {
 					`"io.modelcontextprotocol/protocolVersion":"2026-07-28",` +
 					`"io.modelcontextprotocol/clientCapabilities":{}}}}`
 			}
+			if test.message != "" {
+				body = test.message
+			}
+			protocol := relay.ProtocolVersion
+			if test.protocol != "" {
+				protocol = test.protocol
+			}
 			type answer struct {
 				status int
 				text   string
@@ -284,7 +341,7 @@ func TestTunnelServeProjects(t *testing.T) {
 						return
 					}
 					req.Header.Set("Content-Type", "application/json")
-					req.Header.Set("MCP-Protocol-Version", relay.ProtocolVersion)
+					req.Header.Set("MCP-Protocol-Version", protocol)
 					req.Header.Set("Authorization", "Bearer "+token)
 					res, err := http.DefaultClient.Do(req)
 					if err != nil {
@@ -299,6 +356,8 @@ func TestTunnelServeProjects(t *testing.T) {
 							Tools   []struct {
 								Name string `json:"name"`
 							} `json:"tools"`
+							SupportedVersions []string `json:"supportedVersions"`
+							ProtocolVersion   string   `json:"protocolVersion"`
 						} `json:"result"`
 						Error struct {
 							Message string `json:"message"`
@@ -325,6 +384,14 @@ func TestTunnelServeProjects(t *testing.T) {
 					// error of the protocol.
 					if a.text == "" {
 						a.text = said.Error.Message
+					}
+					// What a server says of itself is the revisions
+					// it speaks, or the one a handshake settled on.
+					if v := said.Result.SupportedVersions; len(v) > 0 {
+						a.text = "speaks " + strings.Join(v, " ")
+					}
+					if v := said.Result.ProtocolVersion; v != "" {
+						a.text = "settled on " + v
 					}
 					// A tunnel that is not there yet is said so by the
 					// relay, as a tool that failed.
@@ -615,8 +682,23 @@ func TestTunnelAllow(t *testing.T) {
 	const (
 		claude  = "one=https://claude.ai/oauth/client.json"
 		chatgpt = "two=ChatGPT@https://chatgpt.com/oauth/client.json"
+		// The same agent as the first, paired again and a third time.
+		// Grants are kept in the order of their ids.
+		again = "three=https://claude.ai/oauth/client.json"
+		third = "four=https://claude.ai/oauth/client.json"
 	)
 	const (
+		askThrice = "\n" +
+			"An agent that is paired can be let in to this project:\n" +
+			"\n" +
+			"  Agent:   https://claude.ai/oauth/client.json\n" +
+			"  Project: <dir>\n" +
+			"  Paired:  3 times, and the answer is of them all\n" +
+			"\n" +
+			"It will read and write the project's configuration, and see its\n" +
+			"plan and statistics. Changing the accounts is asked next, of its own.\n" +
+			"\n" +
+			"Let it in? [y/N]: "
 		ask = "\n" +
 			"An agent that is paired can be let in to this project:\n" +
 			"\n" +
@@ -646,6 +728,11 @@ func TestTunnelAllow(t *testing.T) {
 		// grants is what the project keeps before, "" for none.
 		grants  string
 		answers []string
+
+		// pairings is what the machine is paired with. It is optional.
+		//
+		// Zero means the two agents, once each.
+		pairings string
 
 		noTerminal bool
 
@@ -715,6 +802,40 @@ func TestTunnelAllow(t *testing.T) {
 			expGrants: chatgpt + mayApply,
 		},
 		{
+			// Its connector was added again and again: it is one
+			// agent, and the answer is of every pairing.
+			name:     "an agent that was paired several times is asked of once",
+			hosts:    []string{"claude.ai"},
+			pairings: third + " " + claude + " " + again + " " + chatgpt,
+			answers:  []string{"y", "it may spend my money"},
+			expStderr: askThrice + "y\n" + apply + "it may spend my money\n" +
+				"Let https://claude.ai/oauth/client.json in to the project in <dir>." +
+				" It may apply the plan to the accounts.\n",
+			expGrants: third + mayApply + " " + claude + mayApply + " " + again + mayApply,
+		},
+		{
+			// The pairing that is in keeps what it has, and the
+			// others are let in as the answer says.
+			name:     "one of its pairings is in already, and it may not apply",
+			hosts:    []string{"claude.ai"},
+			pairings: third + " " + claude + " " + again + " " + chatgpt,
+			grants:   again + mayApply,
+			answers:  []string{"y", ""},
+			expStderr: askThrice + "y\n" + apply + "\n" +
+				"Let https://claude.ai/oauth/client.json in to the project in <dir>." +
+				" It may not change the accounts: you run `ad apply`.\n",
+			expGrants: third + " " + claude + " " + again + mayApply,
+		},
+		{
+			name:     "every pairing of it may apply already",
+			hosts:    []string{"claude.ai"},
+			pairings: third + " " + claude + " " + again + " " + chatgpt,
+			grants:   third + mayApply + " " + claude + mayApply + " " + again + mayApply,
+			expStderr: "https://claude.ai/oauth/client.json is let in to the project" +
+				" in <dir> already, and may apply the plan.\n",
+			expGrants: third + mayApply + " " + claude + mayApply + " " + again + mayApply,
+		},
+		{
 			name:    "an agent that is not paired",
 			hosts:   []string{"agent.example"},
 			expExit: 1,
@@ -739,9 +860,13 @@ func TestTunnelAllow(t *testing.T) {
 			if test.grants != "" {
 				writeGrants(t, dir, test.grants)
 			}
+			pairings := claude + " " + chatgpt
+			if test.pairings != "" {
+				pairings = test.pairings
+			}
 			out := run(t, scenario{
 				args:       append([]string{"-C", dir, "tunnel", "allow"}, test.hosts...),
-				pairings:   claude + " " + chatgpt,
+				pairings:   pairings,
 				answers:    test.answers,
 				noTerminal: test.noTerminal,
 			})
@@ -755,7 +880,7 @@ func TestTunnelAllow(t *testing.T) {
 				t.Errorf("grants: %q; want %q", act, exp)
 			}
 			// The pairings are the profile's, and are as they were.
-			if act, exp := pairingsOf(t, out.machine), claude+" "+chatgpt; act != exp {
+			if act, exp := pairingsOf(t, out.machine), pairings; act != exp {
 				t.Errorf("pairings: %q; want %q", act, exp)
 			}
 		})

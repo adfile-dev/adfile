@@ -3,6 +3,8 @@
 
   Agent:   {{bold .Agent}}
   Project: {{bold .Project}}
+{{- if gt .Pairings 1}}
+  Paired:  {{.Pairings}} times, and the answer is of them all{{end}}
 {{if not .In}}
 {{grey "It will read and write the project's configuration, and see its"}}
 {{grey "plan and statistics. Changing the accounts is asked next, of its own."}}

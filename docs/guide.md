@@ -351,7 +351,8 @@ that, `ad tunnel serve` is all there is to run: the pairing is kept.
 
 The machine is known to a relay by a key, made the first time and kept
 in `~/.config/adfile/tunnel.key`, a file only you read.
-[tunnel.md](tunnel.md) has the design.
+[security.md](security.md) says what an agent and the relay can see and
+how each is taken back; [tunnel.md](tunnel.md) has the design.
 
 ## Commands
 

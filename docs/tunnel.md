@@ -2,7 +2,8 @@
 
 How an agent that runs elsewhere reaches the tools of `ad mcp` on a
 person's machine, and why it is made so. How to use it is the guide's
-"With an agent" section.
+"With an agent" section, and what it means for whose accounts they are
+is [security.md](security.md).
 
 Status: built, with `adrelay` and every `ad tunnel` command, and a relay
 runs at `relay.adfile.dev`. Pairing is proven by tests that play the
