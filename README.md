@@ -5,7 +5,7 @@
 Ad campaigns are declared in YAML. `ad plan` shows what differs from the
 live accounts, and `ad apply` makes the accounts what the file says.
 
-Google Ads, Reddit Ads and OpenAI Ads.
+Google Ads, Reddit Ads, OpenAI Ads and Meta Ads.
 
 ![A terminal session: ad import google, a budget raised in the file, ad plan, ad apply, ad stats](https://adfile.dev/demo.svg)
 
@@ -34,8 +34,8 @@ ad stats           # impressions, clicks, cost and conversions
 ad schema          # the JSON Schema of the files: every field there is
 ```
 
-`ad import reddit` and `ad import openai` do the same for those, and
-one project may hold all three.
+`ad import reddit`, `ad import openai` and `ad import meta` do the same
+for those, and one project may hold them all.
 
 A project is a directory, kept in git: `adfile.yaml` for its name and
 what the campaigns share, `adfile.d/*.yaml` for the campaigns, `assets/` for
@@ -127,6 +127,8 @@ itself: give it [SKILL.md](SKILL.md).
   that show a text or an image post.
 - **OpenAI Ads**: campaigns, ad groups and ads of one card: a title, a
   text, an image and a URL.
+- **Meta Ads** (Facebook and Instagram): campaigns, ad sets with their
+  targeting, and ads that show a link with one image.
 
 [TODO.md](TODO.md) has what is missing of each, and what has not met a
 real account yet.

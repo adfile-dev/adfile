@@ -1,0 +1,15 @@
+{
+  "data": [
+    {
+      "id": "c1",
+      "name": "Launch",
+      "status": "PAUSED",
+      "objective": "OUTCOME_TRAFFIC",
+      "buying_type": "AUCTION",
+      "special_ad_categories": [],
+      "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
+      "daily_budget": "5000"
+    }
+  ],
+  "paging": {"cursors": {"before": "a", "after": "b"}}
+}

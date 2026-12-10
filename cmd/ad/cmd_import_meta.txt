@@ -1,0 +1,22 @@
+Reads the campaigns of a Meta Ads ad account, with their ad sets, ads
+and the images the ads show, and writes them as configuration: a file of
+its own, adfile.d/meta.yaml, which is read with adfile.yaml and the
+other files beside it. The lock file, adfile.lock, remembers which
+object of the account each object of the configuration is. Ad sets and
+ads that are the same in every field become one object, linked from each
+campaign that has it. A name that another file of the configuration has
+is not taken again: what is imported under it has "-meta" after its
+name.
+
+An ad set is a group here. An ad is written where it shows a link with
+one image; one that shows a video, several links, the products of a
+catalog or a post that is there already is said and left out.
+
+With --campaign only the campaigns it names are written, with what is
+under them and the images they show: each is a campaign's name as the
+account has it, or a glob of names, as 'Launch*', and it may be given
+several times. One that names no campaign is an error that lists those
+the account has.
+
+The token is the one `ad connect meta` saved, or the one in the
+environment, as ADFILE_META_ACCESS_TOKEN.

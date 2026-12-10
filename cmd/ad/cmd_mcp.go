@@ -789,7 +789,7 @@ type (
 	planArguments struct {
 		projectArgument
 
-		Platforms []string `json:"platforms,omitempty" jsonschema:"read only these platforms: google, reddit or openai; by default every platform in the configuration"`
+		Platforms []string `json:"platforms,omitempty" jsonschema:"read only these platforms: google, reddit, openai or meta; by default every platform in the configuration"`
 	}
 
 	statsArguments struct {
@@ -800,13 +800,13 @@ type (
 		Until string `json:"until,omitempty" jsonschema:"the end of the period, not included, in the same formats as since; by default now"`
 		UTC   bool   `json:"utc,omitempty" jsonschema:"interpret since and until in UTC instead of the machine's time zone"`
 
-		Platforms []string `json:"platforms,omitempty" jsonschema:"read only these platforms: google, reddit or openai; by default every platform in the configuration"`
+		Platforms []string `json:"platforms,omitempty" jsonschema:"read only these platforms: google, reddit, openai or meta; by default every platform in the configuration"`
 	}
 
 	listAccountsArguments struct {
 		projectArgument
 
-		Platforms []string `json:"platforms,omitempty" jsonschema:"ask only these platforms: google, reddit or openai; by default every platform"`
+		Platforms []string `json:"platforms,omitempty" jsonschema:"ask only these platforms: google, reddit, openai or meta; by default every platform"`
 	}
 
 	listFilesArguments struct {
@@ -849,7 +849,7 @@ type (
 	listProjectsArguments struct{}
 
 	schemaArguments struct {
-		Platforms []string `json:"platforms,omitempty" jsonschema:"include the blocks of only these platforms: google, reddit or openai; by default every platform"`
+		Platforms []string `json:"platforms,omitempty" jsonschema:"include the blocks of only these platforms: google, reddit, openai or meta; by default every platform"`
 		Path      string   `json:"path,omitempty" jsonschema:"return only the schema of the value at this path in a configuration file, for example campaigns.x.google or groups.x.google.keywords[].match; any name stands for a campaign, group, ad, account or asset, and [] for the elements of a list; by default the whole file"`
 	}
 

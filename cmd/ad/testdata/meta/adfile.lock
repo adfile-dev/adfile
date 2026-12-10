@@ -1,0 +1,7 @@
+# Written by adfile: the id on each platform of every object of the
+# configuration. Keep it with the configuration, and do not edit it.
+meta:
+  '@asset/focus@e86ab11e4fb6': h1
+  launch: c1
+  launch/builders: g1
+  launch/builders/focus: a1

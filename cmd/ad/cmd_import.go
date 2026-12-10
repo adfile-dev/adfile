@@ -15,6 +15,7 @@ import (
 
 	"adfile.dev/adfile"
 	"adfile.dev/adfile/internal/google"
+	"adfile.dev/adfile/internal/meta"
 	"adfile.dev/adfile/internal/openai"
 	"adfile.dev/adfile/internal/reddit"
 	"adfile.dev/adfile/internal/yaml"
@@ -139,6 +140,16 @@ func (c *config) ready(ctx context.Context, platform string) error {
 			return cli.Exitf(2,
 				"no %s credentials: run `ad connect openai`, or set"+
 					" ADFILE_OPENAI_API_KEY",
+				titles[platform],
+			)
+		}
+		return nil
+	case meta.Name:
+		// A token is all that Meta takes.
+		if c.meta.AccessToken == "" {
+			return cli.Exitf(2,
+				"no %s credentials: run `ad connect meta`, or set"+
+					" ADFILE_META_ACCESS_TOKEN",
 				titles[platform],
 			)
 		}

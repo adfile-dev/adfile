@@ -215,7 +215,7 @@ func TestStats(t *testing.T) {
 					"adfile.lock": googleLock,
 				},
 			},
-			expStderr: "--platform: \"bing\" is not a platform: there are google, openai, reddit\n",
+			expStderr: "--platform: \"bing\" is not a platform: there are google, meta, openai, reddit\n",
 			expExit:   2,
 		},
 	} {

@@ -17,6 +17,7 @@ import (
 	"adfile.dev/adfile/internal/flagvars"
 	"adfile.dev/adfile/internal/google"
 	"adfile.dev/adfile/internal/human"
+	"adfile.dev/adfile/internal/meta"
 	"adfile.dev/adfile/internal/openai"
 	"adfile.dev/adfile/internal/reddit"
 	"github.com/gobwas/cli"
@@ -67,8 +68,8 @@ func definePlatformFlag(p *[]string, fs *flag.FlagSet) {
 	}
 	fs.Var(flagvars.SliceVar(p, conv),
 		"platform",
-		"`platforms` to read, and no other: google, reddit or openai, with"+
-			" commas between. No other is asked anything, so its"+
+		"`platforms` to read, and no other: google, reddit, openai or"+
+			" meta, with commas between. No other is asked anything, so its"+
 			" credentials are not needed. Every platform the"+
 			" configuration has, unless given",
 	)
@@ -352,6 +353,7 @@ func (c *config) platforms() (map[string]adfile.Platform, map[string]adfile.Plat
 		google.Name: c.google,
 		reddit.Name: c.reddit,
 		openai.Name: c.openai,
+		meta.Name:   c.meta,
 	}
 	schemas := make(map[string]adfile.PlatformSchema)
 	for name, p := range platforms {

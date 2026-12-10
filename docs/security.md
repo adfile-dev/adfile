@@ -9,7 +9,7 @@ whose accounts they are.
 
     your machine                          somebody's cloud
     ┌──────────────────────────────┐
-    │ credentials of the platforms │──────────▶ Google, Reddit, OpenAI
+    │ credentials of the platforms │──────────▶ Google, Reddit, OpenAI, Meta
     │ (encrypted)                  │   ad talks to them itself
     │                              │
     │ the project's files          │

@@ -7,6 +7,7 @@ import (
 
 	"adfile.dev/adfile"
 	"adfile.dev/adfile/internal/google"
+	"adfile.dev/adfile/internal/meta"
 	"adfile.dev/adfile/internal/openai"
 	"adfile.dev/adfile/internal/reddit"
 	"github.com/google/go-cmp/cmp"
@@ -23,6 +24,7 @@ func TestSchemaDescriptions(t *testing.T) {
 		google: new(google.Platform),
 		reddit: new(reddit.Platform),
 		openai: new(openai.Platform),
+		meta:   new(meta.Platform),
 	}).platforms()
 	var walk func(path string, s *adfile.Schema)
 	walk = func(path string, s *adfile.Schema) {
@@ -64,6 +66,7 @@ func TestSchema(t *testing.T) {
 		"google": readGolden(t, "shared", "adfile.yaml"),
 		"reddit": readGolden(t, "reddit", "adfile.yaml"),
 		"openai": readGolden(t, "openai", "adfile.yaml"),
+		"meta":   readGolden(t, "meta", "adfile.yaml"),
 	}
 	for _, test := range []struct {
 		name string
@@ -91,6 +94,7 @@ func TestSchema(t *testing.T) {
 				"google",
 				"reddit",
 				"openai",
+				"meta",
 			},
 			expLines: 1,
 		},
@@ -141,7 +145,7 @@ func TestSchema(t *testing.T) {
 				"schema",
 				"--platform", "bing",
 			},
-			expStderr: "--platform: \"bing\" is not a platform: there are google, openai, reddit\n",
+			expStderr: "--platform: \"bing\" is not a platform: there are google, meta, openai, reddit\n",
 			expExit:   2,
 		},
 	} {

@@ -432,7 +432,8 @@ func TestMCP(t *testing.T) {
 				`{"platform":"google","id":"123-456-7890","name":"Acme EU","via":"Acme MCC (111-222-3333)","account":"main"}` + "\n" +
 					`{"platform":"google","id":"555-000-1111","name":"Side Project"}` + "\n" +
 					`{"platform":"google","id":"777-000-2222","problem":"The caller does not have permission: The account is not enabled."}` + "\n",
-				"Not connected: no OpenAI Ads credentials: run `ad connect openai`, or set ADFILE_OPENAI_API_KEY\n" +
+				"Not connected: no Meta Ads credentials: run `ad connect meta`, or set ADFILE_META_ACCESS_TOKEN\n" +
+					"Not connected: no OpenAI Ads credentials: run `ad connect openai`, or set ADFILE_OPENAI_API_KEY\n" +
 					"Not connected: no Reddit Ads credentials: run `ad connect`, or pass --reddit.client-id" +
 					" and set ADFILE_REDDIT_CLIENT_SECRET and ADFILE_REDDIT_REFRESH_TOKEN\n",
 			},
@@ -500,7 +501,7 @@ func TestMCP(t *testing.T) {
 			tool:      "plan",
 			arguments: `{"platforms":["bing"]}`,
 			exp: []string{
-				`--platform: "bing" is not a platform: there are google, openai, reddit`,
+				`--platform: "bing" is not a platform: there are google, meta, openai, reddit`,
 			},
 			expError: true,
 		},
@@ -512,7 +513,7 @@ func TestMCP(t *testing.T) {
 			tool:      "schema",
 			arguments: `{"platforms":["bing"]}`,
 			exp: []string{
-				`--platform: "bing" is not a platform: there are google, openai, reddit`,
+				`--platform: "bing" is not a platform: there are google, meta, openai, reddit`,
 			},
 			expError: true,
 		},

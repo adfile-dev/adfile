@@ -1,0 +1,54 @@
+accounts:
+  main:
+    meta:
+      ad_account_id: act_1
+
+assets:
+  focus:
+    file: assets/focus.png
+
+campaigns:
+  launch:
+    geo:
+    - GB
+    - US
+    groups:
+    - use: builders
+      ads:
+      - focus
+    meta:
+      account: main
+      name: Launch
+      paused: true
+      objective: OUTCOME_TRAFFIC
+      budget: 50/day
+      bid_strategy: LOWEST_COST_WITHOUT_CAP
+
+groups:
+  builders:
+    meta:
+      name: Builders
+      billing_event: IMPRESSIONS
+      optimization_goal: LINK_CLICKS
+      destination_type: WEBSITE
+      start_time: '2027-01-01T00:00:00Z'
+      age_min: 21
+      publisher_platforms:
+      - facebook
+      - instagram
+      advantage_audience: true
+
+ads:
+  focus:
+    url: https://example.com/
+    utm:
+      source: meta
+      medium: cpc
+    meta:
+      type: link_data
+      name: Focus
+      page_id: p1
+      message: A simple message queue.
+      headline: Stay focused
+      image: focus
+      call_to_action: LEARN_MORE

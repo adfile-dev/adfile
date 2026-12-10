@@ -14,6 +14,7 @@ import (
 
 	"adfile.dev/adfile"
 	"adfile.dev/adfile/internal/google"
+	"adfile.dev/adfile/internal/meta"
 	"adfile.dev/adfile/internal/openai"
 	"adfile.dev/adfile/internal/reddit"
 	"adfile.dev/adfile/internal/ui"
@@ -53,6 +54,7 @@ var titles = map[string]string{
 	google.Name: "Google Ads",
 	reddit.Name: "Reddit Ads",
 	openai.Name: "OpenAI Ads",
+	meta.Name:   "Meta Ads",
 }
 
 type applyCommand struct {

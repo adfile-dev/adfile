@@ -1,0 +1,19 @@
+{
+  "data": [
+    {
+      "id": "a1",
+      "name": "Focus",
+      "status": "ACTIVE",
+      "adset_id": "g1",
+      "creative": {"id": "cr1"}
+    },
+    {
+      "id": "a2",
+      "name": "Demo",
+      "status": "ACTIVE",
+      "adset_id": "g1",
+      "creative": {"id": "cr2"}
+    }
+  ],
+  "paging": {"cursors": {"before": "a", "after": "b"}}
+}

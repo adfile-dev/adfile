@@ -4,7 +4,7 @@
 
 `adfile.dev/adfile`: marketing as code. Ad campaigns are declared in YAML,
 `ad plan` shows the difference from the live accounts, and `ad apply` makes
-it. Platforms are Google Ads, Reddit Ads and OpenAI Ads; the schema leaves
+it. Platforms are Google Ads, Reddit Ads, OpenAI Ads and Meta Ads; the schema leaves
 room for more.
 
 The command is `ad`, built from `cmd/ad`. The module is named after the
@@ -815,6 +815,60 @@ Docs: `https://developers.openai.com/ads/llms-full.txt`
   reads as absent.
 - Product-feed campaigns and multi-image ads are reported as not imported.
 - Stats are by whole days of the account's time zone.
+
+### Meta Ads
+
+The Marketing API, of the Graph API. It has no specification to read:
+the facts are its reference's pages.
+
+Reference: `https://developers.facebook.com/docs/marketing-api/reference`
+Index: `https://developers.facebook.com/documentation/ads-commerce/llms.txt`
+
+- One access token, a secret: a system user's, with `ads_management`.
+  It is sent as the `access_token` parameter, which is the one way the
+  reference shows, so an error of a request is said without its URL.
+  A change is a form, in which a list or an object is JSON.
+- A group is an ad set. An ad is its ad and the creative it shows: the
+  block holds the creative's fields, the lock keeps the ad's id. An ad
+  is the part of `object_story_spec` its `type` says, and `link_data`
+  is the one there is: a link with one image. An ad that shows a
+  video, several links, a catalog or a post that is there already is
+  reported as not imported.
+- A creative is never changed. An ad that is to show something else is
+  given a new one, made of the one it has, by its `creative`; the old
+  one stays in the account. The reference does not say that an ad's
+  creative can be set, and Meta's answer is what holds.
+- The budget is the campaign's or each ad set's, and `bid_strategy` is
+  of whichever has it. Amounts are in the least unit of the account's
+  currency, a hundredth or, of the currencies the reference lists, one
+  (`offset`).
+- Targeting is the ad set's, and is set whole, so it is read first and
+  sent back changed: what the block has no field of, as
+  `flexible_spec`, is kept, and import says so. Countries every ad set
+  of a campaign shares are the campaign's `geo`; an ad set keeps its
+  own `countries` only where they differ, as on Reddit.
+- Languages are locales by their numbers, the ad set's `locales`: a
+  campaign's `languages` are reported as not applied.
+- `age_min` is 18 and `age_max` 65 where they are not written: the
+  first is the reference's default, the second its most, which is
+  what an ad set given none is taken to have.
+- What the reference does not say how to take away is not taken away:
+  a budget, a bid strategy or amount, a destination, a start, and
+  Advantage+ audience (`kept`). A spend cap is, by the number the
+  reference gives for none, and an end by zero.
+- Images are uploaded as bytes when an applied ad names one the
+  account does not have, and are known by their hash, which the lock
+  keeps.
+- Removal is `DELETE`. What is archived or deleted is not read.
+- The API can check some requests without doing them
+  (`execution_options`), which is not used yet: a check is of the
+  account alone, and apply makes one change at a time.
+- Accounts are the token's `me/adaccounts`, whose page of the
+  reference does not load: the edge is taken as it is known.
+- Stats are by whole days of the account's time zone, and count no
+  conversions: the API has what people did as `actions` of many
+  kinds, and says of none that it is the conversion.
+- Not read yet: an ad set's `promoted_object` and `attribution_spec`.
 
 ### Endpoints
 

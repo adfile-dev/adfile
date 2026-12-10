@@ -5,7 +5,8 @@ shows what differs from the live accounts, and `ad apply` makes the
 accounts what the file says.
 
 It manages Google Ads Search campaigns, Reddit Ads campaigns with text
-and image ads, and OpenAI Ads campaigns with the cards ChatGPT shows.
+and image ads, OpenAI Ads campaigns with the cards ChatGPT shows, and
+Meta Ads campaigns, on Facebook and Instagram, with link ads of one image.
 [TODO.md](../TODO.md) has what it does not do. You work with it at a
 terminal, or [through an agent](#with-an-agent).
 
@@ -76,6 +77,15 @@ For OpenAI Ads, the ads ChatGPT shows, `ad connect openai` asks for an
 Advertiser API key, which you create in the settings of OpenAI's Ads
 Manager. A key is of one ad account, which `ad import openai` then
 writes as `adfile.d/openai.yaml`.
+
+For Meta Ads, `ad connect meta` asks for an access token. Make it for a
+system user, in Meta's Business settings: add the system user, assign it
+the ad account with full control, and generate a token for it, of an app
+of the business, with the permissions `ads_management` and `ads_read`.
+Such a token need not expire, and an app that manages your own ad
+account needs no review. `ad import meta` then lists the ad accounts
+the token reaches and writes the one you pick as `adfile.d/meta.yaml`;
+an ad set is a group there.
 
 Without a terminal nothing is asked: pass `--google.client-id` and set
 `ADFILE_GOOGLE_CLIENT_SECRET`, `ADFILE_GOOGLE_REFRESH_TOKEN` and, for an
@@ -174,7 +184,8 @@ Edit the configuration, then:
     ad apply
 
 It prints the same plan, asks, has Google check the changes without making
-them, and then makes all of them or none. Reddit and OpenAI offer neither:
+them, and then makes all of them or none. On Reddit, OpenAI and Meta it
+does neither:
 their changes are made one at a time, and the first that fails stops the
 rest, with the ones before it made. A plan that removes something is
 confirmed by typing a word, and not with a key.
@@ -446,11 +457,12 @@ how each is taken back; [tunnel.md](tunnel.md) has the design.
 
 | Command | What it does |
 |---|---|
-| `ad connect [google\|reddit\|openai]` | Asks for the credentials, signs in, saves them. `--plain` saves them unencrypted. |
+| `ad connect [google\|reddit\|openai\|meta]` | Asks for the credentials, signs in, saves them. `--plain` saves them unencrypted. |
 | `ad init` | Starts a project: writes an `adfile.yaml` that has the project's name, the directory's or the one `--name` gives, and says nothing else yet, and an empty `adfile.d`, here or in the directory `-C` names. Leaves one that is there as it is. |
 | `ad import google` | Writes an account as `adfile.d/google.yaml`, `adfile.lock` and `assets/`. `--customer-id` names the account, `--account` its name in the file, `--into` another file name than `google`, `--assets` the directory for images, `--overwrite` replaces that one file. `--campaign 'Launch*'` writes only the campaigns of that name or glob, and may be given several times. |
 | `ad import reddit` | The same for a Reddit Ads ad account, which `--ad-account-id` names, as `adfile.d/reddit.yaml`. |
 | `ad import openai` | The same for the OpenAI Ads ad account the API key is of, as `adfile.d/openai.yaml`. |
+| `ad import meta` | The same for a Meta Ads ad account, which `--ad-account-id` names, as `adfile.d/meta.yaml`. |
 | `ad plan` | Shows what differs. `--platform google,reddit` reads those platforms and no other. |
 | `ad apply` | Makes the changes. `--yes` does not ask; `--plan-id` applies the plan `ad plan` gave that id for, and nothing if the plan differs by now. |
 | `ad mv <kind> <old> <new>` | Tells the lock a campaign, group or ad was renamed. |

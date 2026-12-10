@@ -1,8 +1,8 @@
 ---
 name: adfile
 description: Set up and work with adfile (adfile.dev/adfile, the command
-  `ad`), which keeps ad campaigns of Google Ads, Reddit Ads and OpenAI Ads
-  as YAML files, shows what differs from the live accounts with `ad plan`
+  `ad`), which keeps ad campaigns of Google Ads, Reddit Ads, OpenAI Ads
+  and Meta Ads as YAML files, shows what differs from the live accounts with `ad plan`
   and makes it with `ad apply`. Use when a task mentions adfile, `ad plan`,
   `ad apply`, an `adfile.yaml`, or asks to manage ad campaigns as code.
   Covers installing it, connecting the accounts, importing them into a
@@ -18,14 +18,14 @@ metadata:
 adfile is one command, `ad`, and a directory of files. Campaigns are
 declared in YAML; `ad plan` prints what differs from the live accounts
 and changes nothing; `ad apply` makes the accounts what the files say.
-The platforms are Google Ads, Reddit Ads and OpenAI Ads.
+The platforms are Google Ads, Reddit Ads, OpenAI Ads and Meta Ads.
 
 Read first, and for anything this file does not state:
 
 - https://raw.githubusercontent.com/adfile-dev/adfile/main/docs/guide.md:
   the credentials, the configuration, every command.
 - `ad help` and `ad help <command>`, once it is installed.
-- `ad schema --platform google` (or `reddit`, `openai`; with no
+- `ad schema --platform google` (or `reddit`, `openai`, `meta`; with no
   platform, all of them): the JSON Schema of the configuration, which
   has every field with its type, the words it is one of and what it
   means. It needs no project and no credentials. For one value,
@@ -65,13 +65,14 @@ when it is done.
    It puts `ad` in `~/.local/bin`, which may need adding to `PATH`. Or,
    with Go: `go install adfile.dev/adfile/cmd/ad@latest`.
 
-2. **Ask which platforms**: Google Ads, Reddit Ads, OpenAI Ads.
+2. **Ask which platforms**: Google Ads, Reddit Ads, OpenAI Ads, Meta Ads.
 
 3. **Connect.** The person runs, in their own terminal:
 
        ad connect google
 
-   (or `reddit`, `openai`; with no name it goes through all of them).
+   (or `reddit`, `openai`, `meta`; with no name it goes through all of
+   them).
    It says, in numbered steps, where the platform's credentials are
    made, signs in, checks them, and saves them on this machine,
    encrypted with a passphrase the person chooses. Do not run it for

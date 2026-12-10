@@ -1,0 +1,15 @@
+{
+  "data": [
+    {
+      "hash": "h1",
+      "name": "focus.png",
+      "url": "{base}/media/h1.png"
+    },
+    {
+      "hash": "h2",
+      "name": "unused.png",
+      "url": "{base}/media/h2.png"
+    }
+  ],
+  "paging": {"cursors": {"before": "a", "after": "b"}}
+}

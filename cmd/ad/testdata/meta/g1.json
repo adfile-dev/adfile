@@ -1,0 +1,16 @@
+{
+  "id": "g1",
+  "targeting": {
+    "age_max": 65,
+    "age_min": 21,
+    "geo_locations": {
+      "countries": ["US", "GB"],
+      "location_types": ["home", "recent"]
+    },
+    "flexible_spec": [
+      {"interests": [{"id": "6003", "name": "Software"}]}
+    ],
+    "publisher_platforms": ["facebook", "instagram"],
+    "targeting_automation": {"advantage_audience": 1}
+  }
+}

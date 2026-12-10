@@ -12,6 +12,7 @@ import (
 	"slices"
 
 	"adfile.dev/adfile/internal/google"
+	"adfile.dev/adfile/internal/meta"
 	"adfile.dev/adfile/internal/openai"
 	"adfile.dev/adfile/internal/reddit"
 	"adfile.dev/adfile/internal/ui"
@@ -29,7 +30,7 @@ func (c *connectCommand) Summary() string {
 }
 
 func (c *connectCommand) Synopsis() string {
-	return "[<options>] [google|reddit|openai ...]"
+	return "[<options>] [google|reddit|openai|meta ...]"
 }
 
 func (c *connectCommand) Description() string {
@@ -74,6 +75,13 @@ func (c *connectCommand) Run(ctx context.Context, args []string) error {
 				return cfg.openai.APIKey != ""
 			},
 			run: c.openai,
+		},
+		{
+			name: meta.Name,
+			known: func() bool {
+				return cfg.meta.AccessToken != ""
+			},
+			run: c.meta,
 		},
 	}
 	for _, arg := range args {
@@ -136,8 +144,9 @@ func (c *connectCommand) Run(ctx context.Context, args []string) error {
 	if done == 0 {
 		return cli.Exitf(2,
 			"no platform to set up: pass --google.client-id or"+
-				" --reddit.client-id, set ADFILE_OPENAI_API_KEY, or run"+
-				" `ad connect` in a terminal",
+				" --reddit.client-id, set ADFILE_OPENAI_API_KEY or"+
+				" ADFILE_META_ACCESS_TOKEN, or run `ad connect` in a"+
+				" terminal",
 		)
 	}
 	how := "encrypted with your passphrase"
@@ -521,6 +530,47 @@ func (c *connectCommand) openai(ctx context.Context) (err error) {
 	}
 	fmt.Fprintln(cfg.stderr, "ok")
 	fmt.Fprintln(cfg.stderr, "  The ad account it is of:")
+	printAccounts(cfg.stderr, "    ", false, accounts)
+	fmt.Fprintln(cfg.stderr)
+	return nil
+}
+
+// meta asks for an access token of Meta's, and checks that Meta accepts
+// it by listing the ad accounts it reaches.
+func (c *connectCommand) meta(ctx context.Context) (err error) {
+	var (
+		cfg = c.config
+		m   = cfg.meta
+	)
+	fmt.Fprintln(cfg.stderr, "Meta Ads")
+	if cfg.term != nil {
+		if m.AccessToken == "" {
+			cfg.ui().Hint(
+				"It takes an access token of a system user, which you make in Meta's",
+				"Business settings, https://business.facebook.com/settings/system-users:",
+				"  1. Add a system user, and assign it the ad account, with full control.",
+				"  2. Generate a token for it, of an app of the business, with the",
+				"     permissions ads_management and ads_read.",
+			)
+		}
+		m.AccessToken, err = c.askSecret(ctx, "Access token", m.AccessToken)
+		if err != nil {
+			return err
+		}
+	}
+	if m.AccessToken == "" {
+		return cli.Exitf(2, "no access token: set ADFILE_META_ACCESS_TOKEN")
+	}
+	fmt.Fprint(cfg.stderr, "  Checking the token... ")
+	accounts, err := m.Accounts(ctx)
+	if err != nil {
+		fmt.Fprintln(cfg.stderr, "failed")
+		return &refusedError{
+			err: err,
+		}
+	}
+	fmt.Fprintln(cfg.stderr, "ok")
+	fmt.Fprintln(cfg.stderr, "  The ad accounts it reaches:")
 	printAccounts(cfg.stderr, "    ", false, accounts)
 	fmt.Fprintln(cfg.stderr)
 	return nil

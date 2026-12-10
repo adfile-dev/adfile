@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"adfile.dev/adfile/internal/google"
+	"adfile.dev/adfile/internal/meta"
 	"adfile.dev/adfile/internal/openai"
 	"adfile.dev/adfile/internal/reddit"
 	"adfile.dev/adfile/internal/term"
@@ -24,6 +25,7 @@ func main() {
 		google: new(google.Platform),
 		reddit: new(reddit.Platform),
 		openai: new(openai.Platform),
+		meta:   new(meta.Platform),
 		stdin:  os.Stdin,
 		stdout: os.Stdout,
 		stderr: os.Stderr,
@@ -55,6 +57,9 @@ func app(config *config) (*cli.Runner, cli.Command) {
 					config: config,
 				},
 				"openai": &importOpenAICommand{
+					config: config,
+				},
+				"meta": &importMetaCommand{
 					config: config,
 				},
 			},
@@ -153,6 +158,9 @@ func (c *config) definePlatformFlags(fs *flag.FlagSet) {
 	flagutil.Subset(fs, openai.Name, func(fs *flag.FlagSet) {
 		openai.DefinePlatformFlags(c.openai, fs)
 	})
+	flagutil.Subset(fs, meta.Name, func(fs *flag.FlagSet) {
+		meta.DefinePlatformFlags(c.meta, fs)
+	})
 }
 
 // isSecret reports whether a flag holds a secret. A secret is read from the
@@ -166,6 +174,7 @@ func isSecret(name string) bool {
 		"reddit.client-secret",
 		"reddit.refresh-token",
 		"openai.api-key",
+		"meta.access-token",
 		"mcp-token",
 		"passphrase":
 		return true
@@ -260,4 +269,7 @@ var flagRank = map[string]int{
 
 	"openai.api-key":  30,
 	"openai.endpoint": 31,
+
+	"meta.access-token": 40,
+	"meta.endpoint":     41,
 }

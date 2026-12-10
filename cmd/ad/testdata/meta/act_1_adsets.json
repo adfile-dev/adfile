@@ -1,0 +1,36 @@
+{
+  "data": [
+    {
+      "id": "g1",
+      "name": "Builders",
+      "status": "ACTIVE",
+      "campaign_id": "c1",
+      "billing_event": "IMPRESSIONS",
+      "optimization_goal": "LINK_CLICKS",
+      "destination_type": "WEBSITE",
+      "start_time": 1798761600,
+      "end_time": 0,
+      "targeting": {
+        "age_max": 65,
+        "age_min": 21,
+        "geo_locations": {
+          "countries": ["US", "GB"],
+          "location_types": ["home", "recent"]
+        },
+        "flexible_spec": [
+          {"interests": [{"id": "6003", "name": "Software"}]}
+        ],
+        "publisher_platforms": ["facebook", "instagram"],
+        "targeting_automation": {"advantage_audience": 1}
+      }
+    },
+    {
+      "id": "g9",
+      "name": "Old",
+      "status": "ARCHIVED",
+      "campaign_id": "c1",
+      "targeting": {}
+    }
+  ],
+  "paging": {"cursors": {"before": "a", "after": "b"}}
+}

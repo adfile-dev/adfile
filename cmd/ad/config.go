@@ -16,6 +16,7 @@ import (
 
 	"adfile.dev/adfile/internal/age"
 	"adfile.dev/adfile/internal/google"
+	"adfile.dev/adfile/internal/meta"
 	"adfile.dev/adfile/internal/openai"
 	"adfile.dev/adfile/internal/reddit"
 	"adfile.dev/adfile/internal/ui"
@@ -29,6 +30,7 @@ type config struct {
 	google *google.Platform
 	reddit *reddit.Platform
 	openai *openai.Platform
+	meta   *meta.Platform
 
 	// file is the configuration file of the project a command works in,
 	// adfile.yaml in the directory -C names or in the current one. The
@@ -121,6 +123,7 @@ func (c *config) forProfile(name string) (*config, error) {
 	n.google = new(google.Platform)
 	n.reddit = new(reddit.Platform)
 	n.openai = new(openai.Platform)
+	n.meta = new(meta.Platform)
 	n.flags = flag.NewFlagSet("", flag.ContinueOnError)
 	n.definePlatformFlags(n.flags)
 

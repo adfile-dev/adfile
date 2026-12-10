@@ -1,0 +1,31 @@
+{
+  "data": [
+    {
+      "campaign_id": "c1",
+      "campaign_name": "Launch",
+      "adset_id": "g1",
+      "adset_name": "Builders",
+      "ad_id": "a1",
+      "ad_name": "Focus",
+      "impressions": "1200",
+      "clicks": "30",
+      "spend": "12.5",
+      "date_start": "2026-10-31",
+      "date_stop": "2026-11-30"
+    },
+    {
+      "campaign_id": "c1",
+      "campaign_name": "Launch",
+      "adset_id": "g1",
+      "adset_name": "Builders",
+      "ad_id": "a2",
+      "ad_name": "Demo",
+      "impressions": "40",
+      "clicks": "1",
+      "spend": "0.4",
+      "date_start": "2026-10-31",
+      "date_stop": "2026-11-30"
+    }
+  ],
+  "paging": {"cursors": {"before": "a", "after": "b"}}
+}

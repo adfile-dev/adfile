@@ -25,6 +25,7 @@ import (
 	"adfile.dev/adfile"
 	"adfile.dev/adfile/internal/age"
 	"adfile.dev/adfile/internal/google"
+	"adfile.dev/adfile/internal/meta"
 	"adfile.dev/adfile/internal/openai"
 	"adfile.dev/adfile/internal/reddit"
 	"adfile.dev/adfile/internal/yaml"
@@ -1668,6 +1669,7 @@ func TestConnect(t *testing.T) {
 					"client-secret",
 					"n",
 					"n",
+					"n",
 					"",
 					"correct horse",
 					"correct horse!",
@@ -1701,6 +1703,8 @@ func TestConnect(t *testing.T) {
 				"Set up Reddit Ads? [Y/n]: n\n" +
 				"\n" +
 				"Set up OpenAI Ads? [Y/n]: n\n" +
+				"\n" +
+				"Set up Meta Ads? [Y/n]: n\n" +
 				"\n" +
 				"The file is encrypted with a passphrase, asked for when a command reads it.\n" +
 				"New passphrase: \n" +
@@ -1737,6 +1741,7 @@ func TestConnect(t *testing.T) {
 					"",
 					"no",
 					"no",
+					"no",
 				},
 			},
 			expStderr: "Passphrase for <config>: \n" +
@@ -1754,6 +1759,8 @@ func TestConnect(t *testing.T) {
 				"Set up Reddit Ads? [Y/n]: no\n" +
 				"\n" +
 				"Set up OpenAI Ads? [Y/n]: no\n" +
+				"\n" +
+				"Set up Meta Ads? [Y/n]: no\n" +
 				"\n" +
 				"Wrote <config>, encrypted with your passphrase.\n" +
 				nextImport + "  ad import google\n",
@@ -1867,8 +1874,9 @@ func TestConnect(t *testing.T) {
 			expStderr: "Config: <config> (new)\n" +
 				"\n" +
 				"no platform to set up: pass --google.client-id or" +
-				" --reddit.client-id, set ADFILE_OPENAI_API_KEY, or run" +
-				" `ad connect` in a terminal\n",
+				" --reddit.client-id, set ADFILE_OPENAI_API_KEY or" +
+				" ADFILE_META_ACCESS_TOKEN, or run `ad connect` in a" +
+				" terminal\n",
 			expExit: 2,
 		},
 		{
@@ -2509,6 +2517,7 @@ func run(t *testing.T, s scenario) outcome {
 		"ADFILE_REDDIT_CLIENT_SECRET",
 		"ADFILE_REDDIT_REFRESH_TOKEN",
 		"ADFILE_OPENAI_API_KEY",
+		"ADFILE_META_ACCESS_TOKEN",
 		"ADFILE_PASSPHRASE",
 	} {
 		t.Setenv(name, s.env[name])
@@ -2597,6 +2606,9 @@ func run(t *testing.T, s scenario) outcome {
 		},
 		openai: &openai.Platform{
 			Endpoint: api.URL + "/openai",
+		},
+		meta: &meta.Platform{
+			Endpoint: api.URL + "/meta",
 		},
 		stdin:  s.stdin,
 		stdout: &stdout,
@@ -2803,6 +2815,10 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if path, ok := strings.CutPrefix(r.URL.Path, "/openai/"); ok {
 		f.serveOpenAI(w, r, path)
+		return
+	}
+	if path, ok := strings.CutPrefix(r.URL.Path, "/meta/"); ok {
+		f.serveMeta(w, r, path)
 		return
 	}
 	// An image is served to anyone who has its URL, as Google serves it.

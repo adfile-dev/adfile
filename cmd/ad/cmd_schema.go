@@ -38,7 +38,7 @@ func (c *schemaCommand) DefineFlags(fs *flag.FlagSet) {
 	fs.Var(flagvars.SliceVar(&c.platforms, conv),
 		"platform",
 		"`platforms` whose blocks the schema has, and no other: google,"+
-			" reddit or openai, with commas between. Every platform,"+
+			" reddit, openai or meta, with commas between. Every platform,"+
 			" unless given",
 	)
 	fs.StringVar(&c.path,

@@ -126,6 +126,32 @@ what is not known of the platforms' APIs.
 - **No request is tried again**, and none has an idempotency key: a
   create that timed out and was made is made twice by the next apply.
 
+## Meta Ads
+
+- **Ads that show a link with one image only.** One that shows a video,
+  several links, the products of a catalog, several texts to choose
+  among or a post that is there already is said not to be imported.
+- **A changed ad leaves its old creative in the account**: a creative
+  is never changed, so the ad is given a new one.
+- **Languages are locales by their numbers**, the ad set's `locales`. A
+  campaign's `languages` are said not to be applied.
+- **Targeting by countries, age, gender, placement, device and custom
+  audience.** Regions, cities, interests and behaviours are kept as the
+  account has them and are no field; import says where it meets them.
+- **No `promoted_object`**, so an ad set that optimizes for a
+  conversion, an app or a Page cannot be made, and none of
+  `attribution_spec`.
+- **Not taken away once set**: a budget, a bid strategy or amount, a
+  destination, a start and Advantage+ audience. Moving a budget between
+  a campaign and its ad sets is by hand.
+- **No check before an apply**, though the API can check some requests:
+  changes are made one at a time, and the first that fails stops the
+  rest.
+- **No conversions in stats**, and whole days only.
+- **No sign-in**: the token is made by hand, for a system user.
+- **No request is tried again**, and the API's limits on requests are
+  not read.
+
 ## Stats
 
 - **No totals**: of a platform, of a currency, or of a campaign's groups.
@@ -160,6 +186,7 @@ Each passes its tests against a fake of the API written from the docs.
   lifetime budget, a pixel, and most of an ad group's targeting.
 - **OpenAI**: creating, uploading an image, a campaign's targeting, a
   bid, an ad's card, pausing, archiving, and stats by group and by ad.
+- **Meta**: all of it. No request has met Meta.
 - **`ad mv`**, and **`ad fix`** on a configuration of a real account that
   had anything to fix.
 
@@ -173,3 +200,12 @@ Each passes its tests against a fake of the API written from the docs.
   which the reference and the guide write in two ways; whether a list of
   ads says where an image is served; whether a change of an ad's card
   has the ad reviewed again.
+- **Meta**: whether an ad's `creative` can be set on an ad that is
+  there; that a token's ad accounts are `me/adaccounts`, whose page of
+  the reference does not load; whether a campaign's budgets are in the
+  least unit of the currency as an ad set's bid is; what `age_max` an
+  ad set given none reads back; whether an ad set's targeting is
+  replaced whole; whether the lists of ad sets and ads leave out what
+  is deleted; what an upload of an image answers, of which the
+  reference has the type and no example; how the fields of a report's
+  names are called; in which time zone a report's days are.
