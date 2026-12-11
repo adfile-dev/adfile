@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -608,7 +609,8 @@ const instructions = "adfile manages ad campaigns declared in YAML: the" +
 	" adfile.lock has the ids of what the accounts already have. To change" +
 	" a campaign, read the file it is in, edit it or write it whole, and" +
 	" call plan to see what that would do to the accounts. schema returns" +
-	" the JSON Schema of the files: every field they may have. Only" +
+	" the JSON Schema of the files: every field they may have, and" +
+	" list_assets the image files an ad may be made with. Only" +
 	" apply changes" +
 	" an account, and only where a person allowed this agent to: show" +
 	" the person the plan and have their word before calling it. Where" +
@@ -708,6 +710,24 @@ func (sv *served) server() *mcp.Server {
 			Annotations: readFiles,
 		},
 		route(sv, (*tools).listFiles),
+	)
+	mcp.AddTool(s,
+		&mcp.Tool{
+			Name:  "list_assets",
+			Title: "List assets",
+			Description: "Lists the project's assets, the image files" +
+				" that ads are made with, one JSON object per file: its" +
+				" path relative to the main configuration file, the name" +
+				" the configuration gives it under assets if it has one," +
+				" its url if one is declared, its format (png, jpeg, gif" +
+				" or webp), its width and height in pixels and its size" +
+				" in bytes. It lists the files the configuration names" +
+				" and every file in the assets directory, named or not." +
+				" It returns no image, and no tool adds a file: a person" +
+				" does.",
+			Annotations: readFiles,
+		},
+		route(sv, (*tools).listAssets),
 	)
 	mcp.AddTool(s,
 		&mcp.Tool{
@@ -921,6 +941,10 @@ type (
 	}
 
 	listFilesArguments struct {
+		projectArgument
+	}
+
+	listAssetsArguments struct {
 		projectArgument
 	}
 
@@ -1382,6 +1406,151 @@ func (t *tools) listFiles(ctx context.Context, _ *mcp.CallToolRequest, _ listFil
 		fmt.Fprintln(&b, name)
 	}
 	return result(b.String()), nil, nil
+}
+
+// assetRow is an asset as list_assets has it: a file, with what the
+// configuration says of it and what it says of itself.
+type assetRow struct {
+	// File is the file's path from where the configuration file is,
+	// with slashes, or as the configuration writes it where it is not
+	// under the project.
+	File string `json:"file"`
+
+	// Name is optional: the name the configuration gives the asset.
+	//
+	// Zero means it gives it none.
+	Name string `json:"name,omitempty"`
+	URL  string `json:"url,omitempty"`
+
+	// Format, Width and Height are optional: what an image is.
+	//
+	// Zero means the file is not an image of a kind that is known, or
+	// is not read.
+	Format string `json:"format,omitempty"`
+	Width  int    `json:"width,omitempty"`
+	Height int    `json:"height,omitempty"`
+
+	// Bytes is optional: the file's size.
+	//
+	// Zero means the file is not read.
+	Bytes int64 `json:"bytes,omitempty"`
+}
+
+// noAssets is what list_assets says of a project that has none.
+const noAssets = "There are no assets: the configuration names none, and" +
+	" no file is in the assets directory."
+
+func (t *tools) listAssets(ctx context.Context, _ *mcp.CallToolRequest, _ listAssetsArguments) (*mcp.CallToolResult, any, error) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+
+	dir := filepath.Dir(t.file)
+	// read fills a row with what the file under the project says of
+	// itself. What is at the name is to be a file: a link would be
+	// followed to wherever it leads.
+	read := func(row *assetRow) {
+		file := filepath.Join(dir, filepath.FromSlash(row.File))
+		stat, err := os.Lstat(file)
+		if err != nil || !stat.Mode().IsRegular() {
+			return
+		}
+		row.Bytes = stat.Size()
+		info, ok, err := readImageInfo(file)
+		if err != nil || !ok {
+			return
+		}
+		row.Format = info.Format
+		row.Width = info.Width
+		row.Height = info.Height
+	}
+
+	// The names are the configuration's, which may not read as one
+	// while it is being written: the files are listed all the same.
+	var (
+		rows  []assetRow
+		named = make(map[string]bool)
+	)
+	_, schemas := t.config.platforms()
+	p, readErr := readProject(t.file, schemas)
+	if readErr == nil {
+		for name, a := range p.config.Assets {
+			row := assetRow{
+				File: a.File,
+				Name: name,
+				URL:  a.URL,
+			}
+			// A file that is not under the project is not the
+			// project's to look in.
+			if filepath.IsLocal(filepath.FromSlash(a.File)) {
+				row.File = filepath.ToSlash(filepath.Clean(filepath.FromSlash(a.File)))
+				named[row.File] = true
+				read(&row)
+			}
+			rows = append(rows, row)
+		}
+	}
+	err := filepath.WalkDir(assetsDir(t.file), func(file string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		if strings.HasPrefix(d.Name(), ".") {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		name, err := filepath.Rel(dir, file)
+		if err != nil {
+			return err
+		}
+		row := assetRow{
+			File: filepath.ToSlash(name),
+		}
+		if named[row.File] {
+			return nil
+		}
+		read(&row)
+		rows = append(rows, row)
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	slices.SortFunc(rows, func(a, b assetRow) int {
+		return cmp.Or(
+			strings.Compare(a.File, b.File),
+			strings.Compare(a.Name, b.Name),
+		)
+	})
+
+	var b strings.Builder
+	for _, row := range rows {
+		line, err := json.Marshal(row)
+		if err != nil {
+			return nil, nil, err
+		}
+		b.Write(line)
+		b.WriteByte('\n')
+	}
+	texts := []string{
+		b.String(),
+	}
+	if len(rows) == 0 {
+		texts[0] = noAssets
+	}
+	if readErr != nil {
+		texts = append(texts,
+			"The configuration cannot be read, so the names it gives"+
+				" assets are not listed: "+readErr.Error(),
+		)
+	}
+	return result(texts...), nil, nil
 }
 
 // maxRevisions is the most revisions listed at once, and defaultRevisions

@@ -96,6 +96,43 @@ func TestMCP(t *testing.T) {
 			},
 		},
 		{
+			// Every project of the tests has two files in its assets
+			// directory that are images by their names alone.
+			name: "list the assets",
+			project: map[string]string{
+				"adfile.yaml": named +
+					"assets:\n" +
+					"  card:\n" +
+					"    file: assets/card.png\n" +
+					"    url: https://example.com/card.png\n",
+				"assets/card.png":       pngImage,
+				"assets/new/extra.webp": webpAlpha,
+				"assets/notes.txt":      "notes",
+				"assets/.hidden":        pngImage,
+			},
+			tool:      "list_assets",
+			arguments: `{}`,
+			exp: []string{
+				`{"file":"assets/card.png","name":"card","url":"https://example.com/card.png","format":"png","width":3,"height":2,"bytes":78}` + "\n" +
+					`{"file":"assets/hero.png","bytes":64}` + "\n" +
+					`{"file":"assets/logo.jpg","bytes":58}` + "\n" +
+					`{"file":"assets/new/extra.webp","format":"webp","width":300,"height":200,"bytes":30}` + "\n" +
+					`{"file":"assets/notes.txt","bytes":5}` + "\n",
+			},
+		},
+		{
+			name: "list the assets of a project that has none",
+			project: map[string]string{
+				"adfile.yaml": named,
+			},
+			tool:      "list_assets",
+			arguments: `{}`,
+			exp: []string{
+				"There are no assets: the configuration names none, and" +
+					" no file is in the assets directory.",
+			},
+		},
+		{
 			name: "read a file",
 			project: map[string]string{
 				"adfile.yaml": config,
@@ -1231,6 +1268,7 @@ func TestMCPTools(t *testing.T) {
 		"apply",
 		"edit_file",
 		"list_accounts",
+		"list_assets",
 		"list_files",
 		"list_projects",
 		"list_revisions",

@@ -188,7 +188,7 @@ func TestTunnelServeProjects(t *testing.T) {
 			grant:     "g2",
 			list:      true,
 			expStatus: http.StatusOK,
-			exp: "apply edit_file list_accounts list_files list_projects" +
+			exp: "apply edit_file list_accounts list_assets list_files list_projects" +
 				" list_revisions plan read_file schema stats write_file",
 		},
 		{
@@ -230,7 +230,7 @@ func TestTunnelServeProjects(t *testing.T) {
 			protocol:  "2025-11-25",
 			message:   `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
 			expStatus: http.StatusOK,
-			exp: "apply edit_file list_accounts list_files list_projects" +
+			exp: "apply edit_file list_accounts list_assets list_files list_projects" +
 				" list_revisions plan read_file schema stats write_file",
 		},
 		{

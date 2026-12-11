@@ -191,6 +191,12 @@ func dropInDir(file string) string {
 	return strings.TrimSuffix(file, filepath.Ext(file)) + ".d"
 }
 
+// assetsDir is the directory a project's assets are in unless the
+// configuration names a file elsewhere: beside the configuration file.
+func assetsDir(file string) string {
+	return filepath.Join(filepath.Dir(file), "assets")
+}
+
 // configFiles returns the files a configuration is read from: file, where
 // it is there, and then the YAML files of its drop-in directory, by name.
 func configFiles(file string) (files []string, err error) {

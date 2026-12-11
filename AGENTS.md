@@ -586,6 +586,15 @@ Protocol, on standard input and output, or over HTTP with `--listen`.
   `edit_file` replaces pieces of one, each a text that is in the file
   once, makes all of its edits or none (`findOnce`), and says the lines
   it changed.
+- `list_assets` says what images there are, as an agent can open none:
+  each file the configuration names under `assets` and each file in
+  the project's `assets` directory, named or not, with its name there,
+  its format, its size in pixels and in bytes (`assetRow`). What an
+  image is comes from the head of its file (`readImageInfo`). A file
+  the configuration names outside the project is listed and not looked
+  in. Where the configuration does not read, the files are listed with
+  no names and the error is said. No tool returns an image or adds
+  one.
 - Tools that only read run together; one that writes a file runs alone.
 - The past is the domain's `History`, which says nothing of git: an id
   is opaque, and only the project's files are named. `list_revisions`
