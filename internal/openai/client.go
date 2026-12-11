@@ -13,6 +13,7 @@ import (
 	"maps"
 	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"net/url"
 	"strings"
 )
@@ -214,7 +215,12 @@ func (p *Platform) upload(ctx context.Context, filename string, data []byte) (id
 		body bytes.Buffer
 		form = multipart.NewWriter(&body)
 	)
-	part, err := form.CreateFormFile("file", filename)
+	// The file says what kind of image it is: the API takes none that
+	// does not, and names the kinds it takes.
+	header := textproto.MIMEHeader{}
+	header.Set("Content-Disposition", multipart.FileContentDisposition("file", filename))
+	header.Set("Content-Type", http.DetectContentType(data))
+	part, err := form.CreatePart(header)
 	if err != nil {
 		return "", err
 	}

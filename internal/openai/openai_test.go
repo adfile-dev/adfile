@@ -306,7 +306,7 @@ func TestApply(t *testing.T) {
 				},
 			},
 			exp: []string{
-				`POST /v1/upload file=hero.png 16`,
+				`POST /v1/upload file=hero.png image/png 16`,
 				`POST /v1/ads/ad_1 {"creative":{"body":"A simple message queue.","file_id":"file_new1","target_url":"https://example.com/?ref=1` + "\\u0026" + `utm_source=chatgpt","title":"Keep your focus","type":"chat_card"},"name":"Focus 2"}`,
 			},
 			expAssets: map[string]string{
@@ -768,7 +768,10 @@ func fake(t *testing.T, answers map[string]string) (p *Platform, sent *[]string)
 				return
 			}
 			data, _ := io.ReadAll(file)
-			*sent = append(*sent, fmt.Sprintf("%s file=%s %d", key, header.Filename, len(data)))
+			*sent = append(*sent, fmt.Sprintf(
+				"%s file=%s %s %d",
+				key, header.Filename, header.Header.Get("Content-Type"), len(data),
+			))
 			made++
 			fmt.Fprintf(w, `{"file_id": "file_new%d"}`, made)
 			return
