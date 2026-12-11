@@ -257,11 +257,14 @@ func (r *configReader) met(condition, dir string) bool {
 	}
 	switch kind {
 	case "gitdir", "gitdir/i":
-		pattern, ok = r.expand(pattern)
-		if !ok {
-			return false
+		// The slash a pattern ends with says what it matches, so it is
+		// kept, which joining paths would not.
+		if rest, tilde := strings.CutPrefix(pattern, "~/"); tilde {
+			if r.home == "" {
+				return false
+			}
+			pattern = strings.TrimSuffix(filepath.ToSlash(r.home), "/") + "/" + rest
 		}
-		pattern = filepath.ToSlash(pattern)
 		if rest, beside := strings.CutPrefix(pattern, "./"); beside {
 			pattern = filepath.ToSlash(dir) + "/" + rest
 		} else if !strings.HasPrefix(pattern, "/") && !filepath.IsAbs(pattern) {

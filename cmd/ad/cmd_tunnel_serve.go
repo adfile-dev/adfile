@@ -33,6 +33,17 @@ type tunnelServeCommand struct {
 	pairCode string
 }
 
+// tunnelServeSaid is what serve tells a person once the relay passes
+// requests on.
+type tunnelServeSaid struct {
+	// Address is where an agent reaches what is served.
+	Address string
+
+	// Dirs are the directories of the projects that are served, each
+	// whole.
+	Dirs []string
+}
+
 func (c *tunnelServeCommand) Summary() string {
 	return "Serve agents elsewhere through a relay"
 }
@@ -164,6 +175,10 @@ func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
 		t.agent = served.agent
 	}
 	log := served.log
+	dirs, err := served.dirs()
+	if err != nil {
+		return err
+	}
 	client := &tunnel.Client{
 		Key:  key,
 		Host: addr.host,
@@ -198,7 +213,9 @@ func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
 	defer stop()
 	client.Ready = func() {
 		delay = minDelay
-		log.LogAttrs(ctx, slog.LevelInfo, "connected",
+		// What a person is told the first time is before the log, which
+		// goes on below it.
+		defer log.LogAttrs(ctx, slog.LevelInfo, "connected",
 			slog.String("relay", addr.host),
 		)
 		if connected {
@@ -217,12 +234,18 @@ func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
 		if pairing {
 			return
 		}
-		fmt.Fprintf(cfg.stderr,
-			"Serving %s at %s.\n"+
-				"To pair an agent, add that address as a connector in it, and run"+
-				" `ad tunnel pair --code <code>` with the code it shows.\n",
-			served.names(), connector,
-		)
+		err := render(cfg.stderr, renderRequest{
+			Name: "cmd_tunnel_serve_serving.txt",
+			Data: tunnelServeSaid{
+				Address: connector,
+				Dirs:    dirs,
+			},
+		})
+		if err != nil {
+			log.LogAttrs(ctx, slog.LevelError, "serving not said",
+				slog.String("error", err.Error()),
+			)
+		}
 	}
 	for {
 		conn, err := ws.Dial(ctx, addr.ws)

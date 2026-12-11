@@ -403,6 +403,8 @@ func TestTunnelServeProjects(t *testing.T) {
 					return
 				}
 			}()
+			// dir is the directory the command works in.
+			var dir string
 			out := run(t, scenario{
 				args: []string{
 					"tunnel", "serve", "--log-level", "off", "--relay", srv.URL, "--projects", "one,two",
@@ -414,6 +416,7 @@ func TestTunnelServeProjects(t *testing.T) {
 					"two/adfile.d/more.yaml": "# more\n",
 				},
 				setup: func(cwd string) {
+					dir = cwd
 					writeGrants(t, filepath.Join(cwd, "one"), one)
 					writeGrants(t, filepath.Join(cwd, "two"), two)
 				},
@@ -421,9 +424,13 @@ func TestTunnelServeProjects(t *testing.T) {
 				pairings:   pairings,
 				noTerminal: true,
 			})
-			exp := "Serving \"one\", \"two\" at http://<relay>" + relay.EndpointPath(endpoint) + ".\n" +
-				"To pair an agent, add that address as a connector in it, and run" +
-				" `ad tunnel pair --code <code>` with the code it shows.\n"
+			exp := "\nServing tunnel at http://<relay>" + relay.EndpointPath(endpoint) + ":\n" +
+				" - " + filepath.Join(dir, "one") + "\n" +
+				" - " + filepath.Join(dir, "two") + "\n" +
+				"\n" +
+				"To pair an agent, add that address as a connector in it, and run\n" +
+				"`ad tunnel pair --code <code>` with the code it shows.\n" +
+				"\n"
 			if act := strings.ReplaceAll(out.stderr, addr, "<relay>"); act != exp {
 				t.Errorf("stderr: %q; want %q", act, exp)
 			}

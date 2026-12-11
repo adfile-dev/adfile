@@ -252,13 +252,18 @@ func newServed(ctx context.Context, cfg *config, files []string, log *slog.Logge
 	return sv, nil
 }
 
-// names returns the names of the projects, as a person is told them.
-func (sv *served) names() string {
-	names := make([]string, len(sv.projects))
+// dirs returns the directories of the projects, each whole, as a person
+// is told what is served.
+func (sv *served) dirs() ([]string, error) {
+	dirs := make([]string, len(sv.projects))
 	for i, t := range sv.projects {
-		names[i] = strconv.Quote(t.name)
+		dir, err := filepath.Abs(filepath.Dir(t.file))
+		if err != nil {
+			return nil, err
+		}
+		dirs[i] = dir
 	}
-	return strings.Join(names, ", ")
+	return dirs, nil
 }
 
 // allowed returns the projects the agent of a request was let in to.

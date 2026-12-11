@@ -1,0 +1,7 @@
+
+Serving tunnel at {{green .Address}}:
+{{range .Dirs}} - {{.}}
+{{end}}
+To pair an agent, add that address as a connector in it, and run
+`ad tunnel pair --code <code>` with the code it shows.
+

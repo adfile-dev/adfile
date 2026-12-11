@@ -755,6 +755,98 @@ func TestSaveIdentity(t *testing.T) {
 	}
 }
 
+// TestIncludeCondition holds which conditions of an includeIf section
+// are met, as git-config(1) has them, for a repository in the home
+// directory, on a branch, read from a file of the home directory.
+func TestIncludeCondition(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		condition string
+		exp       bool
+	}{
+		{
+			name:      "a directory of the home directory and all in it",
+			condition: "gitdir:~/src/work/",
+			exp:       true,
+		},
+		{
+			name:      "another directory of the home directory",
+			condition: "gitdir:~/src/own/",
+		},
+		{
+			name:      "the .git directory itself",
+			condition: "gitdir:~/src/work/project/.git",
+			exp:       true,
+		},
+		{
+			name:      "a directory with no slash after it is no .git directory",
+			condition: "gitdir:~/src/work",
+		},
+		{
+			name:      "a whole path",
+			condition: "gitdir:/home/carol/src/work/",
+			exp:       true,
+		},
+		{
+			name:      "a path from the file that has the condition",
+			condition: "gitdir:./src/",
+			exp:       true,
+		},
+		{
+			name:      "a path from anywhere",
+			condition: "gitdir:work/project/.git",
+			exp:       true,
+		},
+		{
+			name:      "wildcards",
+			condition: "gitdir:~/*/w?rk/**/.git",
+			exp:       true,
+		},
+		{
+			name:      "a wildcard is of one directory",
+			condition: "gitdir:~/*/.git",
+		},
+		{
+			name:      "another case",
+			condition: "gitdir:~/SRC/Work/",
+		},
+		{
+			name:      "another case where case is not told",
+			condition: "gitdir/i:~/SRC/Work/",
+			exp:       true,
+		},
+		{
+			name:      "the branch",
+			condition: "onbranch:feature/login",
+			exp:       true,
+		},
+		{
+			name:      "the branches under a name",
+			condition: "onbranch:feature/",
+			exp:       true,
+		},
+		{
+			name:      "another branch",
+			condition: "onbranch:main",
+		},
+		{
+			name:      "a condition that is not known",
+			condition: "hasconfig:remote.*.url:https://example.com/**",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			r := &configReader{
+				gitDirs: []string{"/home/carol/src/work/project/.git"},
+				branch:  "feature/login",
+				home:    "/home/carol",
+			}
+			if act := r.met(test.condition, "/home/carol"); act != test.exp {
+				t.Errorf("met: %t; want %t", act, test.exp)
+			}
+		})
+	}
+}
+
 // fixture is a repository with a project in it and three commits: the
 // first and the third change the project's files, the second a file
 // that is none of them.
