@@ -469,6 +469,26 @@ func TestPlan(t *testing.T) {
 			expStdout: "No changes: the accounts are as adfile.yaml says.\n",
 		},
 		{
+			// The account has a budget and a tracking template, which
+			// the file says nothing of but that they are the platform's.
+			name: "what is left to the platform is what the account has",
+			scenario: scenario{
+				args: []string{
+					"plan",
+				},
+				project: map[string]string{
+					"adfile.yaml": strings.NewReplacer(
+						"      budget: 100/day\n",
+						"      budget: !platform\n",
+						"      tracking_template: https://track.example.com/?url={lpurl}\n",
+						"      tracking_template: !platform\n",
+					).Replace(config),
+					"adfile.lock": lock,
+				},
+			},
+			expStdout: "No changes: the accounts are as adfile.yaml says.\n",
+		},
+		{
 			name: "what is paused in the account and written as running",
 			scenario: scenario{
 				args: []string{

@@ -125,6 +125,11 @@ func (c Change) Shared() bool {
 func (c Change) Writable() (w Change, ok bool) {
 	switch c.Action {
 	case ActionCreate:
+		// What is left to the platform is not said to it, whatever
+		// object of the block it is in.
+		if hasUnmanaged(c.Block) {
+			c.Block = managed(c.Block)
+		}
 		for _, f := range c.Schema.readOnly(c.Block) {
 			if _, has := c.Block[f]; !has {
 				continue
@@ -143,9 +148,15 @@ func (c Change) Writable() (w Change, ok bool) {
 		w = c
 		w.Fields = nil
 		for _, f := range c.Fields {
-			if !f.ReadOnly {
-				w.Fields = append(w.Fields, f)
+			if f.ReadOnly {
+				continue
 			}
+			// An object that is set whole is set without what of it
+			// is left to the platform.
+			if obj, isObject := f.To.(map[string]any); isObject {
+				f.To = managed(obj)
+			}
+			w.Fields = append(w.Fields, f)
 		}
 		return w, len(w.Fields) > 0
 	}
@@ -381,7 +392,7 @@ func Same(s *Schema, desired, live Block) bool {
 	for i := range s.Fields {
 		f := &s.Fields[i]
 		d, has := desired[f.Name]
-		if !has || f.Computed {
+		if !has || f.Computed || isUnmanaged(d) {
 			continue
 		}
 		dObj, _ := d.(map[string]any)
@@ -482,6 +493,10 @@ func diffBlocks(fields []FieldChange, prefix string, s *Schema, desired, live Bl
 		// What is not written is the field's default, or not set where
 		// it has none: nil, which is the same as a value that is zero.
 		d, has := desired[f.Name]
+		// What is left to the platform is what the platform has.
+		if isUnmanaged(d) {
+			continue
+		}
 		if !has || d == nil {
 			d, has = f.Default, false
 		}
@@ -500,6 +515,11 @@ func diffBlocks(fields []FieldChange, prefix string, s *Schema, desired, live Bl
 			lObj, _ := l.(map[string]any)
 			fields = diffBlocks(fields, name+".", &f.Schema, dObj, lObj)
 			continue
+		}
+		// An object the platform has none of is set whole, less what
+		// of it is left to the platform.
+		if obj, isObject := d.(map[string]any); isObject {
+			d = managed(obj)
 		}
 		if f.Schema.Equal(d, l) {
 			continue
@@ -553,6 +573,11 @@ func anys[T ~string](list []T) []any {
 // is absent is the same as the zero one: a false, an empty list. Decimals
 // are compared as numbers, and lists in whatever order their elements are.
 func (s *Schema) Equal(a, b any) bool {
+	// A field left to the platform is the same as another that is, and
+	// as no value.
+	if isUnmanaged(a) || isUnmanaged(b) {
+		return isUnmanaged(a) && isUnmanaged(b)
+	}
 	switch s.Type {
 	case TypeEnum:
 		// The same when they are the same one of the things they may be,

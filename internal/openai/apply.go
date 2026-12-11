@@ -74,6 +74,12 @@ func createProblems(c adfile.Change) (problems []string) {
 		if c.URL == "" {
 			problems = append(problems, "an ad is not created without a url")
 		}
+		// The spec does not call the image required, and the API makes
+		// no card without one: "creative.file_id is required". An ad
+		// that leaves its image to the platform has none here.
+		if text(c.Block["image"]) == "" {
+			problems = append(problems, "an ad is not created without an image")
+		}
 	}
 	return problems
 }

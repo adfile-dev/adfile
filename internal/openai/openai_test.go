@@ -624,6 +624,35 @@ func TestNarrow(t *testing.T) {
 				"an ad group is not created without bid.event: impression or click",
 			},
 		},
+		{
+			name: "an ad with no image",
+			change: adfile.Change{
+				Action: adfile.ActionCreate,
+				Kind:   adfile.KindAd,
+				URL:    "https://example.com",
+				Block: adfile.Block{
+					"title": "Ship faster",
+					"body":  "Plan before you apply.",
+				},
+			},
+			expLeft: []string{
+				"an ad is not created without an image",
+			},
+		},
+		{
+			name: "an ad with an image",
+			change: adfile.Change{
+				Action: adfile.ActionCreate,
+				Kind:   adfile.KindAd,
+				URL:    "https://example.com",
+				Block: adfile.Block{
+					"title": "Ship faster",
+					"body":  "Plan before you apply.",
+					"image": "card@1a2b",
+				},
+			},
+			expOK: true,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, ok, left := new(Platform).Narrow(test.change)

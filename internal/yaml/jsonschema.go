@@ -37,7 +37,10 @@ const (
 // are under $defs, as "google.campaign".
 //
 // It is stricter than Decode in one thing: Decode reads any scalar as a
-// text where a text goes, as 2024, and the schema has it a string.
+// text where a text goes, as 2024, and the schema has it a string. And
+// it has no word for a field left to the platform
+// ([adfile.UnmanagedTag]), which is a tag of YAML's: its description
+// says so.
 func JSONSchema(schemas map[string]adfile.PlatformSchema) *jsonschema.Schema {
 	b := builder{
 		platforms: slices.Sorted(maps.Keys(schemas)),
@@ -226,7 +229,12 @@ func JSONSchema(schemas map[string]adfile.PlatformSchema) *jsonschema.Schema {
 		" written is its default, where it has one, and is otherwise" +
 		" not set: every field is compared, and what the account has" +
 		" of one that is not set is taken away. In a link's with, null" +
-		" unsets what the group has."
+		" unsets what the group has. A field of a platform's block," +
+		" or of an object in one, may be written " + adfile.UnmanagedTag +
+		" in place of its value, a YAML tag with nothing after it," +
+		" which this schema has no word for: the field is then left" +
+		" to the platform, neither compared nor set, and a required" +
+		" one is written so. Nothing in a list is."
 	name := text("The project's name. It is required in adfile.yaml and" +
 		" is written in no other file.")
 	name.MinLength = new(1)

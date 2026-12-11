@@ -220,8 +220,10 @@ func (p *Platform) importGroup(ctx context.Context, req adfile.ImportRequest, c 
 						served = whole.Creative.ImageURL
 					}
 					if served == nil || *served == "" {
+						// The ad has an image that cannot be had here:
+						// it is left to the platform.
 						skipped = append(skipped, place+": its image, which is served nowhere")
-						delete(block, "image")
+						block["image"] = adfile.Unmanaged{}
 					} else {
 						images[id] = *served
 						res.Assets = append(res.Assets, adfile.ImportedAsset{

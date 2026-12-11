@@ -337,6 +337,13 @@ func value(s *adfile.Schema, v any) *yaml.Node {
 	if v == nil {
 		return plainNode("null")
 	}
+	// What is left to the platform is the tag, with no value.
+	if _, left := v.(adfile.Unmanaged); left {
+		return &yaml.Node{
+			Kind: yaml.ScalarNode,
+			Tag:  adfile.UnmanagedTag,
+		}
+	}
 	// A value of an enum is written as the variant it is; an object that
 	// overrides another and does not say which it is, as any of them.
 	if s.Type == adfile.TypeEnum {

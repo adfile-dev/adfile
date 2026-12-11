@@ -623,7 +623,10 @@ func fieldLines(lines []string, prefix string, s *adfile.Schema, obj map[string]
 			first = len(lines)
 			line  = written(&f.Schema, v)
 		)
+		_, left := v.(adfile.Unmanaged)
 		switch {
+		case left:
+			lines = append(lines, name+": "+line)
 		case f.Schema.Type == adfile.TypeObject:
 			inner, _ := v.(map[string]any)
 			lines = fieldLines(lines, name+".", &f.Schema, inner, create)
@@ -691,6 +694,10 @@ func written(s *adfile.Schema, v any) string {
 	// What is not set is written as the configuration writes it.
 	if v == nil {
 		return "null"
+	}
+	// So is what is left to the platform.
+	if _, left := v.(adfile.Unmanaged); left {
+		return adfile.UnmanagedTag
 	}
 	s = variantOf(s, v)
 	// An object that has its short field alone is written as that field.

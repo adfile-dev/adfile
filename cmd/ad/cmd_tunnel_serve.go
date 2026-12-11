@@ -222,6 +222,8 @@ func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
 			return
 		}
 		connected = true
+		// What is to be warned of is under what a person is told too.
+		defer served.warnRevisions(ctx)
 		if p := pending; p != nil {
 			// answer drops the grant itself where the relay did not
 			// take it.

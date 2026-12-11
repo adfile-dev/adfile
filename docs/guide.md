@@ -363,6 +363,12 @@ lowered or the limit is raised.
 - **`null` is "not set", written out.** It is the same as leaving the
   field out, and is of use in a link's `with`, to drop for one campaign
   what the group sets: `with: { google: { cpc: null } }`.
+- **`!platform` leaves one field to the platform.** Written in place of
+  a value, as `start_time: !platform`, it says that the field is not
+  the file's: adfile neither compares it nor sets it, so the account
+  keeps what it has, and a new object gets what the platform gives one
+  that was told nothing. It is for a field the platform fills in or
+  that you manage in its UI. It is not for anything inside a list.
 - **Objects are found by the lock file, never by name.** Commit
   `adfile.lock` with the configuration. If it is lost, import again.
 - **What is created runs**, unless the file says `paused: true`. The plan

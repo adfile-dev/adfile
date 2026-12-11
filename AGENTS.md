@@ -350,7 +350,21 @@ And:
   cannot be set is not shown as differing from what nobody wrote.
 - A campaign's `geo` and `languages` are the core's, and their default
   is none on every platform (Defaults).
-- Leaving a field to the platform, by a mark on the field, is not built.
+- A field is left to the platform by writing `!platform` in place of
+  its value, a tag with nothing after it (`adfile.Unmanaged`,
+  `adfile.UnmanagedTag`): `start_time: !platform`. It is the one field
+  that is not the configuration's in an object that is. It is never
+  compared, never sent and never in a change: the core takes it out of
+  what a platform is given (`Change.Writable`, `managed`), so a
+  platform's package knows nothing of it, and an object is made
+  without it, as one that was told nothing. It is written, so a
+  `Required` field that is left is there. It is of a field of a block
+  or of an object in one, a link's `with` too, and of nothing in a
+  list, which is compared and set whole. `ad pull` and `ad fix` leave
+  it as it is. Import writes it where an account has what cannot be
+  written here, as an image that is served nowhere. No field is left
+  unless it is written so: one that is not written is still taken
+  away.
 
 A renamed object is, to the lock, one object gone and another to make. The
 plan hints at this where a created object says all that a removed one did;
@@ -529,9 +543,11 @@ file and no settings and reaches no platform, and takes `--platform` as
   error of usage that lists the fields there are.
 - `--compact` has jq's letter, `-c`, here and wherever JSON is printed.
 - It takes what `Decode` takes and no other, which `TestDecode` holds
-  of each of its cases. It is stricter in two things: a text written
-  as a number, which it wants quoted, and `null`, which it takes only
-  in a `with`, where it means something.
+  of each of its cases. It is stricter in three things: a text written
+  as a number, which it wants quoted, `null`, which it takes only
+  in a `with`, where it means something, and `!platform`, a tag of
+  YAML's that JSON Schema has no word for, which its description
+  says.
 
 **`ad mcp`** serves an agent on this machine over the Model Context
 Protocol, on standard input and output, or over HTTP with `--listen`.
@@ -832,6 +848,11 @@ Docs: `https://developers.openai.com/ads/llms-full.txt`
   key is kept: an object that was removed and is written again as it
   was may be answered with the one that is archived, which is not
   known until the API is seen to do it.
+- An ad's `image` is `Required`: the spec does not call a card's
+  `file_id` required, and the API makes no card without it. An ad
+  whose image the API serves nowhere is imported with `image:
+  !platform`, and one that is to be made with none, as one that leaves
+  it to the platform, is not made (`Narrow`).
 - A campaign's budget and an ad group's bid are `Required`, as the spec
   has them of one that is made. A description and the times that are
   not set are sent as null, which the spec takes.

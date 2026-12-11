@@ -130,7 +130,8 @@ var (
 						Schema:   stringSchema("The card's text: 100 characters at most."),
 					},
 					{
-						Name: "image",
+						Name:     "image",
+						Required: true,
 						Schema: adfile.Schema{
 							Type:        adfile.TypeAsset,
 							Description: "The card's image: 640 by 640 pixels at least.",

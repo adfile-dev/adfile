@@ -27,7 +27,51 @@ func TestDecode(t *testing.T) {
 		// nothing, which the schema of a file, which is stricter in it,
 		// takes only where an override unsets a field.
 		unset bool
+
+		// left says that the file leaves a field to the platform, which
+		// the schema of a file has no word for.
+		left bool
 	}{
+		{
+			name: "a field left to the platform is written, and has no value",
+			left: true,
+			yaml: "campaigns:\n" +
+				"  launch:\n" +
+				"    test:\n" +
+				"      budget: !platform\n" +
+				"      cpc: !platform\n",
+			exp: adfile.Config{
+				Campaigns: map[string]adfile.Campaign{
+					"launch": {
+						Platforms: map[string]adfile.Block{
+							"test": {
+								"budget": adfile.Unmanaged{},
+								"cpc":    adfile.Unmanaged{},
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "a field left to the platform with a value after the tag",
+			yaml: "campaigns:\n" +
+				"  launch:\n" +
+				"    test:\n" +
+				"      budget: 100/day\n" +
+				"      cpc: !platform 2.50\n",
+			expErr: "line 5: campaigns.launch.test.cpc: !platform has no value after it",
+		},
+		{
+			name: "nothing in a list is left to the platform",
+			yaml: "groups:\n" +
+				"  devs:\n" +
+				"    test:\n" +
+				"      keywords:\n" +
+				"      - text: ci cd\n" +
+				"        limit: !platform\n",
+			expErr: "line 6: groups.devs.test.keywords[0].limit: nothing in a list is left to the platform",
+		},
 		{
 			name:  "a field written null is not set",
 			unset: true,
@@ -525,7 +569,7 @@ ads:
 			}
 			// The schema of a file takes what is read and no other.
 			valid := validates(t, JSONSchema(testSchemas), test.yaml)
-			if exp := test.expErr == "" && !test.unquoted && !test.unset; valid != exp {
+			if exp := test.expErr == "" && !test.unquoted && !test.unset && !test.left; valid != exp {
 				t.Errorf("the schema takes it: %t; want %t", valid, exp)
 			}
 			if test.expErr != "" {

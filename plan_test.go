@@ -170,6 +170,55 @@ func TestDiffFields(t *testing.T) {
 			},
 		},
 		{
+			name: "what is left to the platform is not compared",
+			desired: Block{
+				"cap":    Unmanaged{},
+				"places": Unmanaged{},
+			},
+			live: Block{
+				"cap":    "5",
+				"places": []any{"feed"},
+			},
+		},
+		{
+			name: "nor is a field of an object, where the rest of it is",
+			desired: Block{
+				"bid": map[string]any{
+					"amount": "3",
+					"limit":  Unmanaged{},
+				},
+			},
+			live: Block{
+				"bid": map[string]any{
+					"amount": "2",
+					"limit":  "9",
+				},
+			},
+			exp: []string{
+				"bid.amount: 2 → 3",
+			},
+		},
+		{
+			name: "an object the platform has none of is set without what is left to it",
+			desired: Block{
+				"bid": map[string]any{
+					"amount": "3",
+					"limit":  Unmanaged{},
+				},
+			},
+			exp: []string{
+				"bid: <nil> → map[amount:3]",
+			},
+		},
+		{
+			name: "and is not set where all of it is left",
+			desired: Block{
+				"bid": map[string]any{
+					"limit": Unmanaged{},
+				},
+			},
+		},
+		{
 			name: "what cannot be set and is written is compared",
 			desired: Block{
 				"status": "paused",
@@ -218,6 +267,80 @@ func TestDiffFields(t *testing.T) {
 			if !cmp.Equal(test.exp, act) {
 				t.Errorf(
 					"fields: %s",
+					cmp.Diff(test.exp, act),
+				)
+			}
+		})
+	}
+}
+
+// TestWritableUnmanaged holds that a platform is given nothing of what
+// is left to it: an object is made, and one is set whole, without the
+// fields that are, those of the objects in it too.
+func TestWritableUnmanaged(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		change Change
+		exp    Change
+	}{
+		{
+			name: "an object to make",
+			change: Change{
+				Action: ActionCreate,
+				Block: Block{
+					"name":  "launch",
+					"start": Unmanaged{},
+					"bid": map[string]any{
+						"amount": "3",
+						"limit":  Unmanaged{},
+					},
+				},
+			},
+			exp: Change{
+				Action: ActionCreate,
+				Block: Block{
+					"name": "launch",
+					"bid": map[string]any{
+						"amount": "3",
+					},
+				},
+			},
+		},
+		{
+			name: "an object that is set whole",
+			change: Change{
+				Action: ActionUpdate,
+				Fields: []FieldChange{
+					{
+						Name: "bid",
+						To: map[string]any{
+							"amount": "3",
+							"limit":  Unmanaged{},
+						},
+					},
+				},
+			},
+			exp: Change{
+				Action: ActionUpdate,
+				Fields: []FieldChange{
+					{
+						Name: "bid",
+						To: map[string]any{
+							"amount": "3",
+						},
+					},
+				},
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			act, ok := test.change.Writable()
+			if !ok {
+				t.Errorf("ok: %t; want %t", ok, true)
+			}
+			if !cmp.Equal(test.exp, act) {
+				t.Errorf(
+					"change: %s",
 					cmp.Diff(test.exp, act),
 				)
 			}

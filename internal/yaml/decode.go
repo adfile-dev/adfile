@@ -217,6 +217,9 @@ func blank(data []byte) bool {
 
 type decoder struct {
 	schemas map[string]adfile.PlatformSchema
+
+	// lists is how many lists what is being read is in.
+	lists int
 }
 
 func (d *decoder) campaign(n *yaml.Node, path string) (c adfile.Campaign, err error) {
@@ -360,6 +363,8 @@ func (d *decoder) value(s *adfile.Schema, n *yaml.Node, path string, partial boo
 		return nil, errorf(n, path, "want a number, as 2.5")
 	case adfile.TypeList:
 		list := []any{}
+		d.lists++
+		defer func() { d.lists-- }()
 		err := d.sequence(n, path, func(i int, n *yaml.Node) error {
 			v, err := d.value(s.Elem, n, fmt.Sprintf("%s[%d]", path, i), false)
 			list = append(list, v)
@@ -390,6 +395,18 @@ func (d *decoder) object(s *adfile.Schema, n *yaml.Node, path string, partial bo
 				if partial {
 					obj[key] = nil
 				}
+				return nil
+			}
+			// A field left to the platform is the tag alone, and is of
+			// nothing in a list, which is compared and set whole.
+			if n.Tag == adfile.UnmanagedTag {
+				if n.Kind != yaml.ScalarNode || n.Value != "" {
+					return errorf(n, join(path, key), "%s has no value after it", adfile.UnmanagedTag)
+				}
+				if d.lists > 0 {
+					return errorf(n, join(path, key), "nothing in a list is left to the platform")
+				}
+				obj[key] = adfile.Unmanaged{}
 				return nil
 			}
 			v, err := d.value(&f.Schema, n, join(path, key), partial)

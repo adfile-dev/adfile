@@ -214,7 +214,9 @@ func (c *mcpCommand) Run(ctx context.Context, args []string) error {
 	if !ok {
 		in = io.NopCloser(cfg.stdin)
 	}
-	err = served.server().Run(ctx, &mcp.IOTransport{
+	server := served.server()
+	served.warnRevisions(ctx)
+	err = server.Run(ctx, &mcp.IOTransport{
 		Reader: in,
 		Writer: keepOpen{cfg.stdout},
 	})
@@ -275,6 +277,7 @@ func (c *mcpCommand) serve(ctx context.Context, ln net.Listener, served *served)
 	srv := &http.Server{
 		Handler: served.handler(token),
 	}
+	served.warnRevisions(ctx)
 	stopped := make(chan struct{})
 	go func() {
 		defer close(stopped)
@@ -795,19 +798,6 @@ func (sv *served) server() *mcp.Server {
 	// tools once, for all who use it, take them to be.
 	for _, t := range sv.projects {
 		t.history = t.openHistory()
-		if t.history == nil {
-			continue
-		}
-		// That a revision cannot be saved is said now, and not at an
-		// agent's first apply. It is asked again at each, as what is in
-		// the way may be put right while the command runs.
-		err := t.history.CanSave(context.Background(), adfile.SaveRevisionRequest{})
-		if err != nil {
-			sv.log.LogAttrs(context.Background(), slog.LevelWarn, "revisions cannot be saved",
-				slog.String("project", t.name),
-				slog.String("error", err.Error()),
-			)
-		}
 	}
 	mcp.AddTool(s,
 		&mcp.Tool{
@@ -853,6 +843,27 @@ func (sv *served) server() *mcp.Server {
 		route(sv, (*tools).apply),
 	)
 	return s
+}
+
+// warnRevisions logs a warning of each project whose revisions cannot
+// be saved: that is said when the command starts, and not at an agent's
+// first apply. It is asked again at each, as what is in the way may be
+// put right while the command runs. It is called once the server is
+// made, and after what the command tells a person at its start, which
+// is before any line of the log.
+func (sv *served) warnRevisions(ctx context.Context) {
+	for _, t := range sv.projects {
+		if t.history == nil {
+			continue
+		}
+		err := t.history.CanSave(ctx, adfile.SaveRevisionRequest{})
+		if err != nil {
+			sv.log.LogAttrs(ctx, slog.LevelWarn, "revisions cannot be saved",
+				slog.String("project", t.name),
+				slog.String("error", err.Error()),
+			)
+		}
+	}
 }
 
 // openHistory returns the history of the project, nil where none is

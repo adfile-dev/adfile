@@ -486,6 +486,14 @@ func (s *Schema) validate(path string, v any) error {
 		var list []any
 		list, ok = v.([]any)
 		for i, e := range list {
+			// A list is compared and set whole, so nothing in one is
+			// the platform's.
+			if hasUnmanaged(e) {
+				return fmt.Errorf(
+					"%s[%d]: nothing in a list is left to the platform",
+					path, i,
+				)
+			}
 			err := s.Elem.validate(fmt.Sprintf("%s[%d]", path, i), e)
 			if err != nil {
 				return err
@@ -564,6 +572,11 @@ func (s *Schema) validateFields(path string, obj map[string]any) error {
 					join(path, f.Name),
 				)
 			}
+			continue
+		}
+		// A field left to the platform is written, and has no value to
+		// be of a type.
+		if isUnmanaged(v) {
 			continue
 		}
 		if err := f.Schema.validate(join(path, f.Name), v); err != nil {
