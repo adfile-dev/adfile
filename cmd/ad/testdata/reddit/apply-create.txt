@@ -24,7 +24,7 @@ reddit
       view_modes: [all]
       expand_targeting: false
       start_time: 2026-11-27T00:00:00Z
-      paused: false (it runs once it is made; `paused: true` makes it paused)
+      paused: false
   }
   + ad aaa-new/devs/ship-faster {
       type: text
@@ -32,7 +32,7 @@ reddit
       headline: Ship faster with a queue you do not run
       body: Send, receive, ack. That is the whole API.
       allow_comments: true
-      paused: false (it runs once it is made; `paused: true` makes it paused)
+      paused: false
   }
   + ad aaa-new/devs/promo {
       url: https://example.com/pricing

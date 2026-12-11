@@ -174,7 +174,7 @@ Edit the configuration, then:
           url: https://example.com
           type: responsive_search_ad
           headlines: [Ship Faster, Ads as Code, Review Every Change]
-          paused: false (it runs once it is made; `paused: true` makes it paused)
+          paused: false
       }
 
     Plan: 1 to create, 1 to change, 0 to remove.

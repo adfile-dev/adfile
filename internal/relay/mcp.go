@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log/slog"
 	"mime"
 	"net"
 	"net/http"
@@ -71,19 +70,16 @@ func serveNoEndpoint(w http.ResponseWriter, _ *http.Request) {
 // serveMCP answers an agent: a request that has a token of this relay's
 // for the endpoint asked is passed on to the tunnel that serves it, and
 // nothing else is.
-func (r *Relay) serveMCP(w http.ResponseWriter, hr *http.Request, log *slog.Logger) {
-	start := time.Now()
-	status := r.passOn(w, hr)
-	// What was asked and answered is not logged, nor who by: a header is
+func (r *Relay) serveMCP(w http.ResponseWriter, hr *http.Request, trace Trace) {
+	// What was asked and answered is not told, nor who by: a header is
 	// the token. The revision the agent says it speaks is another
 	// header, and says which agents speak what.
-	log.LogAttrs(hr.Context(), slog.LevelDebug, "mcp",
-		slog.String("method", hr.Method),
-		slog.Int("status", status),
-		slog.Int64("duration_ms", time.Since(start).Milliseconds()),
-		slog.String("protocol", hr.Header.Get("MCP-Protocol-Version")),
-		slog.String("remote", r.clientAddr(hr)),
+	done := trace.onMCP(
+		hr.Method,
+		hr.Header.Get("MCP-Protocol-Version"),
+		r.clientAddr(hr),
 	)
+	done(r.passOn(w, hr))
 }
 
 // passOn answers a request and returns the status it was answered with.

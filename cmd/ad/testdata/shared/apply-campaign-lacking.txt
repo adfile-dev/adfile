@@ -8,13 +8,13 @@ google
       bidding.strategy: maximize_conversions
       bidding.target_cpa: 4
       negative_keywords: [{text: free, match: broad}]
-      paused: false (it runs once it is made; `paused: true` makes it paused)
+      paused: false
   }
   + group aaa-new/exact {
       name: Exact
       cpc: 0.75
       url_suffix: utm_content=exact
-      paused: false (it runs once it is made; `paused: true` makes it paused)
+      paused: false
   }
   + ad aaa-new/exact/ship-faster {
       url: https://example.com/launch
@@ -25,7 +25,7 @@ google
         Review Every Change
       descriptions: [Declare campaigns in YAML., Plan before you apply.]
       path1: launch
-      paused: false (it runs once it is made; `paused: true` makes it paused)
+      paused: false
   }
 
 Plan: 3 to create, 0 to change, 0 to remove.

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/google/go-cmp/cmp"
 
@@ -499,6 +500,261 @@ func TestSave(t *testing.T) {
 	}
 }
 
+// TestSaveIdentity holds that a revision is saved in the name git has
+// for whoever commits: what its configuration says, in the files git
+// reads and those they include, and what the environment says over it.
+func TestSaveIdentity(t *testing.T) {
+	const work = "[user]\n\tname = Carol at work\n\temail = carol@work.example\n"
+	const own = "[user]\n\tname = Carol\n\temail = carol@example.com\n"
+	type person struct {
+		Name  string
+		Email string
+	}
+	var (
+		carol       = person{Name: "Carol", Email: "carol@example.com"}
+		carolAtWork = person{Name: "Carol at work", Email: "carol@work.example"}
+	)
+	for _, test := range []struct {
+		name string
+
+		// home is the files of the home directory, in which {root} is
+		// the repository's directory, local what the repository's own
+		// configuration says, and env the environment.
+		home  map[string]string
+		local string
+		env   map[string]string
+
+		expAuthor    person
+		expCommitter person
+		expRefused   bool
+	}{
+		{
+			name: "the user's configuration",
+			home: map[string]string{
+				".gitconfig": own,
+			},
+			expAuthor:    carol,
+			expCommitter: carol,
+		},
+		{
+			name: "the user's configuration where XDG has it",
+			home: map[string]string{
+				".config/git/config": own,
+			},
+			expAuthor:    carol,
+			expCommitter: carol,
+		},
+		{
+			name: "the repository's over the user's",
+			home: map[string]string{
+				".gitconfig": own,
+			},
+			local:        work,
+			expAuthor:    carolAtWork,
+			expCommitter: carolAtWork,
+		},
+		{
+			name: "a file that is included, beside the one that includes it",
+			home: map[string]string{
+				".gitconfig":   "[include]\n\tpath = identity/own\n",
+				"identity/own": own,
+			},
+			expAuthor:    carol,
+			expCommitter: carol,
+		},
+		{
+			name: "a file included where the repository is",
+			home: map[string]string{
+				".gitconfig": own +
+					"[includeIf \"gitdir:{root}/\"]\n\tpath = ~/work\n",
+				"work": work,
+			},
+			expAuthor:    carolAtWork,
+			expCommitter: carolAtWork,
+		},
+		{
+			name: "a file included for repositories that are elsewhere",
+			home: map[string]string{
+				".gitconfig": own +
+					"[includeIf \"gitdir:~/elsewhere/\"]\n\tpath = ~/work\n",
+				"work": work,
+			},
+			expAuthor:    carol,
+			expCommitter: carol,
+		},
+		{
+			name: "a file included on the branch",
+			home: map[string]string{
+				".gitconfig": own +
+					"[includeIf \"onbranch:mas*\"]\n\tpath = work\n",
+				"work": work,
+			},
+			expAuthor:    carolAtWork,
+			expCommitter: carolAtWork,
+		},
+		{
+			name: "what is after an include is over it",
+			home: map[string]string{
+				".gitconfig": "[include]\n\tpath = work\n" +
+					"[user]\n\tname = Carol\n",
+				"work": work,
+			},
+			expAuthor: person{
+				Name:  "Carol",
+				Email: "carol@work.example",
+			},
+			expCommitter: person{
+				Name:  "Carol",
+				Email: "carol@work.example",
+			},
+		},
+		{
+			name: "an included file that is not there",
+			home: map[string]string{
+				".gitconfig": own + "[include]\n\tpath = none\n",
+			},
+			expAuthor:    carol,
+			expCommitter: carol,
+		},
+		{
+			name: "an author of the configuration",
+			home: map[string]string{
+				".gitconfig": own + "[author]\n\tname = Dave\n",
+			},
+			expAuthor: person{
+				Name:  "Dave",
+				Email: "carol@example.com",
+			},
+			expCommitter: carol,
+		},
+		{
+			name: "the environment over the configuration",
+			home: map[string]string{
+				".gitconfig": own,
+			},
+			env: map[string]string{
+				"GIT_AUTHOR_NAME":     "Dave",
+				"GIT_AUTHOR_EMAIL":    "dave@example.com",
+				"GIT_COMMITTER_EMAIL": "robot@example.com",
+			},
+			expAuthor: person{
+				Name:  "Dave",
+				Email: "dave@example.com",
+			},
+			expCommitter: person{
+				Name:  "Carol",
+				Email: "robot@example.com",
+			},
+		},
+		{
+			name: "an email of the environment where there is no other",
+			home: map[string]string{
+				".gitconfig": "[user]\n\tname = Carol\n",
+			},
+			env: map[string]string{
+				"EMAIL": "carol@example.com",
+			},
+			expAuthor:    carol,
+			expCommitter: carol,
+		},
+		{
+			name: "a name and no email",
+			home: map[string]string{
+				".gitconfig": "[user]\n\tname = Carol\n",
+			},
+			expRefused: true,
+		},
+		{
+			name: "files that include each other",
+			home: map[string]string{
+				".gitconfig": own + "[include]\n\tpath = again\n",
+				"again":      "[include]\n\tpath = .gitconfig\n",
+			},
+			expRefused: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newFixture(t, "")
+			// The repository says of who commits what the case has it
+			// say, and nothing else.
+			cfg, err := f.repo.Config()
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg.User.Name = ""
+			cfg.User.Email = ""
+			cfg.Raw.RemoveSection("user")
+			if err := f.repo.SetConfig(cfg); err != nil {
+				t.Fatal(err)
+			}
+			local := filepath.Join(f.root, ".git", "config")
+			text, err := os.ReadFile(local)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(local, append(text, test.local...), 0644); err != nil {
+				t.Fatal(err)
+			}
+			for name, content := range test.home {
+				file := filepath.Join(f.home, name)
+				if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+					t.Fatal(err)
+				}
+				content = strings.ReplaceAll(content, "{root}", filepath.ToSlash(f.root))
+				if err := os.WriteFile(file, []byte(content), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for name, value := range test.env {
+				t.Setenv(name, value)
+			}
+			f.write(t, "adfile.yaml", "three\n")
+
+			req := adfile.SaveRevisionRequest{
+				Message: "saved",
+			}
+			cerr := f.history.CanSave(t.Context(), req)
+			if refused := cerr != nil; refused != test.expRefused {
+				t.Errorf("can save: %v; want refused: %t", cerr, test.expRefused)
+			}
+			rev, err := f.history.Save(t.Context(), req)
+			if test.expRefused {
+				if err == nil {
+					t.Errorf("saved %s; want it refused", rev.ID)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			commit, err := f.repo.CommitObject(plumbing.NewHash(rev.ID))
+			if err != nil {
+				t.Fatal(err)
+			}
+			author := person{
+				Name:  commit.Author.Name,
+				Email: commit.Author.Email,
+			}
+			if !cmp.Equal(test.expAuthor, author) {
+				t.Errorf(
+					"author: %s",
+					cmp.Diff(test.expAuthor, author),
+				)
+			}
+			committer := person{
+				Name:  commit.Committer.Name,
+				Email: commit.Committer.Email,
+			}
+			if !cmp.Equal(test.expCommitter, committer) {
+				t.Errorf(
+					"committer: %s",
+					cmp.Diff(test.expCommitter, committer),
+				)
+			}
+		})
+	}
+}
+
 // fixture is a repository with a project in it and three commits: the
 // first and the third change the project's files, the second a file
 // that is none of them.
@@ -510,13 +766,33 @@ type fixture struct {
 	// ids are the commits' hashes, by message.
 	ids map[string]string
 
-	// repo is the repository, and sub the project's directory in it.
+	// repo is the repository, root its directory and sub the project's
+	// directory in it.
 	repo *gogit.Repository
+	root string
 	sub  string
+
+	// home is the home directory of who commits, which is empty.
+	home string
 }
 
 func newFixture(t *testing.T, sub string) *fixture {
 	t.Helper()
+	// Who commits is who the test says, whatever the machine the tests
+	// run on has in its home directory and its environment.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	for _, name := range []string{
+		"XDG_CONFIG_HOME",
+		"GIT_AUTHOR_NAME",
+		"GIT_AUTHOR_EMAIL",
+		"GIT_COMMITTER_NAME",
+		"GIT_COMMITTER_EMAIL",
+		"EMAIL",
+	} {
+		t.Setenv(name, "")
+	}
 	root := t.TempDir()
 	repo, err := gogit.PlainInit(root, false)
 	if err != nil {
@@ -526,8 +802,7 @@ func newFixture(t *testing.T, sub string) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Who commits has a name in the repository, whatever the machine
-	// the tests run on has.
+	// Who commits has a name in the repository.
 	cfg, err := repo.Config()
 	if err != nil {
 		t.Fatal(err)
@@ -541,7 +816,9 @@ func newFixture(t *testing.T, sub string) *fixture {
 		dir:  filepath.Join(root, sub),
 		ids:  make(map[string]string),
 		repo: repo,
+		root: root,
 		sub:  sub,
+		home: home,
 	}
 	when := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
 	commit := func(message string, files map[string]string) {

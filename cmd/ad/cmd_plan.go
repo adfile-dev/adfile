@@ -590,7 +590,7 @@ func printObject(w io.Writer, c adfile.Change, m mark) {
 	// What is not said of a new object's running is said here: it is
 	// what starts to spend.
 	if _, written := c.Block["paused"]; !written && c.Action == adfile.ActionCreate && !c.Shared() {
-		lines = append(lines, "paused: false (it runs once it is made; `paused: true` makes it paused)")
+		lines = append(lines, "paused: false")
 	}
 	headed(w, m, "%s %s", c.Kind, c.Name())
 	if len(lines) == 0 {

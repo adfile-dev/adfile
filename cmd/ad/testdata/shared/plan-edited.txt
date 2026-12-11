@@ -28,7 +28,7 @@ google
       headlines: [{text: Ship Faster, pin: 1}, Ads as Code, Ship Today]
       descriptions: [Declare campaigns in YAML., Plan before you apply.]
       path1: launch
-      paused: false (it runs once it is made; `paused: true` makes it paused)
+      paused: false
   }
   - ad retarget-search-us/brand/ship-faster-2 {
       url: https://example.com/pricing

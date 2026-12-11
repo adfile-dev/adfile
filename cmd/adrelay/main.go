@@ -323,7 +323,7 @@ func (c *command) Run(ctx context.Context, args []string) error {
 	}
 	srv := &http.Server{
 		Handler: r.Handler(ctx, relay.HandlerRequest{
-			Log: log,
+			Trace: relay.LoggerTrace(log),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

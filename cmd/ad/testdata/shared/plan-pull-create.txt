@@ -17,7 +17,7 @@ google
         Review Every Change
       descriptions: [Declare campaigns in YAML., Plan before you apply.]
       path1: launch
-      paused: false (it runs once it is made; `paused: true` makes it paused)
+      paused: false
   }
 
 Plan: 2 to create, 0 to change, 0 to remove.

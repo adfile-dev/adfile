@@ -765,6 +765,9 @@ func (t *tools) openHistory() adfile.History {
 		Dir:   filepath.Dir(t.file),
 		Match: t.isFile,
 		Files: t.files,
+		Trace: git.LoggerTrace(t.log.With(
+			slog.String("project", t.name),
+		)),
 	})
 	if errors.Is(err, adfile.ErrNoHistory) {
 		return nil

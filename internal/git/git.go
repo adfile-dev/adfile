@@ -20,7 +20,6 @@ import (
 	"sync"
 
 	gogit "github.com/go-git/go-git/v5"
-	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 
@@ -29,7 +28,8 @@ import (
 
 // History is the commits of a repository that changed a project's files.
 type History struct {
-	repo *gogit.Repository
+	trace Trace
+	repo  *gogit.Repository
 
 	// dir is the project's directory, and prefix its path in the
 	// repository, with slashes: empty where it is the repository's own.
@@ -59,6 +59,11 @@ type OpenRequest struct {
 
 	// Files returns the files of the project there are now, by name.
 	Files func() ([]string, error)
+
+	// Trace is optional, and is told what the history does.
+	//
+	// Zero means nobody is told.
+	Trace Trace
 }
 
 // Open returns the history of a project. The error is [adfile.ErrNoHistory]
@@ -103,6 +108,7 @@ func Open(req OpenRequest) (*History, error) {
 		prefix = ""
 	}
 	return &History{
+		trace:  req.Trace,
 		repo:   repo,
 		dir:    dir,
 		prefix: prefix,
@@ -137,9 +143,14 @@ func (h *History) head() (*object.Commit, error) {
 }
 
 // Revisions implements [adfile.History].
-func (h *History) Revisions(ctx context.Context, req adfile.RevisionsRequest) ([]adfile.Revision, error) {
+func (h *History) Revisions(ctx context.Context, req adfile.RevisionsRequest) (revisions []adfile.Revision, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+
+	done := h.trace.onRevisions(req.Name, req.Limit)
+	defer func() {
+		done(len(revisions), err)
+	}()
 
 	head, err := h.head()
 	if err != nil || head == nil {
@@ -158,7 +169,6 @@ func (h *History) Revisions(ctx context.Context, req adfile.RevisionsRequest) ([
 	}
 	defer commits.Close()
 
-	var revisions []adfile.Revision
 	for len(revisions) < req.Limit {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -219,9 +229,14 @@ func (h *History) changed(ctx context.Context, c *object.Commit) ([]string, erro
 }
 
 // Read implements [adfile.History].
-func (h *History) Read(ctx context.Context, req adfile.ReadRevisionRequest) ([]byte, error) {
+func (h *History) Read(ctx context.Context, req adfile.ReadRevisionRequest) (data []byte, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+
+	done := h.trace.onRead(req.Revision, req.Name)
+	defer func() {
+		done(len(data), err)
+	}()
 
 	if !h.match(req.Name) {
 		return nil, adfile.ErrNoRevisionFile
@@ -258,35 +273,34 @@ func (h *History) Unsaved(ctx context.Context) ([]string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	return h.unsaved(ctx)
+	done := h.trace.onUnsaved()
+	files, err := h.unsaved(ctx)
+	done(files, err)
+	return files, err
 }
 
 // CanSave implements [adfile.History]. A commit is of the whole index,
 // so one of the project's files alone cannot be made while something
 // else is staged, and it is made in the name git has for whoever
-// commits.
+// commits: its configuration's, with the files that includes, or the
+// environment's.
 func (h *History) CanSave(ctx context.Context, req adfile.SaveRevisionRequest) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	return h.canSave(req)
+	done := h.trace.onCanSave()
+	_, _, err := h.signatures()
+	if err == nil {
+		err = h.nothingElseStaged(req)
+	}
+	done(err)
+	return err
 }
 
-func (h *History) canSave(req adfile.SaveRevisionRequest) error {
-	cfg, err := h.repo.ConfigScoped(config.SystemScope)
-	if err != nil {
-		return err
-	}
-	named := cfg.User.Name != "" && cfg.User.Email != ""
-	if cfg.Author.Name != "" && cfg.Author.Email != "" {
-		named = true
-	}
-	if !named {
-		return errors.New(
-			"git has no name and email to commit with:" +
-				" set user.name and user.email",
-		)
-	}
+// nothingElseStaged returns an error where a commit of the project's
+// files, and of those a request names beside them, would take other
+// changes with it.
+func (h *History) nothingElseStaged(req adfile.SaveRevisionRequest) error {
 	wt, err := h.repo.Worktree()
 	if err != nil {
 		return err
@@ -330,11 +344,19 @@ func (h *History) also(req adfile.SaveRevisionRequest, p string) bool {
 // Save implements [adfile.History]: the project's files that are not
 // as the latest commit has them are staged, with those the request
 // names, and committed. No hook is run and the commit is not signed.
-func (h *History) Save(ctx context.Context, req adfile.SaveRevisionRequest) (adfile.Revision, error) {
+func (h *History) Save(ctx context.Context, req adfile.SaveRevisionRequest) (rev adfile.Revision, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	if err := h.canSave(req); err != nil {
+	done := h.trace.onSave()
+	defer func() {
+		done(rev.ID, rev.Files, err)
+	}()
+	author, committer, err := h.signatures()
+	if err != nil {
+		return adfile.Revision{}, err
+	}
+	if err := h.nothingElseStaged(req); err != nil {
 		return adfile.Revision{}, err
 	}
 	names, err := h.unsaved(ctx)
@@ -354,7 +376,10 @@ func (h *History) Save(ctx context.Context, req adfile.SaveRevisionRequest) (adf
 			)
 		}
 	}
-	hash, err := wt.Commit(req.Message, &gogit.CommitOptions{})
+	hash, err := wt.Commit(req.Message, &gogit.CommitOptions{
+		Author:    author,
+		Committer: committer,
+	})
 	if errors.Is(err, gogit.ErrEmptyCommit) {
 		return adfile.Revision{}, adfile.ErrRevisionUnchanged
 	}

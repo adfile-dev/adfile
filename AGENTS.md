@@ -599,6 +599,11 @@ One tool changes an account, `apply`:
   name, as a revision afterwards (`History.Save`): one commit on the
   branch that is checked out, by the name git has, with the plan for
   its message; nothing is pushed, no hook is run and it is not signed.
+  The name is the one `git commit` would use there: the environment's
+  (`GIT_AUTHOR_NAME` and the like), or the configuration's, with the
+  files it includes (`include`, and `includeIf` by `gitdir` and
+  `onbranch`), which the library does not read and `internal/git`
+  does.
   Whether a revision can be saved is asked first (`History.CanSave`),
   so that where it cannot, nothing is applied. `ad apply` commits
   nothing.
@@ -980,6 +985,18 @@ else in `internal/`.
   (`--limit.pair 10/m`, read by `rate.ParseLimit`).
 - No global state, no logging library, no dependency that does not earn
   its place.
+- A package under `internal/` takes no logger. What it does that
+  somebody may want to see is a hook of its `Trace`, a struct of
+  optional `On*` function fields in `<name>_trace.go`, marked
+  `//gtrace:gen`: a hook is called when a thing starts and returns the
+  func to call when it is done, with what came of it. The package
+  calls a hook through what `github.com/gobwas/gtrace` generates beside
+  it, `<name>_trace_gtrace.go` (`make generate`), which is committed
+  and never edited; the generator is a tool of the Makefile's and no
+  dependency of the module. `LoggerTrace` in the same file is the
+  trace that logs each hook with `log/slog`, and a command gives it
+  its logger: `internal/git` and `internal/relay` have one. A hook is
+  given nothing that may not be logged.
 
 ## Coding style
 

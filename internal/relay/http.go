@@ -3,7 +3,6 @@ package relay
 import (
 	"context"
 	"io"
-	"log/slog"
 	"net/http"
 
 	"adfile.dev/adfile/internal/tunnel"
@@ -18,55 +17,44 @@ const HealthPath = "/healthz"
 
 // HandlerRequest is what a relay's handler is made with.
 type HandlerRequest struct {
-	// Log is where what happens to a tunnel is logged, less what it
-	// carries. It is optional.
+	// Trace is told what happens to a tunnel and what is asked of the
+	// relay, less what either carries. It is optional.
 	//
-	// Zero means nothing is logged.
-	Log *slog.Logger
+	// Zero means nobody is told.
+	Trace Trace
 }
 
 // Handler returns the relay as an HTTP handler. A tunnel that connects
 // is kept until its connection ends or ctx is done, whatever becomes of
 // the request it came with.
 func (r *Relay) Handler(ctx context.Context, req HandlerRequest) http.Handler {
-	log := req.Log
-	if log == nil {
-		log = slog.New(slog.DiscardHandler)
-	}
+	trace := req.Trace
 	mux := http.NewServeMux()
 	tunnels := http.HandlerFunc(func(w http.ResponseWriter, hr *http.Request) {
 		remote := r.clientAddr(hr)
+		upgraded := trace.onTunnelUpgrade(remote)
 		conn, err := ws.Upgrade(w, hr)
+		upgraded(err)
 		if err != nil {
-			log.LogAttrs(ctx, slog.LevelDebug, "tunnel",
-				slog.String("remote", remote),
-				slog.String("error", err.Error()),
-			)
 			return
 		}
-		log.LogAttrs(ctx, slog.LevelInfo, "tunnel connected",
-			slog.String("remote", remote),
-		)
-		err = r.ServeTunnel(ctx, conn)
-		log.LogAttrs(ctx, slog.LevelInfo, "tunnel gone",
-			slog.String("remote", remote),
-			slog.String("error", err.Error()),
-		)
+		gone := trace.onTunnel(remote)
+		gone(r.ServeTunnel(ctx, conn))
 	})
 	mux.Handle("GET "+TunnelPath, r.limit(LimitTunnel, tunnels))
 	// A page in a browser is not an agent, whatever it was made to send.
 	mcp := http.HandlerFunc(func(w http.ResponseWriter, hr *http.Request) {
-		r.serveMCP(w, hr, log)
+		r.serveMCP(w, hr, trace)
 	})
 	mux.Handle(MCPPath+"/{endpoint}", http.NewCrossOriginProtection().Handler(mcp))
 
 	// What says where to get a token is read by anything, an agent that
 	// is a page of a browser too.
-	// What an agent asks on its way to a token is logged, what the relay
+	// What an agent asks on its way to a token is traced, what the relay
 	// has no answer to as well: that is how an agent which looks for what
 	// is not here is seen.
 	logged := func(h http.Handler) http.Handler {
-		return r.logRequests(log, h)
+		return r.traceRequests(trace, h)
 	}
 	mux.Handle(MCPPath, logged(http.HandlerFunc(serveNoEndpoint)))
 	mux.Handle("GET "+ResourceMetadataPath+MCPPath+"/{endpoint}", logged(open(r.serveResourceMetadata)))
@@ -99,40 +87,27 @@ func serveHealth(w http.ResponseWriter, _ *http.Request) {
 	io.WriteString(w, "ok\n")
 }
 
-// logRequests logs each request a handler answers, at the debug level:
-// its method, path and status, and the client id where it names one,
-// which is an address anybody may read. No header is logged, nor what
-// else a request has. Where a request came from is the address it is
-// counted for ([Relay.clientAddr]), which behind a proxy is the
-// client's and not the proxy's for all.
-func (r *Relay) logRequests(log *slog.Logger, h http.Handler) http.Handler {
+// traceRequests tells a trace of each request a handler answers
+// ([Trace.OnRequest]): its method, path and status, and the client id
+// where it names one, which is an address anybody may read. No header
+// is told, nor what else a request has.
+func (r *Relay) traceRequests(trace Trace, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, hr *http.Request) {
 		rec := &statusRecorder{
 			ResponseWriter: w,
 			status:         http.StatusOK,
 		}
+		done := trace.onRequest(hr.Method, hr.URL.Path, r.clientAddr(hr))
 		h.ServeHTTP(rec, hr)
-		attrs := []slog.Attr{
-			slog.String("method", hr.Method),
-			slog.String("path", hr.URL.Path),
-			slog.Int("status", rec.status),
-			slog.String("remote", r.clientAddr(hr)),
-		}
 		// The token's endpoint has it in the form, which is parsed by
 		// then.
 		id := hr.URL.Query().Get("client_id")
 		if id == "" {
 			id = hr.PostForm.Get("client_id")
 		}
-		if id != "" {
-			attrs = append(attrs, slog.String("client_id", id))
-		}
 		// Where the agent asks to be answered is as public, and is what
 		// a refusal is most often about.
-		if uri := hr.URL.Query().Get("redirect_uri"); uri != "" {
-			attrs = append(attrs, slog.String("redirect_uri", uri))
-		}
-		log.LogAttrs(hr.Context(), slog.LevelDebug, "http", attrs...)
+		done(rec.status, id, hr.URL.Query().Get("redirect_uri"))
 	})
 }
 
