@@ -630,8 +630,18 @@ Who starts it, and what it says:
   `--log-level` is the lowest level printed: `debug`, `info`, which is
   the default, `warn`, `error`, or `off`.
 - Of a tool's arguments, those listed in `logged` are logged as they
-  came, and any other by its size alone. Results and headers are never
-  logged: they are the configuration, and one header is the token.
+  came, and any other by its size alone. Results and headers are in no
+  line of the log: they are the configuration, and one header is the
+  token.
+- At the debug level, which a person asks for, what a call did is
+  shown under its line, each line after a bar (`served.logDetail`):
+  how the file that `write_file` or `edit_file` wrote differs, as
+  `internal/diff` writes it in the unified format, and the plan that
+  `plan` or `apply` answered with. It is the configuration, and is
+  shown at no other level.
+- A project whose revisions cannot be saved is said in a warning when
+  the command starts (`History.CanSave`), and is asked again at each
+  apply: what is in the way may be put right while the command runs.
 
 **`ad tunnel serve`** serves the same tools to agents elsewhere, through a
 relay it dials (`--relay`, a URL), until it is stopped, and takes
@@ -813,6 +823,15 @@ Docs: `https://developers.openai.com/ads/llms-full.txt`
   not have; the lock keeps the file's id.
 - Targeting, bidding and an ad's card are each set whole, so each is read
   first. Apply makes one change at a time and checks only the account.
+- A campaign, an ad group and an ad are each made with an
+  `Idempotency-Key`: the docs call it required of an ad group that
+  maximizes results, and the API makes none without it. The key is a
+  digest of the object's path and of the request (`idempotencyKey`),
+  so that making the same object again, as after an answer that was
+  lost, gives the one that was made. The docs do not say how long a
+  key is kept: an object that was removed and is written again as it
+  was may be answered with the one that is archived, which is not
+  known until the API is seen to do it.
 - A campaign's budget and an ad group's bid are `Required`, as the spec
   has them of one that is made. A description and the times that are
   not set are sent as null, which the spec takes.
@@ -949,8 +968,8 @@ else in `internal/`.
 - A package under `internal/` is named after the dependency it wraps,
   a platform (`google`, `reddit`, `openai`) or a system (`git`, `age`),
   or after the one thing it does (`yaml`, `format`, `human`, `term`,
-  `ui`, `color`, `flagvars`, `rate`, `tunnel`, `relay`), and holds all
-  of it.
+  `ui`, `color`, `diff`, `flagvars`, `rate`, `tunnel`, `relay`), and
+  holds all of it.
 - The tree is by dependency and never by interface, because a system
   plays whatever roles it is given, and may be given another tomorrow.
   A package's address does not change with its roles, so a system does

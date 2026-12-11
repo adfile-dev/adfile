@@ -473,6 +473,70 @@ func TestApply(t *testing.T) {
 
 // TestApplyOtherAccount holds that nothing is asked of an account that is
 // not the one the key is of.
+// TestIdempotencyKey holds that an object is made with the same key
+// each time it is made as it is, so that the API gives the one it made,
+// and with another where it says anything else or is another object.
+func TestIdempotencyKey(t *testing.T) {
+	var keys []string
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		keys = append(keys, r.Header.Get("Idempotency-Key"))
+		fmt.Fprint(w, `{"id": "adgrp_1"}`)
+	}))
+	t.Cleanup(api.Close)
+	p := &Platform{
+		APIKey:   "key",
+		Endpoint: api.URL,
+	}
+	for _, made := range []struct {
+		object string
+		body   map[string]any
+	}{
+		{
+			object: "launch/openai/devs",
+			body:   map[string]any{"name": "Devs", "campaign_id": "cmpn_1"},
+		},
+		{
+			object: "launch/openai/devs",
+			body:   map[string]any{"campaign_id": "cmpn_1", "name": "Devs"},
+		},
+		{
+			object: "launch/openai/devs",
+			body:   map[string]any{"name": "Developers", "campaign_id": "cmpn_1"},
+		},
+		{
+			object: "launch/openai/devs",
+			body:   map[string]any{"name": "Devs", "campaign_id": "cmpn_2"},
+		},
+		{
+			object: "launch/openai/ops",
+			body:   map[string]any{"name": "Devs", "campaign_id": "cmpn_1"},
+		},
+	} {
+		_, err := create[map[string]any](t.Context(), p, "create group", "ad_groups", made.object, made.body)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(keys) != 5 {
+		t.Fatalf("requests: %d; want 5", len(keys))
+	}
+	if keys[0] == "" || len(keys[0]) > 255 {
+		t.Errorf("key: %q; want 1 to 255 characters", keys[0])
+	}
+	if keys[1] != keys[0] {
+		t.Errorf("key of the same object made again: %q; want %q", keys[1], keys[0])
+	}
+	for i, what := range map[int]string{
+		2: "another name",
+		3: "another parent",
+		4: "another object",
+	} {
+		if keys[i] == keys[0] {
+			t.Errorf("key of an object with %s: %q; want another", what, keys[i])
+		}
+	}
+}
+
 func TestApplyOtherAccount(t *testing.T) {
 	p, sent := fake(t, nil)
 	_, err := p.Apply(t.Context(), adfile.ApplyRequest{
@@ -649,6 +713,7 @@ func TestStats(t *testing.T) {
 func fake(t *testing.T, answers map[string]string) (p *Platform, sent *[]string) {
 	sent = new([]string)
 	var made int
+	keys := make(map[string]bool)
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		base := "http://" + r.Host
 		if !strings.HasPrefix(r.URL.Path, "/media/") {
@@ -690,6 +755,14 @@ func fake(t *testing.T, answers map[string]string) (p *Platform, sent *[]string)
 				"/v1/ads":       "ad",
 			}[r.URL.Path]
 			if creates {
+				// Each object is made with a key of its own, without
+				// which one that bids by itself is not made
+				// (TestIdempotencyKey).
+				key := r.Header.Get("Idempotency-Key")
+				if key == "" || keys[key] {
+					t.Errorf("header Idempotency-Key: %q; want one no other request had", key)
+				}
+				keys[key] = true
 				made++
 				fmt.Fprintf(w, `{"id": "%s_new%d"}`, kind, made)
 				return

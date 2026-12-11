@@ -564,9 +564,9 @@ func (a *applier) create(ctx context.Context, c adfile.Change) error {
 		}
 		data["creative"] = shown
 	}
-	made, err := post[struct {
+	made, err := create[struct {
 		ID string `json:"id"`
-	}](ctx, a.platform, "create "+c.Kind, resources[c.Kind], data)
+	}](ctx, a.platform, "create "+c.Kind, resources[c.Kind], c.Path, data)
 	if err != nil {
 		return err
 	}

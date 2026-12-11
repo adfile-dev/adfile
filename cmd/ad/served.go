@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -25,8 +26,11 @@ import (
 // with its tools, as one server of the protocol. A tool is told which
 // project it is called of.
 type served struct {
-	// log is where each request and each call of a tool is logged.
-	log *slog.Logger
+	// log is where each request and each call of a tool is logged, and
+	// stderr what it writes to, where what a call did is shown under
+	// its line.
+	log    *slog.Logger
+	stderr io.Writer
 
 	// projects are the projects in the order of their names, which no
 	// two share.
@@ -156,7 +160,8 @@ func (c *config) passphrased() bool {
 // refused: the name is all an agent has of a project.
 func newServed(ctx context.Context, cfg *config, files []string, log *slog.Logger) (*served, error) {
 	sv := &served{
-		log: log,
+		log:    log,
+		stderr: cfg.stderr,
 	}
 	// Two projects of one name are known before anybody is asked
 	// anything.

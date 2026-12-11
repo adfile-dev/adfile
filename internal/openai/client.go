@@ -3,6 +3,8 @@ package openai
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -173,6 +175,39 @@ func post[T any](ctx context.Context, p *Platform, name, path string, body any) 
 	return v, err
 }
 
+// create makes the object of a path in the configuration and returns it
+// as the API then has it. The request has an Idempotency-Key, without
+// which an ad group that bids by itself is not made. The key is of the
+// path and of what is sent, so it is the same when the same object is
+// made again, as after an answer that was lost, and the API then gives
+// the object it made and makes no second one; an object that says
+// anything else, or is under another parent, has another key.
+func create[T any](ctx context.Context, p *Platform, name, path, object string, body any) (v T, err error) {
+	data, err := json.Marshal(body)
+	if err != nil {
+		return v, err
+	}
+	err = p.do(ctx, doRequest{
+		Name:           name,
+		Method:         http.MethodPost,
+		Path:           path,
+		ContentType:    "application/json",
+		Body:           bytes.NewReader(data),
+		IdempotencyKey: idempotencyKey(object, data),
+	}, &v)
+	return v, err
+}
+
+// idempotencyKey returns the key an object of a path is made with, given
+// the request's body: a digest of the two.
+func idempotencyKey(object string, body []byte) string {
+	h := sha256.New()
+	io.WriteString(h, object)
+	h.Write([]byte{'\n'})
+	h.Write(body)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
 // upload gives the API an image, and returns the id of the file it keeps.
 func (p *Platform) upload(ctx context.Context, filename string, data []byte) (id string, err error) {
 	var (
@@ -192,7 +227,13 @@ func (p *Platform) upload(ctx context.Context, filename string, data []byte) (id
 	var res struct {
 		FileID string `json:"file_id"`
 	}
-	err = p.do(ctx, "upload", http.MethodPost, "upload", nil, form.FormDataContentType(), &body, &res)
+	err = p.do(ctx, doRequest{
+		Name:        "upload",
+		Method:      http.MethodPost,
+		Path:        "upload",
+		ContentType: form.FormDataContentType(),
+		Body:        &body,
+	}, &res)
 	if err != nil {
 		return "", err
 	}
@@ -205,17 +246,48 @@ func (p *Platform) upload(ctx context.Context, filename string, data []byte) (id
 // call makes a request, with body as its JSON where it has one, and decodes
 // its answer into res. name is what an error calls the request.
 func (p *Platform) call(ctx context.Context, name, method, path string, query url.Values, body, res any) error {
-	if body == nil {
-		return p.do(ctx, name, method, path, query, "", nil, res)
+	req := doRequest{
+		Name:   name,
+		Method: method,
+		Path:   path,
+		Query:  query,
 	}
-	data, err := json.Marshal(body)
-	if err != nil {
-		return err
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		req.ContentType = "application/json"
+		req.Body = bytes.NewReader(data)
 	}
-	return p.do(ctx, name, method, path, query, "application/json", bytes.NewReader(data), res)
+	return p.do(ctx, req, res)
 }
 
-func (p *Platform) do(ctx context.Context, name, method, path string, query url.Values, contentType string, body io.Reader, res any) error {
+// doRequest is a request to the API.
+type doRequest struct {
+	// Name is what an error calls the request.
+	Name string
+
+	Method string
+	Path   string
+	Query  url.Values
+
+	// ContentType is what Body is. Both are optional.
+	//
+	// Zero means the request has no body.
+	ContentType string
+	Body        io.Reader
+
+	// IdempotencyKey is optional, and is sent as the Idempotency-Key of
+	// a request that creates.
+	//
+	// Zero means none is sent.
+	IdempotencyKey string
+}
+
+func (p *Platform) do(ctx context.Context, r doRequest, res any) error {
+	name, method, path, query := r.Name, r.Method, r.Path, r.Query
+	contentType, body := r.ContentType, r.Body
 	if p.APIKey == "" {
 		return errors.New("openai ads: no api key: run `ad connect openai`")
 	}
@@ -236,6 +308,9 @@ func (p *Platform) do(ctx context.Context, name, method, path string, query url.
 	}
 	req.Header.Set("Authorization", "Bearer "+p.APIKey)
 	req.Header.Set("User-Agent", userAgent)
+	if r.IdempotencyKey != "" {
+		req.Header.Set("Idempotency-Key", r.IdempotencyKey)
+	}
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

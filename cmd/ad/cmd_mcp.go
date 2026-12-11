@@ -28,6 +28,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"adfile.dev/adfile"
+	"adfile.dev/adfile/internal/color"
+	"adfile.dev/adfile/internal/diff"
 	"adfile.dev/adfile/internal/flagvars"
 	"adfile.dev/adfile/internal/git"
 )
@@ -419,13 +421,92 @@ func loggedArguments(data json.RawMessage) []slog.Attr {
 	return attrs
 }
 
+// shown are the tools whose answer is the plan, which is shown under
+// the line of their call where the debug level is logged.
+var shown = map[string]bool{
+	"plan":  true,
+	"apply": true,
+}
+
+// callDetail is what a call of a tool did that is shown under its line
+// of the log, where the debug level is logged.
+type callDetail struct {
+	// name is the file the call wrote, and before and after what it
+	// said and says.
+	name   string
+	before string
+	after  string
+}
+
+// callDetailKey is the key of a call's [callDetail] in its context.
+type callDetailKey struct{}
+
+// wrote keeps what a call of a tool wrote in a file, for the log to
+// show how the file differs. It does nothing where the call is not
+// logged.
+func wrote(ctx context.Context, name, before, after string) {
+	d, _ := ctx.Value(callDetailKey{}).(*callDetail)
+	if d == nil {
+		return
+	}
+	d.name, d.before, d.after = name, before, after
+}
+
+// logDetail writes under the line of a call what it did: how the file
+// it wrote differs, or the plan it answered with. It is the
+// configuration, which is in no line of the log, and is written where
+// a person asked for the debug level and nowhere else. Each line starts
+// with a bar, so that it is told from the lines of the log.
+func (sv *served) logDetail(tool string, d *callDetail, res mcp.Result) {
+	var text string
+	switch {
+	case d.name != "":
+		text = diff.Unified(diff.UnifiedRequest{
+			Name: d.name,
+			Old:  d.before,
+			New:  d.after,
+		})
+	case shown[tool]:
+		r, ok := res.(*mcp.CallToolResult)
+		if !ok || r == nil {
+			return
+		}
+		for _, c := range r.Content {
+			if t, ok := c.(*mcp.TextContent); ok {
+				text += strings.TrimRight(t.Text, "\n") + "\n"
+			}
+		}
+	}
+	if text == "" {
+		return
+	}
+	bar := "│ "
+	if color.Enabled(sv.stderr) {
+		bar = color.Sprintf(color.Grey, "%s", bar)
+	}
+	// The lines are written at once, so that those of another call are
+	// not among them.
+	var b strings.Builder
+	for line := range strings.Lines(text) {
+		b.WriteString(bar)
+		b.WriteString(line)
+	}
+	io.WriteString(sv.stderr, b.String())
+}
+
 // logMCP logs each message of the protocol that next answered: its
 // method, the tool where it calls one with the arguments that are
-// [logged], and whether it failed. What a tool gave is not logged: it is
-// the configuration.
+// [logged], and whether it failed. What a tool gave is in no line of
+// the log: it is the configuration. Where the debug level is logged,
+// what the call did is shown under its line ([served.logDetail]).
 func (sv *served) logMCP(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		start := time.Now()
+		var detail *callDetail
+		if sv.log.Enabled(ctx, slog.LevelDebug) {
+			detail = new(callDetail)
+			ctx = context.WithValue(ctx, callDetailKey{}, detail)
+		}
 		res, err := next(ctx, method, req)
 
 		attrs := []slog.Attr{
@@ -454,6 +535,9 @@ func (sv *served) logMCP(next mcp.MethodHandler) mcp.MethodHandler {
 			attrs = append(attrs, slog.String("error", err.Error()))
 		}
 		sv.log.LogAttrs(ctx, slog.LevelInfo, "mcp", attrs...)
+		if p, ok := req.GetParams().(*mcp.CallToolParamsRaw); ok && detail != nil {
+			sv.logDetail(p.Name, detail, res)
+		}
 		return res, err
 	}
 }
@@ -711,6 +795,19 @@ func (sv *served) server() *mcp.Server {
 	// tools once, for all who use it, take them to be.
 	for _, t := range sv.projects {
 		t.history = t.openHistory()
+		if t.history == nil {
+			continue
+		}
+		// That a revision cannot be saved is said now, and not at an
+		// agent's first apply. It is asked again at each, as what is in
+		// the way may be put right while the command runs.
+		err := t.history.CanSave(context.Background(), adfile.SaveRevisionRequest{})
+		if err != nil {
+			sv.log.LogAttrs(context.Background(), slog.LevelWarn, "revisions cannot be saved",
+				slog.String("project", t.name),
+				slog.String("error", err.Error()),
+			)
+		}
 	}
 	mcp.AddTool(s,
 		&mcp.Tool{
@@ -1390,9 +1487,13 @@ func (t *tools) writeFile(ctx context.Context, _ *mcp.CallToolRequest, args writ
 	if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
 		return nil, nil, err
 	}
+	// What the file said is for the log alone, and one that is not
+	// there said nothing.
+	before, _ := os.ReadFile(file)
 	if err := writeFile(file, []byte(args.Content)); err != nil {
 		return nil, nil, err
 	}
+	wrote(ctx, args.Name, string(before), args.Content)
 	// The file is written whatever it says, as a person's is: what it
 	// says wrong is told, for the next write to put right.
 	_, schemas := t.config.platforms()
@@ -1462,6 +1563,7 @@ func (t *tools) editFile(ctx context.Context, _ *mcp.CallToolRequest, args editF
 	if err := writeFile(file, []byte(text)); err != nil {
 		return nil, nil, err
 	}
+	wrote(ctx, args.Name, string(data), text)
 	_, schemas := t.config.platforms()
 	if _, err := readProject(t.file, schemas); err != nil {
 		res := result(
