@@ -73,16 +73,27 @@ var (
 			{
 				Name: "strategy",
 				Schema: enum(
-					"How the bid is set: fixed, at the amount, or by"+
-						" OpenAI.",
+					"How the bid is set: to a target, which the amount"+
+						" is, of a click's cost (target_cpc, where the"+
+						" campaign's objective is clicks) or a"+
+						" conversion's (target_cpa, where it is"+
+						" conversions); by OpenAI, with no amount"+
+						" (maximize_clicks, maximize_conversions); or"+
+						" fixed, at the amount (fixed_bid), which is the"+
+						" one way an impression is bid for. OpenAI"+
+						" deprecates the fixed bid of a click on January"+
+						" 1, 2027, and may make a target of one before:"+
+						" write a target. automated_bid is read and not"+
+						" written.",
 					"fixed_bid", "automated_bid", "maximize_clicks",
-					"maximize_conversions",
+					"maximize_conversions", "target_cpc", "target_cpa",
 				),
 			},
 			{
 				Name: "amount",
 				Schema: stringSchema(
-					"The most that is bid for an event, in the account's" +
+					"The most that is bid for an event, or the target of" +
+						" a strategy that has one, in the account's" +
 						" currency: 0.06 for an impression is 60 for a" +
 						" thousand.",
 				),

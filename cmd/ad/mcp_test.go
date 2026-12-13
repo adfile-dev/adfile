@@ -425,6 +425,50 @@ func TestMCP(t *testing.T) {
 			},
 		},
 		{
+			name: "what the account has is written in the file",
+			project: map[string]string{
+				"adfile.yaml": strings.Replace(config, "budget: 100/day", "budget: 120/day", 1),
+				"adfile.lock": lock,
+			},
+			env:       credentials,
+			tool:      "pull",
+			arguments: `{}`,
+			exp: []string{
+				"adfile.yaml\n" +
+					"  ~ campaign launch-search-us\n" +
+					"      + google.budget: 100/day\n" +
+					"\n" +
+					"Pull: 1 field to write as the accounts have them, in 1 file." +
+					" Nothing on a platform changes.\n\n",
+				"Wrote adfile.yaml.\n",
+			},
+			expEdited: map[string]string{
+				"adfile.yaml": config,
+			},
+		},
+		{
+			name: "what the account has is shown and not written",
+			project: map[string]string{
+				"adfile.yaml": strings.Replace(config, "budget: 100/day", "budget: 120/day", 1),
+				"adfile.lock": lock,
+			},
+			env:       credentials,
+			tool:      "pull",
+			arguments: `{"dry_run":true}`,
+			exp: []string{
+				"adfile.yaml\n" +
+					"  ~ campaign launch-search-us\n" +
+					"      + google.budget: 100/day\n" +
+					"\n" +
+					"Pull: 1 field to write as the accounts have them, in 1 file." +
+					" Nothing on a platform changes.\n\n",
+				"Nothing is written.\n",
+			},
+			expEdited: map[string]string{
+				"adfile.yaml": strings.Replace(config, "budget: 100/day", "budget: 120/day", 1),
+			},
+		},
+		{
 			name: "the plan without credentials",
 			project: map[string]string{
 				"adfile.yaml": config,
@@ -1273,6 +1317,7 @@ func TestMCPTools(t *testing.T) {
 		"list_projects",
 		"list_revisions",
 		"plan",
+		"pull",
 		"read_file",
 		"schema",
 		"stats",

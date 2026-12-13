@@ -113,9 +113,11 @@ what is not known of the platforms' APIs.
 - **Not imported and not created**: an ad of several images, a campaign
   of a product feed or of hotels.
 - **Bidding is the specification's**: `fixed_bid`, `automated_bid`,
-  `maximize_clicks` and `maximize_conversions`. The docs' target
-  strategies are read only as far as the API returns them under those
-  names.
+  `maximize_clicks`, `maximize_conversions`, and the targets,
+  `target_cpc` and `target_cpa`, whose amount is the target. Until
+  2027 OpenAI may make a target of a fixed bid it is given, as its
+  docs say: the plan then shows the strategy differing, and the file
+  is to say the target (`ad pull`).
 - **Not read or set**: custom audiences, which are sent back as they
   were; their bid multipliers, which a change of an ad group's bid may
   drop; an image's crop; the landing page configuration. Conversion

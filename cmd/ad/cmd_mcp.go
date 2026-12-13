@@ -386,6 +386,7 @@ func (r *responseRecorder) Unwrap() http.ResponseWriter {
 var logged = map[string]bool{
 	"by":        true,
 	"commit":    true,
+	"dry_run":   true,
 	"limit":     true,
 	"name":      true,
 	"plan":      true,
@@ -608,7 +609,9 @@ const instructions = "adfile manages ad campaigns declared in YAML: the" +
 	" configuration is adfile.yaml and the files of adfile.d, and" +
 	" adfile.lock has the ids of what the accounts already have. To change" +
 	" a campaign, read the file it is in, edit it or write it whole, and" +
-	" call plan to see what that would do to the accounts. schema returns" +
+	" call plan to see what that would do to the accounts. pull is the" +
+	" other way: it writes in the files what the accounts have, to keep" +
+	" what was changed there. schema returns" +
 	" the JSON Schema of the files: every field they may have, and" +
 	" list_assets the image files an ad may be made with. Only" +
 	" apply changes" +
@@ -673,6 +676,28 @@ func (sv *served) server() *mcp.Server {
 			Annotations: readAccounts,
 		},
 		route(sv, (*tools).plan),
+	)
+	mcp.AddTool(s,
+		&mcp.Tool{
+			Name:  "pull",
+			Title: "Pull",
+			Description: "Writes in the configuration files what the" +
+				" live ad accounts have: every field that plan shows" +
+				" as changed is given the account's value, so that the" +
+				" plan no longer changes it. Use it to keep a change" +
+				" that was made in an account, and call plan first to" +
+				" see what differs. It reads the accounts, writes the" +
+				" files and changes nothing in an account; what the" +
+				" plan creates or removes is not written. The result" +
+				" is what was written, by file, and what was left." +
+				" With dry_run it only shows that and writes nothing.",
+			Annotations: &mcp.ToolAnnotations{
+				DestructiveHint: &yes,
+				IdempotentHint:  true,
+				OpenWorldHint:   &yes,
+			},
+		},
+		route(sv, (*tools).pull),
 	)
 	mcp.AddTool(s,
 		&mcp.Tool{
@@ -923,6 +948,13 @@ type (
 		Platforms []string `json:"platforms,omitempty" jsonschema:"read only these platforms: google, reddit, openai or meta; by default every platform in the configuration"`
 	}
 
+	pullArguments struct {
+		projectArgument
+
+		Platforms []string `json:"platforms,omitempty" jsonschema:"read only these platforms: google, reddit, openai or meta; by default every platform in the configuration"`
+		DryRun    bool     `json:"dry_run,omitempty" jsonschema:"only show what would be written, and write nothing"`
+	}
+
 	statsArguments struct {
 		projectArgument
 
@@ -1117,6 +1149,33 @@ func (t *tools) plan(ctx context.Context, _ *mcp.CallToolRequest, args planArgum
 		})
 	}
 	return res, nil, nil
+}
+
+// pull writes in the files what the accounts have, as `ad pull --yes`
+// does, and alone: it writes files.
+func (t *tools) pull(ctx context.Context, _ *mcp.CallToolRequest, args pullArguments) (*mcp.CallToolResult, any, error) {
+	flags := []string{"yes", "true"}
+	if args.DryRun {
+		flags = append(flags, "dry-run", "true")
+	}
+	if len(args.Platforms) > 0 {
+		flags = append(flags, "platform", strings.Join(args.Platforms, ","))
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	ran, err := t.runCommand(ctx,
+		func(c *config) command {
+			return &pullCommand{
+				config: c,
+			}
+		},
+		flags...,
+	)
+	if err != nil {
+		return nil, nil, err
+	}
+	return ran.result(), nil, nil
 }
 
 // planLine is what precedes a plan's id in what plan returns, on a line

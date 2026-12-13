@@ -291,6 +291,32 @@ func setTargeting(targeting map[string]any, field string, v any) {
 	}
 }
 
+// bid returns how an ad group bids, as the configuration has it: the
+// strategy and the amount in millionths. The API has a target apart, as
+// `target_strategy` and `target_micros`, and any other as `strategy` and
+// `max_bid_micros`; here a target is a strategy as any, and its amount
+// the amount.
+func (g adGroup) bid() (strategy string, amount int64) {
+	if g.Bidding.TargetStrategy != "" {
+		return g.Bidding.TargetStrategy, g.Bidding.TargetMicros
+	}
+	return g.Bidding.Strategy, g.Bidding.MaxBidMicros
+}
+
+// isTarget reports whether a strategy bids to a target.
+func isTarget(strategy string) bool {
+	return strings.HasPrefix(strategy, "target_")
+}
+
+// amountField returns the field a request has the amount of a strategy
+// in.
+func amountField(strategy string) string {
+	if isTarget(strategy) {
+		return "target_micros"
+	}
+	return "max_bid_micros"
+}
+
 // group is what a change of an ad group sends. How it bids is set whole,
 // with what it is paid by, so the ad group is read first where a change is
 // of its bid.
@@ -316,8 +342,7 @@ func (a *applier) group(ctx context.Context, at string, c adfile.Change) (map[st
 		}
 		bids = true
 		event = current.Bidding.BillingEventType
-		strategy = current.Bidding.Strategy
-		amount = current.Bidding.MaxBidMicros
+		strategy, amount = current.bid()
 		return nil
 	}
 	for _, f := range c.Fields {
@@ -362,15 +387,16 @@ func (a *applier) group(ctx context.Context, at string, c adfile.Change) (map[st
 	}
 	if bids {
 		// A strategy is sent where it is changed, and an amount alone
-		// where it is not: so the API has an amount changed.
+		// where it is not: so the API has an amount changed. A target
+		// is sent with its strategy always, as the API has it.
 		bidding := map[string]any{
 			"billing_event_type": event,
 		}
-		if strategyChanged {
+		if strategyChanged || isTarget(strategy) {
 			bidding["strategy"] = strategy
 		}
 		if amount > 0 && !amountWithdrawn && !strings.HasPrefix(strategy, "maximize_") {
-			bidding["max_bid_micros"] = amount
+			bidding[amountField(strategy)] = amount
 		}
 		data["bidding_config"] = bidding
 	}
@@ -535,7 +561,8 @@ func (a *applier) create(ctx context.Context, c adfile.Change) error {
 		bidding := map[string]any{
 			"billing_event_type": text(bid["event"]),
 		}
-		if strategy := text(bid["strategy"]); strategy != "" {
+		strategy := text(bid["strategy"])
+		if strategy != "" {
 			bidding["strategy"] = strategy
 		}
 		if amount := text(bid["amount"]); amount != "" {
@@ -546,7 +573,7 @@ func (a *applier) create(ctx context.Context, c adfile.Change) error {
 					err,
 				)
 			}
-			bidding["max_bid_micros"] = micros
+			bidding[amountField(strategy)] = micros
 		}
 		data["bidding_config"] = bidding
 	case adfile.KindAd:

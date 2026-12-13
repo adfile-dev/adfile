@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -272,6 +273,30 @@ func TestApply(t *testing.T) {
 			},
 		},
 		{
+			name: "an ad group's target",
+			changes: []adfile.Change{
+				{
+					Action: adfile.ActionUpdate,
+					Kind:   adfile.KindGroup,
+					Path:   "launch/builders",
+					ID:     "adgrp_1",
+					Fields: []adfile.FieldChange{
+						{
+							Name: "bid.strategy",
+							To:   "target_cpc",
+						},
+						{
+							Name: "bid.amount",
+							To:   "2",
+						},
+					},
+				},
+			},
+			exp: []string{
+				`POST /v1/ad_groups/adgrp_1 {"bidding_config":{"billing_event_type":"click","strategy":"target_cpc","target_micros":2000000}}`,
+			},
+		},
+		{
 			name: "an ad's title, parameters and image",
 			changes: []adfile.Change{
 				{
@@ -476,6 +501,47 @@ func TestApply(t *testing.T) {
 // TestIdempotencyKey holds that an object is made with the same key
 // each time it is made as it is, so that the API gives the one it made,
 // and with another where it says anything else or is another object.
+func TestAdGroupBid(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		body        string
+		expStrategy string
+		expAmount   int64
+	}{
+		{
+			name:        "a fixed bid",
+			body:        `{"bidding_config": {"billing_event_type": "click", "strategy": "fixed_bid", "max_bid_micros": 2000000}}`,
+			expStrategy: "fixed_bid",
+			expAmount:   2000000,
+		},
+		{
+			name:        "a target",
+			body:        `{"bidding_config": {"billing_event_type": "click", "target_strategy": "target_cpc", "target_micros": 2000000}}`,
+			expStrategy: "target_cpc",
+			expAmount:   2000000,
+		},
+		{
+			name:        "one that maximizes",
+			body:        `{"bidding_config": {"billing_event_type": "click", "strategy": "maximize_clicks"}}`,
+			expStrategy: "maximize_clicks",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var g adGroup
+			if err := json.Unmarshal([]byte(test.body), &g); err != nil {
+				t.Fatal(err)
+			}
+			strategy, amount := g.bid()
+			if act, exp := strategy, test.expStrategy; act != exp {
+				t.Errorf("strategy: %q; want %q", act, exp)
+			}
+			if act, exp := amount, test.expAmount; act != exp {
+				t.Errorf("amount: %d; want %d", act, exp)
+			}
+		})
+	}
+}
+
 func TestIdempotencyKey(t *testing.T) {
 	var keys []string
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

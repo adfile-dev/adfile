@@ -580,6 +580,11 @@ Protocol, on standard input and output, or over HTTP with `--listen`.
   accounts the configuration names, and whether the agent may apply
   there. `schema` runs `ad schema` and is of no project, so it takes
   none and is every agent's.
+- `pull` runs `ad pull --yes`, and alone, as it writes files: an agent
+  that may write a file may be given what the accounts have, and what
+  was written is the result. With `dry_run` it is `ad pull --dry-run`,
+  which shows that and writes nothing; it writes by default, as what
+  it writes is files, which a revision takes back.
 - `list_files`, `read_file`, `write_file` and `edit_file` reach the
   configuration file, the YAML files of its drop-in directory and the
   lock, which is not written. `write_file` replaces a file whole;
@@ -867,7 +872,12 @@ Docs: `https://developers.openai.com/ads/llms-full.txt`
   !platform`, and one that is to be made with none, as one that leaves
   it to the platform, is not made (`Narrow`).
 - A campaign's budget and an ad group's bid are `Required`, as the spec
-  has them of one that is made. A description and the times that are
+  has them of one that is made. A bid to a target is read apart, as
+  `target_strategy` and `target_micros`, and sent as the `strategy`
+  with `target_micros`; here it is a `strategy` as any, with the
+  target its `amount` (`adGroup.bid`). OpenAI deprecates the fixed bid
+  of a click on January 1, 2027, and until then may make a target of
+  one it is given. A description and the times that are
   not set are sent as null, which the spec takes.
 - Removal archives, which cannot be undone, and an archived object
   reads as absent.

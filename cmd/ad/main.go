@@ -211,6 +211,10 @@ func flagParseOptions(args []string) (
 				if name == "dir" {
 					return []string{"C", name}
 				}
+				// And what shows and does not do, with git's letter.
+				if name == "dry-run" {
+					return []string{"n", name}
+				}
 				// And the key file, with age's letter.
 				if name == "identity" {
 					return []string{"i", name}

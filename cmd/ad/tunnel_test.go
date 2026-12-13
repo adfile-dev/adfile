@@ -189,7 +189,7 @@ func TestTunnelServeProjects(t *testing.T) {
 			list:      true,
 			expStatus: http.StatusOK,
 			exp: "apply edit_file list_accounts list_assets list_files list_projects" +
-				" list_revisions plan read_file schema stats write_file",
+				" list_revisions plan pull read_file schema stats write_file",
 		},
 		{
 			// An agent of the latest revision asks what the server
@@ -231,7 +231,7 @@ func TestTunnelServeProjects(t *testing.T) {
 			message:   `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
 			expStatus: http.StatusOK,
 			exp: "apply edit_file list_accounts list_assets list_files list_projects" +
-				" list_revisions plan read_file schema stats write_file",
+				" list_revisions plan pull read_file schema stats write_file",
 		},
 		{
 			// The schema is of no project, and takes none.

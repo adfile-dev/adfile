@@ -107,6 +107,12 @@ type (
 			BillingEventType string `json:"billing_event_type"`
 			Strategy         string `json:"strategy"`
 			MaxBidMicros     int64  `json:"max_bid_micros"`
+
+			// TargetStrategy and TargetMicros are how an ad group that
+			// bids to a target is read: a request has the two as the
+			// strategy and `target_micros`.
+			TargetStrategy string `json:"target_strategy"`
+			TargetMicros   int64  `json:"target_micros"`
 		} `json:"bidding_config"`
 	}
 

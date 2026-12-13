@@ -151,11 +151,12 @@ func (p *Platform) importGroup(ctx context.Context, req adfile.ImportRequest, c 
 	if g.Bidding.BillingEventType != "" {
 		bid["event"] = g.Bidding.BillingEventType
 	}
-	if g.Bidding.Strategy != "" {
-		bid["strategy"] = g.Bidding.Strategy
+	strategy, amount := g.bid()
+	if strategy != "" {
+		bid["strategy"] = strategy
 	}
-	if g.Bidding.MaxBidMicros > 0 {
-		bid["amount"] = decimal(g.Bidding.MaxBidMicros)
+	if amount > 0 {
+		bid["amount"] = decimal(amount)
 	}
 	if len(bid) > 0 {
 		block["bid"] = bid

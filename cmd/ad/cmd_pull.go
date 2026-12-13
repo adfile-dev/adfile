@@ -24,6 +24,7 @@ type pullCommand struct {
 	config *config
 
 	yes       bool
+	dryRun    bool
 	platforms []string
 }
 
@@ -43,6 +44,10 @@ func (c *pullCommand) DefineFlags(fs *flag.FlagSet) {
 	fs.BoolVar(&c.yes,
 		"yes", false,
 		"write without asking",
+	)
+	fs.BoolVar(&c.dryRun,
+		"dry-run", false,
+		"show what would be written, and write nothing",
 	)
 	definePlatformFlag(&c.platforms, fs)
 }
@@ -236,6 +241,10 @@ func (c *pullCommand) Run(ctx context.Context, args []string) error {
 			" on a platform changes.\n\n",
 		count(written, "field"), count(len(changed), "file"),
 	)
+	if c.dryRun {
+		fmt.Fprintln(cfg.stderr, "Nothing is written.")
+		return nil
+	}
 	if !c.yes {
 		if cfg.term == nil {
 			return cli.Exitf(2, "nothing is written: pass --yes to write without being asked")
