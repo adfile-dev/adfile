@@ -96,8 +96,9 @@ type pairing struct {
 	challenge   string
 
 	// endpoint is the id of the endpoint the agent asked for a token
-	// of, empty where it named none: then it is the one the machine
-	// named when the code was typed at it.
+	// of, by its address, empty where it asked at the relay's or named
+	// nothing: then it is the one the machine named when the code was
+	// typed at it.
 	endpoint string
 
 	// key is the key of the machine the code was typed at, empty until
@@ -133,16 +134,21 @@ func (r *Relay) now() time.Time {
 	return time.Now()
 }
 
-// resource returns the address of an endpoint, which is what a token is
-// for.
+// resource returns the address of an endpoint, or the relay's where
+// the id is empty, which is every endpoint's: it is what a token is
+// for, as an agent names it (RFC 8707).
 func (r *Relay) resource(endpoint string) string {
 	return r.url() + EndpointPath(endpoint)
 }
 
 // endpointOf returns the id of the endpoint an address is of, as an
-// agent names what it wants a token for (RFC 8707), and whether it is
-// one of this relay's.
+// agent names what it wants a token for, and whether the address is one
+// of this relay's. At the relay's own address the id is empty: the
+// endpoint is then the one of the machine that lets the agent in.
 func (r *Relay) endpointOf(resource string) (string, bool) {
+	if resource == r.resource("") {
+		return "", true
+	}
 	id, ok := strings.CutPrefix(resource, r.url()+MCPPath+"/")
 	if !ok {
 		return "", false
@@ -153,13 +159,16 @@ func (r *Relay) endpointOf(resource string) (string, bool) {
 	return id, true
 }
 
-// serveResourceMetadata says which authorization server the tokens of an
-// endpoint are from: this one (RFC 9728).
+// serveResourceMetadata says which authorization server the tokens are
+// from that are taken at the relay's address or at an endpoint's: this
+// one (RFC 9728).
 func (r *Relay) serveResourceMetadata(w http.ResponseWriter, hr *http.Request) {
 	endpoint := hr.PathValue("endpoint")
-	if _, ok := tunnel.DecodeEndpointID(endpoint); !ok {
-		http.NotFound(w, hr)
-		return
+	if endpoint != "" {
+		if _, ok := tunnel.DecodeEndpointID(endpoint); !ok {
+			http.NotFound(w, hr)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"resource":                 r.resource(endpoint),
@@ -248,8 +257,9 @@ func (r *Relay) serveAuthorize(w http.ResponseWriter, hr *http.Request) {
 		return
 	}
 	state := q.Get("state")
-	// An agent that names no endpoint is let in to the one the machine
-	// names, and is refused at any other.
+	// An agent that asked at the relay's address, or names nothing, is
+	// let in to the endpoint of the machine the code is typed at. One
+	// that asked at an endpoint's is let in to that one alone.
 	var (
 		endpoint string
 		known    = true
@@ -402,8 +412,10 @@ func (r *Relay) serveToken(w http.ResponseWriter, hr *http.Request) {
 		return
 	}
 	// The token is of the endpoint the machine let the agent in to,
-	// and of no other the agent may name here.
-	if res := form.Get("resource"); res != "" && res != r.resource(x.endpoint) {
+	// and of no other the agent may name here: it names the relay's
+	// address, that endpoint's, or nothing.
+	res := form.Get("resource")
+	if res != "" && res != r.resource("") && res != r.resource(x.endpoint) {
 		writeJSON(w, http.StatusBadRequest, oauthError("invalid_target"))
 		return
 	}

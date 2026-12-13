@@ -689,17 +689,21 @@ design, with the reason of each decision and what is built, is
   setting of the package's), and a frame is written here, in one write.
 - **An endpoint** is what a relay passes on to: one MCP server behind a
   key, named by a list of words, whose id is a hash of the two
-  (`tunnel.EndpointID`) and whose address at the relay is `/mcp/<id>`.
-  A relay keeps no list of them, and a token is of one endpoint and is
-  refused at another. `ad` has one endpoint of a key, named `adfile`
+  (`tunnel.EndpointID`). A relay keeps no list of them. An agent
+  reaches every one at the relay's one address, `/mcp`
+  (`relay.MCPPath`), which is what `ad` prints and a guide writes: its
+  token is of the endpoint of the machine its pairing code was typed
+  at, and reaches no other. The relay has an address of an endpoint's
+  own too, `/mcp/<id>` (`relay.EndpointPath`), where a token of
+  another is refused, for what is to be reached apart; `ad` gives
+  nobody that one. `ad` has one endpoint of a key, named `adfile`
   (`tunnelEndpoint`), so an agent has one connector for a machine and
-  the projects are told apart by the tools. `ad tunnel url` prints the
-  address with nothing served and no relay reached.
+  the projects are told apart by the tools.
 - **The key** is the machine's and no profile's: Ed25519, made the
   first time and kept in `~/.config/adfile/tunnel.key` (`machineDir`,
   `config.tunnelKey`), a file its owner alone reads and not encrypted,
-  as an SSH key is kept. So no settings are opened to pair, to print
-  the address, to allow or to forget.
+  as an SSH key is kept. So no settings are opened to pair, to allow
+  or to forget.
 - **Pairing** lets an agent in: the relay, which is the agent's OAuth
   authorization server, shows a code on its page, and a person runs
   `ad tunnel pair --code <code>` and says yes to the agent it names.

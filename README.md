@@ -111,8 +111,9 @@ ad tunnel serve                  # for an agent elsewhere, as a chat on the web
 
 The first prints the address and the token to give the agent. The
 second dials a relay, `relay.adfile.dev` or an `adrelay` of your own
-that `--relay` names, and prints the address to add to the agent as a
-connector; the agent is let in by a pairing you confirm. Either way the
+that `--relay` names, and prints the relay's address to add to the
+agent as a connector; the agent is let in by a pairing you confirm,
+which is what ties it to your machine. Either way the
 credentials stay on your machine.
 
 An agent can also set adfile up with you and work with the command

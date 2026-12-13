@@ -90,7 +90,7 @@ func TestPairing(t *testing.T) {
 				t.Errorf("iss: %q; want %q", act, exp)
 			}
 			status, answer := redeem(t, srv, q.Get("code"), map[string]string{
-				"resource": "https://relay.example" + EndpointPath(f.endpoint),
+				"resource": "https://relay.example" + MCPPath,
 			})
 			if status != http.StatusOK {
 				t.Fatalf("token status: %d; want %d", status, http.StatusOK)
@@ -103,7 +103,7 @@ func TestPairing(t *testing.T) {
 			}
 			token, _ := answer["access_token"].(string)
 
-			req, err := http.NewRequest(http.MethodPost, srv.URL+EndpointPath(f.endpoint), strings.NewReader(call(1, "echo", "hello")))
+			req, err := http.NewRequest(http.MethodPost, srv.URL+MCPPath, strings.NewReader(call(1, "echo", "hello")))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -264,15 +264,7 @@ func TestAuthorize(t *testing.T) {
 		{
 			name: "a token for another server",
 			query: map[string]string{
-				"resource": "https://other.example/mcp/aaaaaaaaaaaaaaaaaaaaaaaaaa",
-			},
-			expStatus:   http.StatusFound,
-			expLocation: "https://agent.example/callback?error=invalid_target&iss=https%3A%2F%2Frelay.example&state=s1",
-		},
-		{
-			name: "a token for the path with no endpoint",
-			query: map[string]string{
-				"resource": "https://relay.example/mcp",
+				"resource": "https://other.example/mcp",
 			},
 			expStatus:   http.StatusFound,
 			expLocation: "https://agent.example/callback?error=invalid_target&iss=https%3A%2F%2Frelay.example&state=s1",
@@ -697,33 +689,44 @@ func TestPairCodes(t *testing.T) {
 	}
 }
 
-// TestPairEndpoint holds that an agent is let in to the endpoint it
-// asked at and no other: a machine of another endpoint is told so and
-// the code is left for the one it is of, and an agent that named none
-// has a token of the endpoint the machine named, good there alone.
+// TestPairEndpoint holds which endpoint an agent is let in to. One that
+// asked at the relay's address, or said nothing, is let in to the
+// endpoint of the machine its code is typed at, and its token reaches
+// that one. One that asked at an endpoint's own address is let in to
+// that endpoint alone: a machine of another is told so, and the code is
+// left for the one it is of.
 func TestPairEndpoint(t *testing.T) {
 	for _, test := range []struct {
 		name string
 
-		// asked is that the agent said which endpoint it wants a token
-		// of, the one the fixture's tunnel serves.
-		asked bool
+		// asked is what the agent said it wants a token for: nothing,
+		// "the relay's" address, or "the endpoint's", the one the
+		// fixture's tunnel serves.
+		asked string
 
 		// expReason is what a machine of another endpoint of the key is
-		// answered, and expStatus what the agent is at the tunnel's
-		// endpoint, with the token it has in the end.
+		// answered when the code is typed at it. Where it is let in,
+		// the code is not typed at the tunnel's machine.
 		expReason string
-		expStatus int
+
+		// exp is what the agent is answered a call with at the relay's
+		// address, with the token it has in the end.
+		exp string
 	}{
 		{
-			name:      "the agent asked for the endpoint",
-			asked:     true,
-			expReason: tunnel.ReasonEndpoint,
-			expStatus: http.StatusOK,
+			name:  "the agent asked at the relay's address",
+			asked: "the relay's",
+			exp:   "The user's machine is not connected to the relay",
 		},
 		{
-			name:      "the agent asked for none",
-			expStatus: http.StatusUnauthorized,
+			name: "the agent said nothing",
+			exp:  "The user's machine is not connected to the relay",
+		},
+		{
+			name:      "the agent asked at the endpoint's address",
+			asked:     "the endpoint's",
+			expReason: tunnel.ReasonEndpoint,
+			exp:       `"text":"echo: hello"`,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -732,7 +735,12 @@ func TestPairEndpoint(t *testing.T) {
 			defer srv.Close()
 
 			var query map[string]string
-			if test.asked {
+			switch test.asked {
+			case "the relay's":
+				query = map[string]string{
+					"resource": "https://relay.example" + MCPPath,
+				}
+			case "the endpoint's":
 				query = map[string]string{
 					"resource": "https://relay.example" + EndpointPath(f.endpoint),
 				}
@@ -795,7 +803,7 @@ func TestPairEndpoint(t *testing.T) {
 			}
 			token, _ := answer["access_token"].(string)
 
-			req, err := http.NewRequest(http.MethodPost, srv.URL+EndpointPath(f.endpoint), strings.NewReader(call(1, "echo", "hello")))
+			req, err := http.NewRequest(http.MethodPost, srv.URL+MCPPath, strings.NewReader(call(1, "echo", "hello")))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -807,8 +815,15 @@ func TestPairEndpoint(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer asked.Body.Close()
-			if asked.StatusCode != test.expStatus {
-				t.Errorf("status: %d; want %d", asked.StatusCode, test.expStatus)
+			if act, exp := asked.StatusCode, http.StatusOK; act != exp {
+				t.Errorf("status: %d; want %d", act, exp)
+			}
+			body, err := io.ReadAll(asked.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(body), test.exp) {
+				t.Errorf("body: %s; want it to have %s", body, test.exp)
 			}
 		})
 	}
@@ -874,9 +889,15 @@ func TestMetadata(t *testing.T) {
 		exp  string
 	}{
 		{
+			name: "the protected resource, by the path of the relay's address",
+			path: "/.well-known/oauth-protected-resource/mcp",
+			exp: `{"authorization_servers":["https://relay.example"],"bearer_methods_supported":["header"],` +
+				`"resource":"https://relay.example/mcp"}`,
+		},
+		{
 			// An endpoint's is said whether or not a tunnel serves it:
 			// the relay has no list of them.
-			name: "the protected resource, by the path of the endpoint",
+			name: "the protected resource, by the path of an endpoint",
 			path: "/.well-known/oauth-protected-resource/mcp/aaaaaaaaaaaaaaaaaaaaaaaaaa",
 			exp: `{"authorization_servers":["https://relay.example"],"bearer_methods_supported":["header"],` +
 				`"resource":"https://relay.example/mcp/aaaaaaaaaaaaaaaaaaaaaaaaaa"}`,
@@ -887,7 +908,7 @@ func TestMetadata(t *testing.T) {
 			exp:  "404 page not found",
 		},
 		{
-			name: "the protected resource of no endpoint",
+			name: "the protected resource of no path",
 			path: "/.well-known/oauth-protected-resource",
 			exp:  "404 page not found",
 		},
@@ -1031,9 +1052,9 @@ func (f *fixture) pairer(srv *httptest.Server) *tunnel.Pairer {
 // the machine was told of and that address.
 func (f *fixture) pairOnce(t *testing.T, srv *httptest.Server, grant string) (*tunnel.Agent, string) {
 	t.Helper()
-	// The agent asks at the endpoint's address, and says so.
+	// The agent asks at the relay's address, and says so.
 	status, page, _ := authorize(t, srv, map[string]string{
-		"resource": "https://relay.example" + EndpointPath(f.endpoint),
+		"resource": "https://relay.example" + MCPPath,
 	})
 	if status != http.StatusOK {
 		t.Fatalf("authorize status: %d; want %d", status, http.StatusOK)

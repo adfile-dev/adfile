@@ -85,10 +85,9 @@ Three things say who may do what, each kept by another party.
     └─────────────────┘   └──────────────────┘   └──────────────────┘
 
 **The machine's key** is an Ed25519 key pair, made the first time a
-tunnel command runs. Its public half is where your machine's address at
-the relay comes from, so the address is the same every time. The relay
-lets a tunnel serve that address only after it signs a challenge with
-the private half.
+tunnel command runs. Its public half is how the relay knows your
+machine: an agent's token names it, and the relay lets a tunnel answer
+for it only after it signs a challenge with the private half.
 
 **A grant** is a random id your machine makes when you pair an agent,
 kept with the agent's client id, which is the address where the agent

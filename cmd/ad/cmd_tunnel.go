@@ -15,7 +15,6 @@ import (
 	"github.com/gobwas/cli"
 
 	"adfile.dev/adfile/internal/relay"
-	"adfile.dev/adfile/internal/tunnel"
 )
 
 // defaultRelay is the relay a tunnel dials unless told another.
@@ -27,24 +26,19 @@ const defaultRelay = "https://relay.adfile.dev"
 var tunnelEndpoint = []string{"adfile"}
 
 // connectorURL returns the address an agent is given as a connector, to
-// reach what a key serves through a relay.
-func connectorURL(addr relayAddress, key ed25519.PrivateKey) (string, error) {
-	id, err := tunnel.EndpointID(key.Public().(ed25519.PublicKey), tunnelEndpoint)
-	if err != nil {
-		return "", err
-	}
-	return addr.url + relay.EndpointPath(id), nil
+// reach a machine through a relay. It is the relay's and the same for
+// every machine: which one an agent reaches is the one it was paired
+// with.
+func connectorURL(addr relayAddress) string {
+	return addr.url + relay.MCPPath
 }
 
 // tunnelCommands are the commands of `ad tunnel`: serve answers the
-// agents, url prints where they reach it, pair lets one in, allow lets one that is paired in to
+// agents, pair lets one in, allow lets one that is paired in to
 // another project, and forget takes that back.
 func tunnelCommands(config *config) cli.Commands {
 	return cli.Commands{
 		"serve": &tunnelServeCommand{
-			config: config,
-		},
-		"url": &tunnelURLCommand{
 			config: config,
 		},
 		"pair": &tunnelPairCommand{
@@ -118,7 +112,7 @@ func relayURL(s string) (relayAddress, error) {
 
 // tunnelKey returns the key a relay knows this machine by, and makes
 // and saves one where there is none. The key is the machine's and no
-// profile's: one address reaches the projects of every profile. It is
+// profile's: one pairing reaches the projects of every profile. It is
 // kept as an SSH key is, in a file that its owner alone reads, and is
 // opened with nothing asked.
 func (c *config) tunnelKey() (ed25519.PrivateKey, error) {

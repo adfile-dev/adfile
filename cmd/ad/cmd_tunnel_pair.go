@@ -363,10 +363,11 @@ func pairError(host string, err error) error {
 		)
 	case tunnel.ReasonEndpoint:
 		return fmt.Errorf(
-			"relay %q: that code is of an agent that was given another"+
-				" address than the one `ad tunnel url` prints here:"+
-				" that of another machine. Give the agent this one's,"+
-				" or run this there",
+			"relay %q: that code is of an agent that was given an"+
+				" address of its own, which is not this machine's: add"+
+				" the relay's address that ends with /mcp to the agent"+
+				" as a connector, or run this on the machine that"+
+				" address is of",
 			host,
 		)
 	}

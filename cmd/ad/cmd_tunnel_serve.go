@@ -117,10 +117,7 @@ func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	connector, err := connectorURL(addr, key)
-	if err != nil {
-		return err
-	}
+	connector := connectorURL(addr)
 	// The person is asked about the agent before the relay is dialed,
 	// and the relay is told their answer once it passes requests here:
 	// the agent, which is sent back then, is answered from its first.

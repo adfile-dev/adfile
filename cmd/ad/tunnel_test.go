@@ -336,7 +336,7 @@ func TestTunnelServeProjects(t *testing.T) {
 			go func() {
 				defer cancel()
 				for ctx.Err() == nil {
-					req, err := http.NewRequestWithContext(ctx, http.MethodPost, srv.URL+relay.EndpointPath(endpoint), strings.NewReader(body))
+					req, err := http.NewRequestWithContext(ctx, http.MethodPost, srv.URL+relay.MCPPath, strings.NewReader(body))
 					if err != nil {
 						return
 					}
@@ -424,7 +424,7 @@ func TestTunnelServeProjects(t *testing.T) {
 				pairings:   pairings,
 				noTerminal: true,
 			})
-			exp := "\nServing tunnel at http://<relay>" + relay.EndpointPath(endpoint) + ":\n" +
+			exp := "\nServing tunnel at http://<relay>" + relay.MCPPath + ":\n" +
 				" - " + filepath.Join(dir, "one") + "\n" +
 				" - " + filepath.Join(dir, "two") + "\n" +
 				"\n" +
@@ -448,88 +448,6 @@ func TestTunnelServeProjects(t *testing.T) {
 			}
 			if act.failed != test.expError {
 				t.Errorf("failed: %t; want %t", act.failed, test.expError)
-			}
-		})
-	}
-}
-
-// TestTunnelURL holds that url prints the address of what the
-// machine's key serves at a relay, which it does not reach, and that
-// it opens no settings.
-func TestTunnelURL(t *testing.T) {
-	for _, test := range []struct {
-		name string
-		args []string
-
-		// noKey says the machine has no key yet.
-		noKey bool
-
-		expExit   int
-		expStdout string
-		expStderr string
-	}{
-		{
-			// The id is of the key of a seed of zeros.
-			name:      "at the relay that is dialed unless another is named",
-			expStdout: "https://relay.adfile.dev/mcp/drb7gncsvlc352mfa66cqebjz4\n",
-		},
-		{
-			name:      "at another relay",
-			args:      []string{"--relay", "http://127.0.0.1:8888"},
-			expStdout: "http://127.0.0.1:8888/mcp/drb7gncsvlc352mfa66cqebjz4\n",
-		},
-		{
-			name:      "what is no relay's address",
-			args:      []string{"--relay", "relay.example"},
-			expExit:   2,
-			expStderr: "--relay: \"relay.example\" is not a relay's URL: write it as https://relay.example\n",
-		},
-		{
-			name:      "an argument",
-			args:      []string{"one"},
-			expExit:   2,
-			expStderr: "unexpected argument: \"one\"\n",
-		},
-		{
-			// The key is nobody's to type: it is made with nothing
-			// asked, and kept for its owner alone to read.
-			name:      "no key yet",
-			noKey:     true,
-			expStderr: "Made this machine's tunnel key and saved it in <machine>/tunnel.key.\n",
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			key := zeroKey
-			if test.noKey {
-				key = ""
-			}
-			out := run(t, scenario{
-				args:       append([]string{"tunnel", "url"}, test.args...),
-				tunnelKey:  key,
-				noTerminal: true,
-			})
-			if out.exit != test.expExit {
-				t.Errorf("exit: %d; want %d", out.exit, test.expExit)
-			}
-			if test.noKey {
-				// The address is of the key that was made.
-				const prefix = "https://relay.adfile.dev/mcp/"
-				id, _ := strings.CutPrefix(strings.TrimSuffix(out.stdout, "\n"), prefix)
-				if act, exp := len(id), 26; act != exp {
-					t.Errorf("stdout: %q; want %s and an id of %d letters", out.stdout, prefix, exp)
-				}
-				info, err := os.Stat(filepath.Join(out.machine, "tunnel.key"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if act, exp := info.Mode().Perm(), fs.FileMode(0600); act != exp {
-					t.Errorf("mode of the key's file: %v; want %v", act, exp)
-				}
-			} else if act, exp := out.stdout, test.expStdout; act != exp {
-				t.Errorf("stdout: %q; want %q", act, exp)
-			}
-			if act, exp := out.stderr, test.expStderr; act != exp {
-				t.Errorf("stderr: %q; want %q", act, exp)
 			}
 		})
 	}

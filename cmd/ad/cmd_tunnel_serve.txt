@@ -19,11 +19,10 @@ nothing asked.
 The relay knows this machine by a key, which is made the first time and
 kept in a file beside the profiles, tunnel.key, that its owner alone
 reads: it is no profile's, and is not encrypted, as an SSH key need not
-be. Agents reach what the key serves at one address, which the command
-prints and an agent is given as a connector: it is the same every time,
-whatever the projects and their profiles, and `ad tunnel url` prints it
-with nothing served. The connection is made again by itself when it
-breaks.
+be. Agents reach the relay at one address, which the command prints and
+an agent is given as a connector: it is the relay's, the same for every
+machine, and an agent reaches the machine it was paired with. The
+connection is made again by itself when it breaks.
 
 It asks nothing once it serves, and needs no terminal then. An agent is
 paired with `ad tunnel pair`, run in a project's directory in another

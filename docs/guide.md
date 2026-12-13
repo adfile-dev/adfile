@@ -426,10 +426,12 @@ relay and the agent talks to the relay. Your credentials stay on your
 machine. The relay passes on what the tools are asked and what they
 answer, and nothing reaches the machine while the command does not run.
 
-1. Print the address of this machine at the relay, and add it to the
-   agent as a connector:
+1. Add the relay's address to the agent as a connector:
 
-       ad tunnel url
+       https://relay.adfile.dev/mcp
+
+   It is the same for everyone: which machine the agent reaches is
+   the one the next two steps pair it with.
 
 2. The agent sends you to the relay's page, which shows a pairing code.
 3. In the project's directory, let the agent in and serve:
@@ -479,7 +481,6 @@ how each is taken back; [tunnel.md](tunnel.md) has the design.
 | `ad schema` | Prints the JSON Schema of a configuration file: every section and field, with its type, the words it is one of, whether it is required and what it means. It needs no project and no credentials. `--platform google` has that platform's blocks and no other; `--path campaigns.x.google.bidding` is the schema of that value alone, whatever name is in place of `x`; `--compact` (`-c`) prints it on one line. |
 | `ad mcp` | Serves an agent on this machine, on standard input and output, or over HTTP with `--listen <address>` (`-l`). `--allow-apply` lets it apply, `--projects` serves several projects, `--log-level` says how much it logs. |
 | `ad tunnel serve` | Serves the same tools to an agent elsewhere, through a relay, until it is stopped. `--pair-code <code>` lets an agent in first; `--projects` as `ad mcp`; `--relay` names another relay. |
-| `ad tunnel url` | Prints the address to add to an agent as a connector, with nothing served. |
 | `ad tunnel pair --code <code>` | Lets the agent the relay's page shows the code for in to the project it is run in. |
 | `ad tunnel allow <host>...` | Lets agents that are paired in to another project. |
 | `ad tunnel forget <host>...` | Takes a project back from the agents at the hosts, and with `--all` their pairing. |

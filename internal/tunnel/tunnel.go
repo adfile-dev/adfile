@@ -173,7 +173,7 @@ var ErrEndpointName = errors.New(
 )
 
 // EndpointID returns the id of an endpoint: of one MCP server behind a
-// key, which an agent reaches at an address of its own. It is a hash of
+// key, which an agent's token is of. It is a hash of
 // the key and the name, a list of words in order that may be of none,
 // each hashed with its length so that no two names read as one. The id
 // says nothing of the name, is the same every time, and is made again

@@ -14,13 +14,18 @@ import (
 	"adfile.dev/adfile/internal/tunnel"
 )
 
-// TestMCP holds what an agent is answered at a relay's endpoint: a
+// TestMCP holds what an agent is answered at a relay's address: a
 // request with a token of the relay's is passed on to the token's tunnel,
 // and the status says what became of it.
 // resourceMetadata stands, in what a test expects of a header, for
-// where the endpoint of the test's tunnel says its tokens are from: its
-// id is of a key made for the test.
-const resourceMetadata = "the endpoint's resource metadata"
+// where the relay says the tokens taken at its address are from, and
+// endpointMetadata for where it says those taken at the address of the
+// endpoint of the test's tunnel are, whose id is of a key made for the
+// test.
+const (
+	resourceMetadata = "the relay's resource metadata"
+	endpointMetadata = "the endpoint's resource metadata"
+)
 
 func TestMCP(t *testing.T) {
 	for _, test := range []struct {
@@ -28,13 +33,14 @@ func TestMCP(t *testing.T) {
 
 		// token is which token the request has: good, none, garbage,
 		// expired, another relay's, one signed with a key the relay does
-		// not have, one of a grant the machine does not have, one of
-		// another endpoint than is asked, or one of a tunnel that is not
-		// connected, which is asked at its own address.
+		// not have, one of a grant the machine does not have, or one of
+		// a tunnel that is not connected.
 		token string
 
-		// path is where the request is made, the endpoint's unless
-		// given. method is POST unless given, and header what the
+		// path is where the request is made, the relay's address unless
+		// given, and "the endpoint's" for the address of the endpoint
+		// the test's tunnel serves. method is POST unless given, and
+		// header what the
 		// request has beside its token, over the protocol's own.
 		path   string
 		method string
@@ -77,20 +83,32 @@ func TestMCP(t *testing.T) {
 			},
 		},
 		{
-			name:      "a token of another endpoint",
-			token:     "another endpoint's",
+			name:      "at the endpoint's own address",
+			token:     "good",
+			path:      "the endpoint's",
+			body:      call(1, "echo", "hello"),
+			expStatus: http.StatusOK,
+			exp:       `"text":"echo: hello"`,
+		},
+		{
+			name:      "a token of another endpoint, at the endpoint's own address",
+			token:     "another tunnel's",
+			path:      "the endpoint's",
 			body:      call(1, "echo", "hello"),
 			expStatus: http.StatusUnauthorized,
 			expHeader: map[string]string{
-				"WWW-Authenticate": resourceMetadata,
+				"WWW-Authenticate": endpointMetadata,
 			},
 		},
 		{
-			name:      "the path with no endpoint",
-			token:     "good",
-			path:      MCPPath,
+			name:      "no token, at the endpoint's own address",
+			token:     "none",
+			path:      "the endpoint's",
 			body:      call(1, "echo", "hello"),
-			expStatus: http.StatusNotFound,
+			expStatus: http.StatusUnauthorized,
+			expHeader: map[string]string{
+				"WWW-Authenticate": endpointMetadata,
+			},
 		},
 		{
 			name:      "what is no id of an endpoint",
@@ -255,14 +273,13 @@ func TestMCP(t *testing.T) {
 			if method == "" {
 				method = http.MethodPost
 			}
-			// The address is the endpoint's the tunnel serves, or that
-			// of one no tunnel does.
-			path := EndpointPath(f.endpoint)
-			switch {
-			case test.path != "":
+			path := MCPPath
+			switch test.path {
+			case "":
+			case "the endpoint's":
+				path = EndpointPath(f.endpoint)
+			default:
 				path = test.path
-			case test.token == "another tunnel's":
-				path = EndpointPath(away(t))
 			}
 			req, err := http.NewRequestWithContext(t.Context(), method, srv.URL+path, strings.NewReader(test.body))
 			if err != nil {
@@ -292,7 +309,11 @@ func TestMCP(t *testing.T) {
 				t.Errorf("status: %d; want %d", act, exp)
 			}
 			for name, exp := range test.expHeader {
-				if exp == resourceMetadata {
+				switch exp {
+				case resourceMetadata:
+					exp = `Bearer resource_metadata="https://relay.example` +
+						ResourceMetadataPath + MCPPath + `"`
+				case endpointMetadata:
 					exp = `Bearer resource_metadata="https://relay.example` +
 						ResourceMetadataPath + EndpointPath(f.endpoint) + `"`
 				}
@@ -408,7 +429,7 @@ func TestMCPStream(t *testing.T) {
 			// made again until the tunnel is there.
 			var res *http.Response
 			for {
-				req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+EndpointPath(endpoint), strings.NewReader(call(1, "echo", "hello")))
+				req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+MCPPath, strings.NewReader(call(1, "echo", "hello")))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -628,7 +649,7 @@ func (f *fixture) token(t *testing.T, which string) string {
 		}
 	case "another grant's":
 		token.Grant = "g2"
-	case "another tunnel's", "another endpoint's":
+	case "another tunnel's":
 		token.Endpoint = away(t)
 	default:
 		t.Fatalf("unknown token: %q", which)

@@ -24,10 +24,9 @@ talks to the relay, and the relay passes messages between them.
   standard input and output or, with `--listen`, over HTTP at a loopback
   address. It needs no relay and no pairing.
 - **`ad tunnel serve`** is the same server, reached through a relay at
-  an address of its own, which it prints. It serves until it is stopped
-  and asks nothing once it runs. `ad tunnel url` prints the address with
-  nothing served; `ad tunnel pair`, `allow` and `forget` are commands
-  that end, run beside it.
+  the relay's address, which it prints. It serves until it is stopped
+  and asks nothing once it runs. `ad tunnel pair`, `allow` and `forget`
+  are commands that end, run beside it.
 - **`adrelay`** is the relay, a command of its own (`cmd/adrelay`). It is
   an MCP endpoint and an OAuth authorization server for agents, and a
   WebSocket endpoint for tunnels. Anyone may run one; `--relay` names it.
@@ -73,12 +72,13 @@ The public key is the tunnel's identity. A new one would orphan every
 token bound to the old; no command makes one yet.
 
 - A profile is what a project reaches the platforms with, and what a
-  relay knows is the machine. So a machine has one address at a relay,
-  and one `ad tunnel serve` serves projects of several profiles.
+  relay knows is the machine. So an agent has one connector for a
+  machine, and one `ad tunnel serve` serves projects of several
+  profiles.
 - The key is not encrypted: it is a file its owner alone reads, as an
   SSH key is, since what it opens is less than what is beside it. It
   lets one stand in for the machine at a relay, and holds no platform's
-  credential. So `pair`, `url`, `allow` and `forget` open no settings
+  credential. So `pair`, `allow` and `forget` open no settings
   and ask nothing.
 - The settings of every profile that is served are opened when `serve`
   starts and not at a project's first request, so that a wrong
@@ -88,16 +88,24 @@ token bound to the old; no command makes one yet.
 
 **An endpoint.** One MCP server behind a key, which an agent has as one
 connector: the key and a name, which is a list of words in order. Its
-address at a relay is `/mcp/<id>`, the id a hash of the two (SHA-256 of
-the key and the name's words, each with its length; the first 16 bytes,
-in base32, 26 characters).
+id is a hash of the two (SHA-256 of the key and the name's words, each
+with its length; the first 16 bytes, in base32, 26 characters).
 
-- An agent has a connector by its address and one token for it, so what
-  is to be reached apart has an address apart.
-- A hash, and not the two written out: the address has one shape
-  whatever is behind it, nobody who has the address sees the name, and
-  the relay holds no list, as whoever serves or pairs says the key and
-  the name and the relay makes the id again.
+- A relay has one address for all of them, `/mcp`: an agent's token
+  says which endpoint it reaches, and the token is of the endpoint of
+  the machine the agent's pairing code was typed at. So one address is
+  written in a guide and in a list of connectors, and nobody looks up
+  their own.
+- An endpoint has an address of its own too, `/mcp/<id>`, for what is
+  to be reached apart: an agent that asks there is let in to that
+  endpoint alone, and a token of another is refused. `ad` gives nobody
+  that address. An agent keeps a connector by its address, so two
+  machines of one person are two connectors at one address under the
+  relay's, or one each at their own.
+- A hash, and not the two written out: an address has one shape
+  whatever is behind it, nobody who has it sees the name, and the
+  relay holds no list, as whoever serves or pairs says the key and the
+  name and the relay makes the id again.
 - `ad` has one endpoint of a key, named `adfile`. The protocol has no
   servers within a server, and a connector for each project would be a
   connector to add and a pairing for each, with the same tools in every
@@ -137,7 +145,7 @@ grant's id and when it expires, and an HMAC of them, in base64. Only the
 relay reads it, so it has no standard's format.
 
 - The signature covers the relay's host, so a token is good at no other
-  relay and at no other endpoint.
+  relay, and reaches no other endpoint than the one it names.
 - The relay checks the signature, the expiry and the endpoint on every
   request; the CLI checks that it still has the grant.
 - The key's number lets a relay change its key and still take the
@@ -177,23 +185,23 @@ The agent side is MCP's authorization, which is OAuth 2.1 with PKCE
 ([spec](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)).
 The page a person is sent to for consent is where the code is shown.
 
-1. The agent posts to the endpoint's address, `/mcp/<id>`, with no
-   token. The relay answers 401 with
+1. The agent posts to the relay's address, `/mcp`, with no token. The
+   relay answers 401 with
    `WWW-Authenticate: Bearer resource_metadata="…"`.
 2. The agent's client reads the protected resource metadata, which is
-   the endpoint's, and the authorization server metadata, both served
-   by the relay, and opens `/authorize` in the person's browser with
-   the endpoint's address as the `resource` (RFC 8707).
+   of the address it asked at, and the authorization server metadata,
+   both served by the relay, and opens `/authorize` in the person's
+   browser with that address as the `resource` (RFC 8707).
 3. The page shows the agent's name, the host of its redirect URI, and a
    pairing code, and waits. A code is 8 characters of an alphabet without
    look-alikes, and is good for one use and for 5 minutes.
 4. The person runs `ad tunnel pair --code <code>`, one of the two
    commands the page names under the code, which posts the code to the
    relay with the name of its endpoint, signed by the machine's key.
-5. The relay answers which agent the code belongs to, or that the agent
-   asked for another endpoint than this key's: a connector of another
-   machine. The CLI shows the name and the redirect host and asks yes
-   or no.
+5. The relay answers which agent the code belongs to, and from then the
+   code is of this machine's endpoint. Where the agent asked at an
+   endpoint's own address and it is another's, the relay says so. The
+   CLI shows the name and the redirect host and asks yes or no.
 6. On yes, the CLI makes a grant and saves it. The relay redirects the
    browser back to the agent with an authorization code, and the agent
    exchanges it for an access token bound to this endpoint and grant.
@@ -237,10 +245,11 @@ A prompt where the tunnel runs was lost among its logs.
   and tells it their answer once the relay passes requests here, so
   that the agent is answered from its first.
 
-**The agent says which endpoint it wants a token of** with `resource`,
-and the relay holds the machine that claims the code to it. An agent
-that says none is paired with whatever endpoint the machine names, and
-is refused at its own address where that is another. There is one
+**The machine says which endpoint the token is of**, by claiming the
+code: an agent that asked at the relay's address, or named no
+`resource`, is paired with whatever endpoint the machine names. One
+that asked at an endpoint's own address said which it wants, and the
+relay holds the machine that claims the code to it. There is one
 authorization server for all endpoints: one for each would need an
 issuer with a path, which agents find in several ways.
 
@@ -336,7 +345,7 @@ agent to pair again.
 ## The agent's connection
 
 The relay is an MCP server over Streamable HTTP as revision 2026-07-28
-has it: every request is its own POST to `/mcp/<id>`, there are no
+has it: every request is its own POST to `/mcp`, there are no
 sessions, and the server sends no requests of its own
 ([spec](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)).
 That is what lets a relay be this simple: one POST is one `request` down
@@ -376,8 +385,9 @@ Endpoints:
 
 | Path | What |
 | ---- | ---- |
-| `POST /mcp/<id>` | the MCP endpoint of an endpoint |
-| `GET /.well-known/oauth-protected-resource/mcp/<id>` | where the authorization server is |
+| `POST /mcp` | the MCP endpoint, of the endpoint the token names |
+| `POST /mcp/<id>` | the same, of one endpoint alone |
+| `GET /.well-known/oauth-protected-resource/mcp`, and with `/<id>` | where the authorization server is |
 | `GET /.well-known/oauth-authorization-server` | its metadata |
 | `GET /authorize` | the pairing page |
 | `POST /token` | authorization code for access token |
@@ -386,19 +396,16 @@ Endpoints:
 | `POST /pair/answer` | the machine's grant for the code's agent, or none |
 | `GET /healthz` | that the relay serves, for what watches it |
 
-What an agent is answered at `/mcp/<id>`:
+What an agent is answered at `/mcp`, and at `/mcp/<id>`:
 
 | Status | For |
 | ------ | --- |
-| 401, with where to begin | no good token, one of another endpoint, a grant the machine no longer has |
-| 404 | what is no id |
+| 401, with where to begin | no good token, a grant the machine no longer has, and at `/mcp/<id>` a token of another endpoint |
+| 404 | at `/mcp/<id>`, what is no id |
 | 400, with the protocol's error | another revision |
 | 403 | a page of a browser |
 | 413 | a message over 2 MiB |
 | 200, with an error of the relay's own | a tunnel that is away or late |
-
-An agent that asks at `/mcp` alone is answered with an error that says
-to add the address `ad tunnel serve` prints.
 
 ## When the tunnel is away
 
@@ -413,8 +420,8 @@ The pairing outlives the connection.
   nobody what the body says. So a request is answered 200 with a
   JSON-RPC error of the relay's own (-32010, and -32011 for a tunnel
   that is connected and does not answer in time), whose message says
-  what the person is to do: run `ad tunnel serve`, or add the address
-  it prints where what runs is on another machine.
+  what the person is to do: run `ad tunnel serve`, or add the
+  connector again and pair it where what runs is on another machine.
 - **The call of a tool is answered as a tool that failed** (`isError`),
   with the same message, as that is what a model is given for certain.
   A notification, which has no response, is answered 502 or 504.
