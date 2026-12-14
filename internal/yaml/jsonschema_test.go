@@ -202,11 +202,11 @@ func TestJSONSchemaAt(t *testing.T) {
 				`"$defs":{` +
 				`"geo":{"type":"array",` +
 				`"description":"Countries to target, each by its two letters of ISO 3166-1.` +
-				` A campaign's replace the defaults' whole, and an empty list leaves the platform's as they are.",` +
+				` A campaign's replace the defaults' whole, and an empty list is none: what the account has is taken away.",` +
 				`"items":{"type":"string","pattern":"^[A-Za-z]{2}$"}},` +
 				`"languages":{"type":"array",` +
 				`"description":"Languages to target, each by its two letters of ISO 639-1.` +
-				` A campaign's replace the defaults' whole, and an empty list leaves the platform's as they are.",` +
+				` A campaign's replace the defaults' whole, and an empty list is none: what the account has is taken away.",` +
 				`"items":{"type":"string","pattern":"^[A-Za-z]{2}$"}},` +
 				`"utm":{"type":"object",` +
 				`"description":"UTM parameters added to the URL of each ad, over those of what the object is in:` +

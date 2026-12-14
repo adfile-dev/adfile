@@ -243,7 +243,7 @@ func TestTunnelServeProjects(t *testing.T) {
 			exp: `{"type":"array","items":{"type":"string","pattern":"^[A-Za-z]{2}$"},` +
 				`"$schema":"https://json-schema.org/draft/2020-12/schema",` +
 				`"description":"Countries to target, each by its two letters of ISO 3166-1.` +
-				` A campaign's replace the defaults' whole, and an empty list leaves the platform's as they are."}` + "\n",
+				` A campaign's replace the defaults' whole, and an empty list is none: what the account has is taken away."}` + "\n",
 		},
 		{
 			// It says nothing of a project, so it is also an agent's
@@ -256,7 +256,7 @@ func TestTunnelServeProjects(t *testing.T) {
 			exp: `{"type":"array","items":{"type":"string","pattern":"^[A-Za-z]{2}$"},` +
 				`"$schema":"https://json-schema.org/draft/2020-12/schema",` +
 				`"description":"Countries to target, each by its two letters of ISO 3166-1.` +
-				` A campaign's replace the defaults' whole, and an empty list leaves the platform's as they are."}` + "\n",
+				` A campaign's replace the defaults' whole, and an empty list is none: what the account has is taken away."}` + "\n",
 		},
 		{
 			name:      "the schema of a value there is not",

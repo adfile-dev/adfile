@@ -246,8 +246,8 @@ ads:
   platform.
 - **`defaults`** holds what every campaign has unless it says otherwise:
   `geo`, `languages` and `utm`. A campaign that writes its own `geo`
-  replaces the default list; `geo: []` leaves that campaign's countries as
-  they are on the platform.
+  replaces the default list; `geo: []` says that campaign has no countries,
+  and those the account has are taken away.
 - **`with`** on a link changes a group for one campaign:
   `- use: brand` / `with: { google: { paused: true } }`.
 - **`utm`**, under `defaults`, a campaign, a group or an ad, is added to each

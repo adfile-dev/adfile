@@ -107,7 +107,7 @@ func JSONSchema(schemas map[string]adfile.PlatformSchema) *jsonschema.Schema {
 		Type: "array",
 		Description: "Countries to target, each by its two letters of" +
 			" ISO 3166-1. A campaign's replace the defaults' whole, and" +
-			" an empty list leaves the platform's as they are.",
+			" an empty list is none: what the account has is taken away.",
 		Items: &jsonschema.Schema{
 			Type:    "string",
 			Pattern: "^[A-Za-z]{2}$",
@@ -117,7 +117,7 @@ func JSONSchema(schemas map[string]adfile.PlatformSchema) *jsonschema.Schema {
 		Type: "array",
 		Description: "Languages to target, each by its two letters of" +
 			" ISO 639-1. A campaign's replace the defaults' whole, and" +
-			" an empty list leaves the platform's as they are.",
+			" an empty list is none: what the account has is taken away.",
 		Items: &jsonschema.Schema{
 			Type:    "string",
 			Pattern: "^[A-Za-z]{2}$",
