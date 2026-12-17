@@ -2388,9 +2388,12 @@ type scenario struct {
 
 	// tunnelKey is the machine's tunnel key before the run, as its
 	// file has it, empty for none. pairings is the grants the key has,
-	// as writeGrantsFile takes them, empty for none.
+	// as writeGrantsFile takes them, empty for none, and grants those
+	// of them that may enter a project, by the project's directory,
+	// whole or from the one adfile runs in.
 	tunnelKey string
 	pairings  string
+	grants    map[string]string
 
 	// setup is called with the directory adfile runs in, after the
 	// project's files are written and before it runs. It is optional.
@@ -2600,8 +2603,15 @@ func run(t *testing.T, s scenario) outcome {
 			t.Fatal(err)
 		}
 	}
-	if s.pairings != "" {
-		writeGrantsFile(t, filepath.Join(machine, pairingsFile), s.pairings)
+	if s.pairings != "" || len(s.grants) > 0 {
+		projects := make(map[string]string, len(s.grants))
+		for project, grants := range s.grants {
+			if !filepath.IsAbs(project) {
+				project = filepath.Join(dir, project)
+			}
+			projects[project] = grants
+		}
+		writeGrantsFile(t, filepath.Join(machine, pairingsFile), s.pairings, projects)
 	}
 	keyPath := filepath.Join(filepath.Dir(path), "key.txt")
 	if s.key != "" {

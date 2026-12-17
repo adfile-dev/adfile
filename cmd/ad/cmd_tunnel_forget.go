@@ -55,15 +55,15 @@ func (c *tunnelForgetCommand) Run(ctx context.Context, args []string) error {
 	// The grants are no secret: no settings are opened, and no
 	// passphrase is asked for.
 	cfg := c.config
-	grants, err := openGrants(cfg.file)
-	if err != nil {
-		return err
-	}
-	gone, err := grants.Forget(match)
-	if err != nil {
-		return err
-	}
 	if !c.all {
+		grants, err := openGrants(cfg.file)
+		if err != nil {
+			return err
+		}
+		gone, err := grants.Forget(match)
+		if err != nil {
+			return err
+		}
 		if len(gone) == 0 {
 			return fmt.Errorf(
 				"no agent that was let in to the project in %s matches %q",
@@ -78,9 +78,8 @@ func (c *tunnelForgetCommand) Run(ctx context.Context, args []string) error {
 		}
 		return nil
 	}
-	// What other projects keep of a pairing that is gone lets nobody
-	// in: a grant the machine does not have is refused before any
-	// project is asked.
+	// The pairing is the machine's, and is forgotten with what every
+	// project kept of it, in a project or in none.
 	pairings, err := openPairings()
 	if err != nil {
 		return err
@@ -89,7 +88,7 @@ func (c *tunnelForgetCommand) Run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(gone) == 0 && len(unpaired) == 0 {
+	if len(unpaired) == 0 {
 		return fmt.Errorf(
 			"no agent that is paired with this machine matches %q",
 			strings.Join(args, " "),

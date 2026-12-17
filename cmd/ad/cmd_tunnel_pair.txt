@@ -15,9 +15,11 @@ To change that, run `ad tunnel allow` there.
 The pairing is of this machine, which the relay knows by its key, and
 is kept beside the key, whatever profile a project is worked on with: no
 settings are opened, and no passphrase is asked for. That the agent may
-enter the project, and what it may do there, is the project's, kept in
-its .adfile directory, which is not committed, until `ad tunnel forget`
-takes it back. The same agent is let in to another project with
+enter the project, and what it may do there, is kept there too, by the
+project's directory and its name, and in no file of the project's,
+until `ad tunnel forget` takes it back: a project that is moved or
+named anew lets nobody in until `ad tunnel allow` is run there again.
+The same agent is let in to another project with
 `ad tunnel allow`, run there: it keeps its connector. The agent is
 answered while `ad tunnel serve` serves the project, which need not be
 started again.

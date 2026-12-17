@@ -11,7 +11,9 @@ is let in already, it asks only whether it may apply. An agent that was
 paired several times, as one whose connector was added again, is asked
 of once, and the answer is of every pairing it has.
 
-The answer is kept in the project's .adfile directory, until
-`ad tunnel forget` takes it back. An `ad tunnel serve` that serves the
-project knows at the agent's next request; one that does not is started
-again with the project's directory among those it is given.
+The answer is kept with the pairing, beside the machine's key, by the
+project's directory and its name, until `ad tunnel forget` takes it
+back: a project that is moved or named anew is allowed again. An
+`ad tunnel serve` that serves the project knows at the agent's next
+request; one that does not is started again with the project's
+directory among those it is given.

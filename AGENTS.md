@@ -260,11 +260,12 @@ the first as the asset's, the rest as copies (`adfile.AssetCopyPath`).
   none for a file.
 - `.adfile/` in a project is what `ad` keeps of it on this machine: no
   configuration, no credential, and nothing committed, as the directory
-  has a `.gitignore` of `*` written with it. Today that is
-  `tunnel.yaml`, which of the agents paired with the machine are let
-  in to the project and what each may call there, and `profile`, the
-  name of the settings it is worked on with. No tool of an
-  agent's reaches it.
+  has a `.gitignore` of `*` written with it. Today that is `profile`,
+  the name of the settings it is worked on with. It holds settings
+  and nothing that says who is trusted with the project: that is the
+  machine's to keep, outside the directory whoever works in it may
+  write, as git takes `safe.directory` from no repository's own
+  configuration. No tool of an agent's reaches it.
 - The configuration is `adfile.yaml` plus every
   `*.yaml` in `adfile.d` beside it, read as one. A name lives in one file
   only; the same name in two is an error naming both. Errors name their
@@ -720,19 +721,29 @@ design, with the reason of each decision and what is built, is
   (`pairing.answer`).
 - **Grants** are the key's, kept beside it in `tunnel.yaml`, in the
   clear, as they are no credential. Which of them may enter a project,
-  and which gated tools each may call there (`allow: [apply]`), is the
-  project's, in its `.adfile/tunnel.yaml`. `ad tunnel pair` lets the
+  and which gated tools each may call there (`allow: [apply]`), is in
+  the same file, under `projects`, by the project's directory, with
+  its name, and in no file of the project's (`openGrants`). A project
+  that was moved, or named anew, has none, and so has another that is
+  where one was: it is allowed again, and nothing follows a directory.
+  What the file has of a directory that is gone is left, as it lets
+  nobody in. `ad tunnel serve` says which of the projects it serves
+  lets nobody in while agents are paired. `ad tunnel pair` lets the
   agent in to the project it is run in, `ad tunnel serve --pair-code`
   to those it serves, and `ad tunnel allow <host>...` lets agents that
   are paired in to another project, asking what a pairing asks and
   reaching no relay. An agent that has several grants, as one whose
   connector was added again, is asked of once, by its client id, and
   the answer is of them all. `ad tunnel forget <host>...` takes a project's
-  back, and with `--all` the pairing.
+  back, and with `--all` the pairing, with what every project kept of
+  it, in a project or in none. A project keeps of a grant its id and
+  what it may call there, and no more: whose it is the machine's
+  grant says, and what a project has of one the machine forgot is no
+  grant, and goes when the file is next written (`grants.save`).
 - **Who is answered.** A grant the machine no longer has enters
   nothing, whatever a project keeps. An agent is answered for the
   projects it was let in to and is told of no other. A tunnel that
-  runs reads a file of grants again when it was written.
+  runs reads the file of grants again when it was written.
 - **A relay's `--agents`** is which agents it pairs with: the hosts of
   their client ids or globs of them, each of a whole host
   (`chatgpt.com`), with no shorter name for any.

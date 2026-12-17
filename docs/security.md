@@ -34,7 +34,7 @@ whose accounts they are.
 | The platforms' credentials | `~/.config/adfile/profiles/<name>/settings.yaml` | Yes, with a passphrase or an age key | Your ad accounts |
 | The machine's key | `~/.config/adfile/tunnel.key` | No, a file only you read | Standing in for this machine at a relay |
 | The pairings | `~/.config/adfile/tunnel.yaml` | No, they are no secret | Nothing by themselves |
-| Who may enter a project | `<project>/.adfile/tunnel.yaml` | No, they are no secret | Nothing by themselves |
+| Who may enter a project | `~/.config/adfile/tunnel.yaml`, by the project's directory | No, they are no secret | Nothing by themselves |
 | The relay's signing keys | The relay's environment | Its operator's to keep | Making tokens for that relay |
 | An agent's token | The agent's vendor | Theirs to keep | One pairing, for 30 days |
 
@@ -95,8 +95,11 @@ says who it is (`https://claude.ai/oauth/client.json`).
 
 - The machine's list (`~/.config/adfile/tunnel.yaml`) says which
   agents are paired at all.
-- A project's list (`.adfile/tunnel.yaml`) says which of them may
-  enter that project, and whether each may apply there.
+- The same file says, for each project by its directory and its name,
+  which of them may enter that project, and whether each may apply
+  there. It is not kept in the project, where whoever works in the
+  directory could write it: a project that is moved, renamed or copied
+  lets nobody in until you run `ad tunnel allow` there.
 - Neither is a secret: a grant lets in only who has the token made for
   it.
 
@@ -167,7 +170,8 @@ It can:
 It cannot:
 
 - Read a credential, the machine's key, or any file outside those
-  above. `.adfile/`, where the grants are, is not among them.
+  above. The grants are outside every project, and a project's
+  `.adfile/` is not among them.
 - Run a command, or reach a project it was not let in to. It is not
   told that such a project exists.
 - Change an account, unless you allowed that agent to in that project.

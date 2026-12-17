@@ -22,6 +22,13 @@ const defaultProfile = "default"
 // encrypted to is beside it, so each profile has its own.
 const settingsFile = "settings.yaml"
 
+// stateDir is the directory of a project that holds what `ad` keeps of
+// it on this machine, beside the configuration file: a setting, as
+// which profile it is worked on with, and nothing that says who is
+// trusted with the project. Nothing in it is a credential, and nothing
+// in it is committed: the directory ignores itself.
+const stateDir = ".adfile"
+
 // profileFile is the file of [stateDir] that holds the name of the
 // profile a project is worked on with, on this machine.
 const profileFile = "profile"

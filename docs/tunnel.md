@@ -120,14 +120,26 @@ its own word and so is shown beside the id and never in place of it.
 - The grants of the key are kept beside it, in `tunnel.yaml`, in the
   clear: a grant lets in only who has the token the relay signed for it
   and for this key's endpoint, so the file is no credential.
-- A project keeps which of them may enter it, and the gated tools each
-  may call there (`allow`, which is `apply` or nothing today), in its
-  `.adfile/tunnel.yaml`. A grant the key no longer has enters nothing,
-  whatever a project says, and a project that is moved keeps who may
-  enter it.
-- `.adfile/` has a `.gitignore` of `*`, written with it: a grant that
-  was taken back must not come back with an old revision. No tool of
-  the agent's reaches the directory.
+- Which of them may enter a project, and the gated tools each may call
+  there (`allow`, which is `apply` or nothing today), is in the same
+  file, under `projects`, by the project's directory and with its name.
+  A grant the key no longer has enters nothing, whatever is kept of a
+  project.
+- It is in no file of the project's, because who is trusted with a
+  thing is not the thing's to say: a project's directory is where an
+  agent on the machine works and writes, and a copy of it would carry
+  what it was allowed. Git takes `safe.directory` from no repository's
+  own configuration, and direnv keeps what `direnv allow` said under
+  the home directory, for the same reason.
+- So a project that was moved or named anew lets nobody in until
+  `ad tunnel allow` is run there again, and neither does another
+  project that is where one was. What is kept of a directory that is
+  gone is left: it lets nobody in, and a drive that is not there today
+  is not a project that was deleted. `ad tunnel serve` says which of
+  the projects it serves lets nobody in while agents are paired.
+- A project's `.adfile/` keeps the profile it is worked on with, which
+  is a setting and moves with the directory. No tool of the agent's
+  reaches it.
 - `ad tunnel pair` lets the agent in to the project it is run in, and
   `ad tunnel serve --pair-code` to the projects it serves, with one
   answer for them all. `ad tunnel allow <host>...` lets the grants the

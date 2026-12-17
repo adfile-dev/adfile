@@ -407,18 +407,22 @@ func TestTunnelServeProjects(t *testing.T) {
 			var dir string
 			out := run(t, scenario{
 				args: []string{
-					"tunnel", "serve", "--log-level", "off", "--relay", srv.URL, "--projects", "one,two",
+					"tunnel", "serve", "--log-level", "off", "--relay", srv.URL, "--projects", "one,two,three",
 				},
 				ctx: ctx,
+				// Nobody is let in to the third, which is said.
 				project: map[string]string{
 					"one/adfile.yaml":        "name: one\n",
 					"two/adfile.yaml":        "name: two\n",
 					"two/adfile.d/more.yaml": "# more\n",
+					"three/adfile.yaml":      "name: three\n",
 				},
 				setup: func(cwd string) {
 					dir = cwd
-					writeGrants(t, filepath.Join(cwd, "one"), one)
-					writeGrants(t, filepath.Join(cwd, "two"), two)
+				},
+				grants: map[string]string{
+					"one": one,
+					"two": two,
 				},
 				tunnelKey:  zeroKey,
 				pairings:   pairings,
@@ -426,7 +430,14 @@ func TestTunnelServeProjects(t *testing.T) {
 			})
 			exp := "\nServing tunnel at http://<relay>" + relay.MCPPath + ":\n" +
 				" - " + filepath.Join(dir, "one") + "\n" +
+				" - " + filepath.Join(dir, "three") + "\n" +
 				" - " + filepath.Join(dir, "two") + "\n" +
+				"\n" +
+				"No agent is let in to " + filepath.Join(dir, "three") + "." +
+				" To let in those that are paired:\n" +
+				"\n" +
+				"  ad -C " + filepath.Join(dir, "three") +
+				" tunnel allow agent.example nowhere.example other.example\n" +
 				"\n" +
 				"To pair an agent, add that address as a connector in it, and run\n" +
 				"`ad tunnel pair --code <code>` with the code it shows.\n" +
@@ -477,17 +488,22 @@ func TestTunnelForget(t *testing.T) {
 		// and a third agent that was let in to no project.
 		expGrants   string
 		expPairings string
+
+		// expElsewhere is that another project, which had let ChatGPT
+		// in, has forgotten it too.
+		expElsewhere bool
 	}{
 		{
-			// What another project has of the agent lets it in
-			// nowhere: the profile's grant is gone.
+			// What another project has of the agent is gone with the
+			// machine's grant.
 			name:  "the pairing, with --all",
 			all:   true,
 			hosts: []string{"chatgpt.com"},
 			expStderr: "Forgot ChatGPT (https://chatgpt.com/oauth/client.json)," +
 				" which was paired with this machine.\n",
-			expGrants:   claude,
-			expPairings: claude + " " + other,
+			expGrants:    claude,
+			expPairings:  claude + " " + other,
+			expElsewhere: true,
 		},
 		{
 			name:  "the pairing of an agent that was let in to no project here",
@@ -567,8 +583,7 @@ func TestTunnelForget(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			dir := newProjectDir(t)
-			writeGrants(t, dir, claude+" "+chatgpt)
+			dir, elsewhere := newProjectDir(t), newProjectDir(t)
 			args := []string{"-C", dir, "tunnel", "forget"}
 			if test.all {
 				args = append(args, "--all")
@@ -576,7 +591,14 @@ func TestTunnelForget(t *testing.T) {
 			out := run(t, scenario{
 				args:     append(args, test.hosts...),
 				pairings: claude + " " + chatgpt + " " + other,
+				grants: map[string]string{
+					dir:       claude + " " + chatgpt,
+					elsewhere: chatgpt,
+				},
 			})
+			if act, exp := grantsOf(t, out.machine, elsewhere) == "", test.expElsewhere; act != exp {
+				t.Errorf("forgotten elsewhere: %t; want %t", act, exp)
+			}
 			// A project's forgetting leaves the profile's as it was.
 			expPairings := test.expPairings
 			if !test.all {
@@ -593,7 +615,7 @@ func TestTunnelForget(t *testing.T) {
 			if exp := test.expStderr; !strings.HasPrefix(act, exp) || strings.HasSuffix(exp, "\n") && act != exp {
 				t.Errorf("stderr: %q; want %q", act, exp)
 			}
-			if act, exp := grantsOf(t, dir), test.expGrants; act != exp {
+			if act, exp := grantsOf(t, out.machine, dir), test.expGrants; act != exp {
 				t.Errorf("grants: %q; want %q", act, exp)
 			}
 		})
@@ -782,8 +804,11 @@ func TestTunnelAllow(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dir := newProjectDir(t)
+			var grants map[string]string
 			if test.grants != "" {
-				writeGrants(t, dir, test.grants)
+				grants = map[string]string{
+					dir: test.grants,
+				}
 			}
 			pairings := claude + " " + chatgpt
 			if test.pairings != "" {
@@ -792,6 +817,7 @@ func TestTunnelAllow(t *testing.T) {
 			out := run(t, scenario{
 				args:       append([]string{"-C", dir, "tunnel", "allow"}, test.hosts...),
 				pairings:   pairings,
+				grants:     grants,
 				answers:    test.answers,
 				noTerminal: test.noTerminal,
 			})
@@ -801,7 +827,7 @@ func TestTunnelAllow(t *testing.T) {
 			if act, exp := strings.ReplaceAll(out.stderr, dir, "<dir>"), test.expStderr; act != exp {
 				t.Errorf("stderr: %q; want %q", act, exp)
 			}
-			if act, exp := grantsOf(t, dir), test.expGrants; act != exp {
+			if act, exp := grantsOf(t, out.machine, dir), test.expGrants; act != exp {
 				t.Errorf("grants: %q; want %q", act, exp)
 			}
 			// The pairings are the profile's, and are as they were.
@@ -1149,15 +1175,16 @@ func TestTunnelPair(t *testing.T) {
 			var expGrant string
 			if test.expGrant {
 				expGrant = "Agent@https://agent.example/client.json"
-				ignore, err := os.ReadFile(filepath.Join(dir, ".adfile", ".gitignore"))
-				if act, exp := string(ignore), "*\n"; err != nil || act != exp {
-					t.Errorf(".gitignore: %q, %v; want %q", act, err, exp)
-				}
+			}
+			// Who is let in is the machine's to keep, and no file of
+			// the project's.
+			if _, err := os.Stat(filepath.Join(dir, ".adfile")); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf(".adfile: %v; want none", err)
 			}
 			if test.expApply {
 				expGrant += mayApply
 			}
-			grantID, grant, _ := strings.Cut(grantsOf(t, dir), "=")
+			grantID, grant, _ := strings.Cut(grantsOf(t, out.machine, dir), "=")
 			if grant != expGrant {
 				t.Errorf("grant: %q; want %q", grant, expGrant)
 			}
@@ -1197,9 +1224,10 @@ func TestTunnelPair(t *testing.T) {
 	}
 }
 
-// TestGrantsRefresh holds that a project's grants are what its file has
-// now, as another command may write it while a tunnel runs, and that
-// they are of that project and of no other.
+// TestGrantsRefresh holds that a project's grants are what the
+// machine's file has of it now, as another command may write it while a
+// tunnel runs, and that they are of that project, by its directory and
+// its name, and of no other.
 func TestGrantsRefresh(t *testing.T) {
 	const (
 		one = "one=https://claude.ai/oauth/client.json"
@@ -1208,12 +1236,17 @@ func TestGrantsRefresh(t *testing.T) {
 	for _, test := range []struct {
 		name string
 
-		// written is what the file is written with after the grants
-		// were read with one in them, and elsewhere what another
-		// project's is. remove says that the file is removed.
+		// written is what the file is written with of the project after
+		// the grants were read with one in them, and elsewhere what it
+		// is written with of another project. remove says that the file
+		// is removed, renamed that the project has another name than
+		// it had when the grant was given, and unpaired that the file
+		// is written with the machine's own grant of one gone.
 		written   string
 		elsewhere string
 		remove    bool
+		renamed   bool
+		unpaired  bool
 
 		// exp is the ids of one and two that are grants then.
 		exp []bool
@@ -1242,22 +1275,56 @@ func TestGrantsRefresh(t *testing.T) {
 			elsewhere: two,
 			exp:       []bool{true, false},
 		},
+		{
+			name:    "the project was named anew since",
+			renamed: true,
+			exp:     []bool{false, false},
+		},
+		{
+			// What the project keeps of it is nobody's grant.
+			name:     "the machine forgot the pairing",
+			unpaired: true,
+			exp:      []bool{false, false},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			machine := filepath.Join(t.TempDir(), "adfile")
+			t.Setenv("XDG_CONFIG_HOME", filepath.Dir(machine))
+			path := filepath.Join(machine, pairingsFile)
 			dir := newProjectDir(t)
-			writeGrants(t, dir, one)
-			grants, err := openGrants(filepath.Join(dir, defaultFile))
+			// Both agents are paired with the machine.
+			const pairings = one + " " + two
+			writeGrantsFile(t, path, pairings, map[string]string{
+				dir: one,
+			})
+			file := filepath.Join(dir, defaultFile)
+			if test.renamed {
+				if err := os.WriteFile(file, []byte("name: another\n"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			grants, err := openGrants(file)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if test.written != "" {
-				writeGrants(t, dir, test.written)
+				writeGrantsFile(t, path, pairings, map[string]string{
+					dir: test.written,
+				})
 			}
 			if test.elsewhere != "" {
-				writeGrants(t, newProjectDir(t), test.elsewhere)
+				writeGrantsFile(t, path, pairings, map[string]string{
+					dir:              one,
+					newProjectDir(t): test.elsewhere,
+				})
+			}
+			if test.unpaired {
+				writeGrantsFile(t, path, two, map[string]string{
+					dir: one,
+				})
 			}
 			if test.remove {
-				if err := os.Remove(filepath.Join(dir, ".adfile", "tunnel.yaml")); err != nil {
+				if err := os.Remove(path); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -1471,9 +1538,25 @@ func newProjectDir(t *testing.T) string {
 	return dir
 }
 
-// grantsDoc is a project's file of grants, as the documentation has it.
+// grantsDoc is the machine's file of grants, as the documentation has
+// it: those of its key, and of each project, by its directory, those
+// that may enter it.
 type grantsDoc struct {
-	Grants map[string]grantDoc `yaml:"grants"`
+	Grants   map[string]grantDoc   `yaml:"grants"`
+	Projects map[string]projectDoc `yaml:"projects,omitempty"`
+}
+
+// projectDoc is what the file has of a project: its name, and the
+// grants that may enter it.
+type projectDoc struct {
+	Name   string              `yaml:"name"`
+	Grants map[string]entryDoc `yaml:"grants"`
+}
+
+// entryDoc is what a project has of a grant: the tools it may call
+// there. Whose it is the machine's grant of the id says.
+type entryDoc struct {
+	Allow []string `yaml:"allow,omitempty"`
 }
 
 // grantDoc is a grant as its file has it: the agent's client id, and
@@ -1491,21 +1574,56 @@ const zeroKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 // where a test writes grants or reads them.
 const mayApply = "+apply"
 
-// writeGrants writes a project's file of grants: each an id and a
-// client id with = between, and a space between two. An agent that
-// has a name has it before its client id, with @ between.
-func writeGrants(t *testing.T, dir, grants string) {
-	t.Helper()
-	writeGrantsFile(t, filepath.Join(dir, ".adfile", "tunnel.yaml"), grants)
-}
-
-// writeGrantsFile writes a file of grants, a project's or a profile's,
-// as writeGrants takes them.
-func writeGrantsFile(t *testing.T, path, grants string) {
+// writeGrantsFile writes the machine's file of grants: those of its
+// key, and those of each project, by the project's directory, with the
+// name the project has. Grants are each an id and a client id with =
+// between, and a space between two. An agent that has a name has it
+// before its client id, with @ between.
+func writeGrantsFile(t *testing.T, path, pairings string, projects map[string]string) {
 	t.Helper()
 	doc := grantsDoc{
-		Grants: make(map[string]grantDoc),
+		Grants: grantDocs(pairings),
 	}
+	for dir, grants := range projects {
+		file := filepath.Join(dir, defaultFile)
+		name, err := projectName(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir, err := projectPath(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if doc.Projects == nil {
+			doc.Projects = make(map[string]projectDoc)
+		}
+		entries := make(map[string]entryDoc)
+		for id, grant := range grantDocs(grants) {
+			entries[id] = entryDoc{
+				Allow: grant.Allow,
+			}
+		}
+		doc.Projects[dir] = projectDoc{
+			Name:   name,
+			Grants: entries,
+		}
+	}
+	data, err := yaml.Dump(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// grantDocs returns grants as their file has them, of what
+// writeGrantsFile takes.
+func grantDocs(grants string) map[string]grantDoc {
+	docs := make(map[string]grantDoc)
 	for s := range strings.FieldsSeq(grants) {
 		id, clientID, _ := strings.Cut(s, "=")
 		clientID, apply := strings.CutSuffix(clientID, mayApply)
@@ -1520,56 +1638,62 @@ func writeGrantsFile(t *testing.T, path, grants string) {
 		if apply {
 			grant.Allow = []string{"apply"}
 		}
-		doc.Grants[id] = grant
+		docs[id] = grant
 	}
-	data, err := yaml.Dump(doc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0600); err != nil {
-		t.Fatal(err)
-	}
+	return docs
 }
 
-// grantsOf returns the grants a project's file keeps, as writeGrants
-// takes them and by their ids, empty for none and for no file.
-func grantsOf(t *testing.T, dir string) string {
+// grantsOf returns the grants the machine keeps of a project, by the
+// project's directory, as writeGrantsFile takes them and by their ids,
+// empty for none and for no file.
+func grantsOf(t *testing.T, machine, dir string) string {
 	t.Helper()
-	return grantsIn(t, filepath.Join(dir, ".adfile", "tunnel.yaml"))
+	doc := grantsIn(t, machine)
+	grants := make(map[string]grantDoc)
+	for id, entry := range doc.Projects[dir].Grants {
+		// Whose a grant is the machine's says, and one it does not
+		// have reads as nobody's.
+		grant := doc.Grants[id]
+		grant.Allow = entry.Allow
+		grants[id] = grant
+	}
+	return grantsText(grants)
 }
 
-// pairingsOf returns the grants the machine keeps, in the directory of
-// what is its own, as grantsOf does a project's.
+// pairingsOf returns the grants the machine keeps of its key, in the
+// directory of what is its own, as grantsOf does a project's.
 func pairingsOf(t *testing.T, machine string) string {
 	t.Helper()
-	return grantsIn(t, filepath.Join(machine, pairingsFile))
+	return grantsText(grantsIn(t, machine).Grants)
 }
 
-// grantsIn returns the grants a file keeps.
-func grantsIn(t *testing.T, path string) string {
+// grantsIn returns what the machine's file of grants keeps.
+func grantsIn(t *testing.T, machine string) grantsDoc {
 	t.Helper()
-	data, err := os.ReadFile(path)
+	var doc grantsDoc
+	data, err := os.ReadFile(filepath.Join(machine, pairingsFile))
 	if errors.Is(err, fs.ErrNotExist) {
-		return ""
+		return doc
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	var doc grantsDoc
 	if err := yaml.Load(data, &doc); err != nil {
 		t.Fatal(err)
 	}
+	return doc
+}
+
+// grantsText returns grants as writeGrantsFile takes them.
+func grantsText(docs map[string]grantDoc) string {
 	var grants []string
-	for _, id := range slices.Sorted(maps.Keys(doc.Grants)) {
+	for _, id := range slices.Sorted(maps.Keys(docs)) {
 		grant := id + "="
-		if name := doc.Grants[id].Name; name != "" {
+		if name := docs[id].Name; name != "" {
 			grant += name + "@"
 		}
-		grant += doc.Grants[id].Client
-		if slices.Contains(doc.Grants[id].Allow, "apply") {
+		grant += docs[id].Client
+		if slices.Contains(docs[id].Allow, "apply") {
 			grant += mayApply
 		}
 		grants = append(grants, grant)

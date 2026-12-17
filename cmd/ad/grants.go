@@ -17,17 +17,11 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// stateDir is the directory of a project that holds what `ad` keeps of
-// it on this machine, beside the configuration file. Nothing in it is a
-// credential, and nothing in it is committed: the directory ignores
-// itself.
-const stateDir = ".adfile"
-
-// grantsFile is the file of [stateDir] the grants are kept in.
-const grantsFile = "tunnel.yaml"
-
-// pairingsFile is the file of [machineDir] that the grants of the
-// machine's key are kept in.
+// pairingsFile is the file of [machineDir] that the grants are kept in:
+// those of the machine's key, and of them those that may enter each
+// project. What a project lets in is no file of the project's, where
+// whoever works in the directory would write it: a project does not say
+// who is trusted with it.
 const pairingsFile = "tunnel.yaml"
 
 // grant is what a person gave an agent at a pairing: that it may reach
@@ -112,8 +106,36 @@ func allowed(apply bool) []string {
 
 // grantsDocument is the grants as their file has them.
 type grantsDocument struct {
-	// Grants are the grants by their ids.
+	// Grants are the grants of the machine's key by their ids.
 	Grants map[string]grantDocument `yaml:"grants"`
+
+	// Projects are the projects that let any of them in, by their
+	// directories. It is optional.
+	//
+	// Zero means no project lets an agent in.
+	Projects map[string]projectDocument `yaml:"projects,omitempty"`
+}
+
+// projectDocument is what the file has of a project: who may enter it.
+type projectDocument struct {
+	// Name is the project's name as its configuration file had it when
+	// the grants were given: a project of another name in the directory
+	// is another project, and has none of them.
+	Name string `yaml:"name"`
+
+	// Grants are the grants that may enter the project, by their ids,
+	// each with what is the project's of it: whose a grant is the
+	// machine's grant of the id says.
+	Grants map[string]entryDocument `yaml:"grants"`
+}
+
+// entryDocument is what a project has of a grant that may enter it.
+type entryDocument struct {
+	// Allow are the names of the tools the grant may call there beside
+	// those every agent may. It is optional.
+	//
+	// Zero means none.
+	Allow []string `yaml:"allow,omitempty"`
 }
 
 // grantDocument is a grant as its file has it.
@@ -147,19 +169,21 @@ func projectPath(file string) (string, error) {
 	return dir, nil
 }
 
-// grants are the grants a file keeps: those of the machine's key, or
-// those of them that may enter one project. The file is no secret: a
-// grant lets in only who has the token a relay signed for it and for
-// the key's endpoint. A project's is not committed either, as a grant
-// that was taken back would come back with an old revision.
+// grants are grants the machine's file keeps: those of the machine's
+// key, or those of them that may enter one project. The file is no
+// secret: a grant lets in only who has the token a relay signed for it
+// and for the key's endpoint.
 type grants struct {
 	// dir is the project's directory, or the machine's, and path the
 	// file.
 	dir  string
 	path string
 
-	// machine says the grants are the machine's, whose directory is no
-	// project's state.
+	// name is the project's name, which its grants are kept with.
+	name string
+
+	// machine says the grants are those of the machine's key, and of no
+	// project.
 	machine bool
 
 	mu   sync.Mutex
@@ -189,15 +213,22 @@ func stampOf(path string) fileStamp {
 }
 
 // openGrants returns the grants of the project a configuration file is
-// of. A project with no file of them has none.
+// of: those the machine's file has for its directory and its name. A
+// project the file says nothing of has none, and so has one whose
+// directory was another's, or was elsewhere, when they were given.
 func openGrants(file string) (*grants, error) {
+	name, err := projectName(file)
+	if err != nil {
+		return nil, err
+	}
 	dir, err := projectPath(file)
 	if err != nil {
 		return nil, err
 	}
 	g := &grants{
 		dir:  dir,
-		path: filepath.Join(dir, stateDir, grantsFile),
+		path: filepath.Join(machineDir(), pairingsFile),
+		name: name,
 	}
 	if err := g.load(); err != nil {
 		return nil, err
@@ -224,21 +255,15 @@ func openPairings() (*grants, error) {
 // held, or before the grants are shared.
 func (g *grants) load() error {
 	stamp := stampOf(g.path)
-	data, err := os.ReadFile(g.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		g.list = nil
-		g.read = fileStamp{}
-		return nil
-	}
+	doc, err := readGrants(g.path)
 	if err != nil {
 		return err
 	}
-	var doc grantsDocument
-	if err := yaml.Load(data, &doc); err != nil {
-		return fmt.Errorf(
-			"%s: %w",
-			g.path, err,
-		)
+	// A project has grants of the machine's, with what they may call
+	// there: one the machine no longer has is no grant.
+	var entries map[string]entryDocument
+	if p := doc.Projects[g.dir]; !g.machine && p.Name == g.name {
+		entries = p.Grants
 	}
 	list := make([]grant, 0, len(doc.Grants))
 	for _, id := range slices.Sorted(maps.Keys(doc.Grants)) {
@@ -250,6 +275,13 @@ func (g *grants) load() error {
 			)
 		}
 		allow := slices.Clone(x.Allow)
+		if !g.machine {
+			entry, ok := entries[id]
+			if !ok {
+				continue
+			}
+			allow = slices.Clone(entry.Allow)
+		}
 		slices.Sort(allow)
 		list = append(list, grant{
 			id:       id,
@@ -261,6 +293,50 @@ func (g *grants) load() error {
 	g.list = list
 	g.read = stamp
 	return nil
+}
+
+// readGrants reads the file of grants. One that is not there says
+// nothing.
+func readGrants(path string) (grantsDocument, error) {
+	var doc grantsDocument
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return doc, nil
+	}
+	if err != nil {
+		return doc, err
+	}
+	if err := yaml.Load(data, &doc); err != nil {
+		return doc, fmt.Errorf(
+			"%s: %w",
+			path, err,
+		)
+	}
+	return doc, nil
+}
+
+// documented returns the machine's grants as their file has them.
+func documented(list []grant) map[string]grantDocument {
+	kept := make(map[string]grantDocument, len(list))
+	for _, x := range list {
+		kept[x.id] = grantDocument{
+			Client: x.clientID,
+			Name:   x.name,
+			Allow:  x.allow,
+		}
+	}
+	return kept
+}
+
+// entered returns a project's grants as the file has them.
+func entered(list []grant) map[string]entryDocument {
+	kept := make(map[string]entryDocument, len(list))
+	for _, x := range list {
+		kept[x.id] = entryDocument{
+			Allow: x.allow,
+		}
+	}
+	return kept
 }
 
 // refresh reads the grants again where their file was written since
@@ -403,17 +479,42 @@ func (g *grants) forget(match func(grant) bool) ([]grant, error) {
 }
 
 // save writes the grants to their file, which replaces the one before
-// it whole or not at all, and keeps them. The directory is made where
-// there is none, with what has git ignore all that is in it.
+// it whole or not at all, and keeps them: the file is read, and what it
+// has of these grants is put in their place, so that what it has of the
+// machine's and of other projects stays. What a project has of a grant
+// the machine no longer has goes with it, so that a pairing that is
+// forgotten is forgotten by every project. The directory is made where
+// there is none.
 func (g *grants) save(list []grant) error {
-	doc := grantsDocument{
-		Grants: make(map[string]grantDocument, len(list)),
+	doc, err := readGrants(g.path)
+	if err != nil {
+		return err
 	}
-	for _, x := range list {
-		doc.Grants[x.id] = grantDocument{
-			Client: x.clientID,
-			Name:   x.name,
-			Allow:  x.allow,
+	switch {
+	case g.machine:
+		doc.Grants = documented(list)
+	case len(list) == 0:
+		delete(doc.Projects, g.dir)
+	default:
+		if doc.Projects == nil {
+			doc.Projects = make(map[string]projectDocument)
+		}
+		doc.Projects[g.dir] = projectDocument{
+			Name:   g.name,
+			Grants: entered(list),
+		}
+	}
+	if doc.Grants == nil {
+		doc.Grants = make(map[string]grantDocument)
+	}
+	for dir, p := range doc.Projects {
+		for id := range p.Grants {
+			if _, paired := doc.Grants[id]; !paired {
+				delete(p.Grants, id)
+			}
+		}
+		if len(p.Grants) == 0 {
+			delete(doc.Projects, dir)
 		}
 	}
 	data, err := yaml.Dump(doc)
@@ -421,12 +522,7 @@ func (g *grants) save(list []grant) error {
 		return err
 	}
 	dir := filepath.Dir(g.path)
-	if g.machine {
-		err = os.MkdirAll(dir, 0700)
-	} else {
-		err = makeStateDir(dir)
-	}
-	if err != nil {
+	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
 	tmp, err := os.CreateTemp(dir, ".tunnel-*")

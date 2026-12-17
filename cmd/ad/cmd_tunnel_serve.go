@@ -6,6 +6,8 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/gobwas/cli"
@@ -42,6 +44,14 @@ type tunnelServeSaid struct {
 	// Dirs are the directories of the projects that are served, each
 	// whole.
 	Dirs []string
+
+	// Closed are the directories of those of them that no agent is let
+	// in to, as one that was moved since, and Hosts the hosts of the
+	// agents that are paired, with spaces between. They are optional.
+	//
+	// Zero means every project lets an agent in, or none is paired.
+	Closed []string
+	Hosts  string
 }
 
 func (c *tunnelServeCommand) Summary() string {
@@ -233,12 +243,27 @@ func (c *tunnelServeCommand) Run(ctx context.Context, args []string) error {
 		if pairing {
 			return
 		}
+		said := tunnelServeSaid{
+			Address: connector,
+			Dirs:    dirs,
+		}
+		// A project that lets nobody in while agents are paired is one
+		// to be allowed: its grants are of where it was and what it
+		// was called.
+		var hosts []string
+		for _, g := range pairings.List() {
+			hosts = append(hosts, tunnel.AgentHost(g.clientID))
+		}
+		slices.Sort(hosts)
+		said.Hosts = strings.Join(slices.Compact(hosts), " ")
+		for i, grants := range projects {
+			if said.Hosts != "" && len(grants.List()) == 0 {
+				said.Closed = append(said.Closed, dirs[i])
+			}
+		}
 		err := render(cfg.stderr, renderRequest{
 			Name: "cmd_tunnel_serve_serving.txt",
-			Data: tunnelServeSaid{
-				Address: connector,
-				Dirs:    dirs,
-			},
+			Data: said,
 		})
 		if err != nil {
 			log.LogAttrs(ctx, slog.LevelError, "serving not said",
