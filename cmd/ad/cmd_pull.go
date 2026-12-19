@@ -26,6 +26,10 @@ type pullCommand struct {
 	yes       bool
 	dryRun    bool
 	platforms []string
+
+	// wrote is the files a run wrote, for what runs the command to
+	// know of.
+	wrote []string
 }
 
 func (c *pullCommand) Summary() string {
@@ -264,6 +268,7 @@ func (c *pullCommand) Run(ctx context.Context, args []string) error {
 		if err := writeFile(file, files[file]); err != nil {
 			return err
 		}
+		c.wrote = append(c.wrote, file)
 		fmt.Fprintf(cfg.stderr, "Wrote %s.\n", file)
 	}
 	return nil

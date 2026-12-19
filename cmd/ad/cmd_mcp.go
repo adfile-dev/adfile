@@ -690,7 +690,8 @@ func (sv *served) server() *mcp.Server {
 				" files and changes nothing in an account; what the" +
 				" plan creates or removes is not written. The result" +
 				" is what was written, by file, and what was left." +
-				" With dry_run it only shows that and writes nothing.",
+				" With dry_run it only shows that and writes nothing." +
+				" With commit, the files are then saved as a revision.",
 			Annotations: &mcp.ToolAnnotations{
 				DestructiveHint: &yes,
 				IdempotentHint:  true,
@@ -953,6 +954,8 @@ type (
 
 		Platforms []string `json:"platforms,omitempty" jsonschema:"read only these platforms: google, reddit, openai or meta; by default every platform in the configuration"`
 		DryRun    bool     `json:"dry_run,omitempty" jsonschema:"only show what would be written, and write nothing"`
+		Commit    bool     `json:"commit,omitempty" jsonschema:"after writing, save the configuration and its lock file as a revision, a git commit; it needs the project to be in a git repository, and nothing is written if a revision cannot be saved. The revision is of the files whole, so it has what else was changed in them since the latest one. Not with dry_run"`
+		Message   string   `json:"message,omitempty" jsonschema:"with commit, one line saying why the accounts' values are kept, used as the first line of the revision's message; by default a line that says it was a pull"`
 	}
 
 	statsArguments struct {
@@ -1152,7 +1155,8 @@ func (t *tools) plan(ctx context.Context, _ *mcp.CallToolRequest, args planArgum
 }
 
 // pull writes in the files what the accounts have, as `ad pull --yes`
-// does, and alone: it writes files.
+// does, and alone: it writes files. Where it is asked to, it saves what
+// it wrote as a revision.
 func (t *tools) pull(ctx context.Context, _ *mcp.CallToolRequest, args pullArguments) (*mcp.CallToolResult, any, error) {
 	flags := []string{"yes", "true"}
 	if args.DryRun {
@@ -1161,21 +1165,97 @@ func (t *tools) pull(ctx context.Context, _ *mcp.CallToolRequest, args pullArgum
 	if len(args.Platforms) > 0 {
 		flags = append(flags, "platform", strings.Join(args.Platforms, ","))
 	}
+	if args.Commit && args.DryRun {
+		return nil, nil, errors.New(
+			"commit: with dry_run nothing is written, and there is no revision to save",
+		)
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
+	// A revision that cannot be saved is known before a file is
+	// written, and not after.
+	var save adfile.SaveRevisionRequest
+	if args.Commit {
+		var err error
+		if save, err = t.canSave(ctx, "written"); err != nil {
+			return nil, nil, err
+		}
+	}
+	var pull *pullCommand
 	ran, err := t.runCommand(ctx,
 		func(c *config) command {
-			return &pullCommand{
+			pull = &pullCommand{
 				config: c,
 			}
+			return pull
 		},
 		flags...,
 	)
 	if err != nil {
 		return nil, nil, err
 	}
-	return ran.result(), nil, nil
+	res := ran.result()
+	// A pull that wrote nothing leaves nothing to save: what else the
+	// files have that no revision has is not a pull's.
+	if !args.Commit || len(pull.wrote) == 0 {
+		return res, nil, nil
+	}
+	save.Message = t.saveMessage(ctx, saveMessage{
+		subject: args.Message,
+		usual:   "Pull what the accounts have",
+		body:    ran.stdout,
+		stopped: ran.err,
+		what:    "pull",
+		by:      "Pulled-by",
+	})
+	t.save(ctx, res, save, "The files are written as said above")
+	return res, nil, nil
+}
+
+// canSave returns what a revision of the project is of, for a tool that
+// was asked to save one once its work is done, which is the word for
+// what it does: an error where none can be saved, so that nothing is
+// done.
+func (t *tools) canSave(ctx context.Context, done string) (adfile.SaveRevisionRequest, error) {
+	var save adfile.SaveRevisionRequest
+	if t.history == nil {
+		return save, errors.New(
+			"commit: " + noRevisions + " Nothing is " + done + ".",
+		)
+	}
+	assets, err := t.assetFiles()
+	if err != nil {
+		return save, err
+	}
+	save.Also = assets
+	if err := t.history.CanSave(ctx, save); err != nil {
+		return save, fmt.Errorf(
+			"commit: a revision cannot be saved, and nothing is %s: %w",
+			done, err,
+		)
+	}
+	return save, nil
+}
+
+// save saves a revision of the project and says in the result how it
+// went: a failure is one of the result, which begins with what was done
+// all the same.
+func (t *tools) save(ctx context.Context, res *mcp.CallToolResult, save adfile.SaveRevisionRequest, done string) {
+	rev, err := t.history.Save(ctx, save)
+	var said string
+	switch {
+	case errors.Is(err, adfile.ErrRevisionUnchanged):
+		said = "No revision is saved: the files are as the latest one has them."
+	case err != nil:
+		said = done + ", but no revision is saved: " + err.Error()
+		res.IsError = true
+	default:
+		said = "Saved as revision " + rev.ID + "."
+	}
+	res.Content = append(res.Content, &mcp.TextContent{
+		Text: said,
+	})
 }
 
 // planLine is what precedes a plan's id in what plan returns, on a line
@@ -1202,21 +1282,9 @@ func (t *tools) apply(ctx context.Context, _ *mcp.CallToolRequest, args applyArg
 	// changed, and not after.
 	var save adfile.SaveRevisionRequest
 	if args.Commit {
-		if t.history == nil {
-			return nil, nil, errors.New(
-				"commit: " + noRevisions + " Nothing is applied.",
-			)
-		}
-		assets, err := t.assetFiles()
-		if err != nil {
+		var err error
+		if save, err = t.canSave(ctx, "applied"); err != nil {
 			return nil, nil, err
-		}
-		save.Also = assets
-		if err := t.history.CanSave(ctx, save); err != nil {
-			return nil, nil, fmt.Errorf(
-				"commit: a revision cannot be saved, and nothing is applied: %w",
-				err,
-			)
 		}
 	}
 	// The yes is the person's who allowed the agent, and what the agent
@@ -1240,21 +1308,15 @@ func (t *tools) apply(ctx context.Context, _ *mcp.CallToolRequest, args applyArg
 	if !args.Commit || errors.Is(ran.err, errPlanChanged) {
 		return res, nil, nil
 	}
-	save.Message = t.saveMessage(ctx, args, ran)
-	rev, err := t.history.Save(ctx, save)
-	var said string
-	switch {
-	case errors.Is(err, adfile.ErrRevisionUnchanged):
-		said = "No revision is saved: the files are as the latest one has them."
-	case err != nil:
-		said = "The accounts are as said above, but no revision is saved: " + err.Error()
-		res.IsError = true
-	default:
-		said = "Saved as revision " + rev.ID + "."
-	}
-	res.Content = append(res.Content, &mcp.TextContent{
-		Text: said,
+	save.Message = t.saveMessage(ctx, saveMessage{
+		subject: args.Message,
+		usual:   "Apply the plan " + args.Plan,
+		body:    ran.stdout,
+		stopped: ran.err,
+		what:    "apply",
+		by:      "Applied-by",
 	})
+	t.save(ctx, res, save, "The accounts are as said above")
 	return res, nil, nil
 }
 
@@ -1279,22 +1341,42 @@ func (t *tools) assetFiles() ([]string, error) {
 	return files, nil
 }
 
-// saveMessage is what is said of the revision an apply is saved as: a
-// line of why, the plan as it was applied, and whose agent it was.
-func (t *tools) saveMessage(ctx context.Context, args applyArguments, ran ran) string {
+// saveMessage is what a revision's message is made of.
+type saveMessage struct {
+	// subject is the line of why that the agent gave, and usual the one
+	// there is where it gave none.
+	subject string
+	usual   string
+
+	// body is what the tool printed: the plan as it was applied, or
+	// what a pull wrote.
+	body string
+
+	// stopped is what the tool failed with, having done a part.
+	stopped error
+
+	// what is the tool's work in a word, and by the trailer that says
+	// this program did it.
+	what string
+	by   string
+}
+
+// saveMessage is what is said of the revision a tool's work is saved
+// as: a line of why, what was done, and whose agent it was.
+func (t *tools) saveMessage(ctx context.Context, m saveMessage) string {
 	var b strings.Builder
-	subject := strings.TrimSpace(args.Message)
+	subject := strings.TrimSpace(m.subject)
 	if i := strings.IndexByte(subject, '\n'); i >= 0 {
 		subject = strings.TrimSpace(subject[:i])
 	}
 	if subject == "" {
-		subject = "Apply the plan " + args.Plan
+		subject = m.usual
 	}
-	fmt.Fprintf(&b, "%s\n\n%s", subject, strings.TrimRight(ran.stdout, "\n"))
-	if ran.err != nil {
-		fmt.Fprintf(&b, "\n\nThe apply stopped: %v", ran.err)
+	fmt.Fprintf(&b, "%s\n\n%s", subject, strings.Trim(m.body, "\n"))
+	if m.stopped != nil {
+		fmt.Fprintf(&b, "\n\nThe %s stopped: %v", m.what, m.stopped)
 	}
-	b.WriteString("\n\nApplied-by: adfile")
+	fmt.Fprintf(&b, "\n\n%s: adfile", m.by)
 	if t.agent != nil {
 		if g := t.agent(ctx); g.clientID != "" {
 			fmt.Fprintf(&b, "\nAgent: %s", g.agent())

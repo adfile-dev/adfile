@@ -585,7 +585,13 @@ Protocol, on standard input and output, or over HTTP with `--listen`.
   that may write a file may be given what the accounts have, and what
   was written is the result. With `dry_run` it is `ad pull --dry-run`,
   which shows that and writes nothing; it writes by default, as what
-  it writes is files, which a revision takes back.
+  it writes is files, which a revision takes back. With `commit` it
+  saves the project's files as a revision afterwards, as `apply` does
+  and with what `apply` asks first, so that where it cannot, nothing
+  is written: the message is what was written. It is of the files
+  whole, with what else they have that no revision has, and none is
+  saved where the pull wrote nothing. It is every agent's, as the
+  files are.
 - `list_files`, `read_file`, `write_file` and `edit_file` reach the
   configuration file, the YAML files of its drop-in directory and the
   lock, which is not written. `write_file` replaces a file whole;

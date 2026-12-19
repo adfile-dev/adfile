@@ -394,7 +394,8 @@ and read a file as one had it.
 One more tool, `apply`, changes an account, and is refused unless you
 allowed it. It makes the plan the agent was shown and no other, with
 what that plan removes, and on request saves what it applied as a
-commit.
+commit. `pull`, which writes in the files what the accounts have, saves
+what it wrote as a commit on request too.
 
 An agent that runs commands itself needs none of this: it can work with
 `ad` as you do, and [SKILL.md](../SKILL.md) tells it how.
