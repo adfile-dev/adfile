@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/gobwas/cli"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -229,9 +231,16 @@ func newServed(ctx context.Context, cfg *config, files []string, log *slog.Logge
 			asked,
 		)
 	}
+	opened := make(map[*config]*settings)
 	for _, p := range order {
 		if _, err := p.load(ctx); err != nil {
 			return nil, err
+		}
+		opened[p] = &settings{
+			root:    cfg,
+			config:  p,
+			modTime: modTime(p.path),
+			log:     log,
 		}
 	}
 	for _, file := range files {
@@ -244,17 +253,113 @@ func newServed(ctx context.Context, cfg *config, files []string, log *slog.Logge
 		// project is this one.
 		project := *p
 		project.file = file
-		sv.projects = append(sv.projects, &tools{
-			config: &project,
-			name:   names[file],
-			file:   file,
-			log:    log,
-		})
+		t := &tools{
+			config:   &project,
+			settings: opened[p],
+			name:     names[file],
+			file:     file,
+			log:      log,
+		}
+		t.settings.projects = append(t.settings.projects, t)
+		sv.projects = append(sv.projects, t)
 	}
 	slices.SortFunc(sv.projects, func(a, b *tools) int {
 		return strings.Compare(a.name, b.name)
 	})
 	return sv, nil
+}
+
+// settings is a profile's settings as a command that serves has them:
+// they are read again once their file was written, as `ad connect`
+// writes it, so that a command that runs need not be started again.
+type settings struct {
+	// root is the command's own settings, which a profile's are made
+	// of.
+	root *config
+
+	// log is where it is said that the settings were read again, or
+	// could not be.
+	log *slog.Logger
+
+	mu sync.Mutex
+
+	// config is the profile's settings as they were last read, and
+	// modTime when their file was written by then, zero where there
+	// was none.
+	config  *config
+	modTime time.Time
+
+	// projects are the projects that are worked on with the profile.
+	projects []*tools
+}
+
+// modTime returns when a file was written, zero where there is none.
+func modTime(path string) time.Time {
+	info, err := os.Stat(path)
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
+}
+
+// refresh reads the settings again where their file was written since
+// they were read, and gives them to the projects, each once no tool of
+// it runs. Nobody is asked anything: a file that is not opened with
+// what the one before it was is said in the log, and the settings stay
+// as they were until it is written again.
+func (s *settings) refresh(ctx context.Context) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	written := modTime(s.config.path)
+	if written.IsZero() || written.Equal(s.modTime) {
+		return
+	}
+	s.modTime = written
+	n, err := s.read(ctx)
+	if err != nil {
+		s.log.LogAttrs(ctx, slog.LevelWarn, "settings were written and cannot be read again",
+			slog.String("profile", s.config.profile),
+			slog.String("error", err.Error()),
+		)
+		return
+	}
+	s.config = n
+	for _, t := range s.projects {
+		t.mu.Lock()
+		// What the command made of a project's settings stays, and
+		// the platforms are those that were read: each fetches its
+		// token anew.
+		project := *t.config
+		project.google = n.google
+		project.reddit = n.reddit
+		project.openai = n.openai
+		project.meta = n.meta
+		project.flags = n.flags
+		project.key = n.key
+		t.config = &project
+		t.mu.Unlock()
+	}
+	s.log.LogAttrs(ctx, slog.LevelInfo, "settings were written and are read again",
+		slog.String("profile", s.config.profile),
+	)
+}
+
+// read returns the profile's settings as their file has them now,
+// opened with the passphrase the ones before were.
+func (s *settings) read(ctx context.Context) (*config, error) {
+	n, err := s.root.forProfile(s.config.profile)
+	if err != nil {
+		return nil, err
+	}
+	n.term = nil
+	n.passphrase = s.config.passphrase
+	n.profileRemembered = s.config.profileRemembered
+	n.profileSaid = true
+	if _, err := n.load(ctx); err != nil {
+		return nil, err
+	}
+	return n, nil
 }
 
 // dirs returns the directories of the projects, each whole, as a person
@@ -362,6 +467,7 @@ func route[A interface{ projectName() string }](
 			res.IsError = true
 			return res, nil, nil
 		}
+		t.settings.refresh(ctx)
 		return tool(t, ctx, req, args)
 	}
 }

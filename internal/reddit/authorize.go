@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 )
 
 const (
@@ -106,7 +105,7 @@ func (p *Platform) Authorize(ctx context.Context, req AuthorizeRequest) error {
 	defer p.mu.Unlock()
 	p.RefreshToken = token.RefreshToken
 	p.token = token.AccessToken
-	p.expires = time.Now().Add(time.Duration(token.ExpiresIn) * time.Second)
+	p.expires = expiry(token.ExpiresIn)
 	return nil
 }
 

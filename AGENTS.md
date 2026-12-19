@@ -574,7 +574,11 @@ Protocol, on standard input and output, or over HTTP with `--listen`.
 - A profile is a project's (`config.profileOf`), so one command serves
   projects of several. The settings of every profile are opened before
   anything is served (`newServed`), each passphrase asked for and none
-  tried on another's file.
+  tried on another's file. A profile's settings are read again at the
+  call after their file was written (`settings.refresh`), as
+  `ad connect` writes it, with the passphrase they were opened with
+  and nobody asked: a file that does not open so is said in the log,
+  and the settings stay as they were.
 - `plan`, `stats` and `list_accounts` run the command a person has,
   with its flags and no terminal, and return what it printed.
   `list_projects` says of each project its name, its profile, the

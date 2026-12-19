@@ -562,7 +562,11 @@ func (keepOpen) Close() error {
 // commands a person has that change no account, and apply, for an
 // agent a person allowed to change one.
 type tools struct {
-	config *config
+	// config is the project's settings, its profile's: settings is
+	// what gives it them anew, with mu held, once their file was
+	// written.
+	config   *config
+	settings *settings
 
 	// name is what an agent calls the project: the name its
 	// configuration file had when the command started. file is that
@@ -1425,7 +1429,12 @@ func (sv *served) schema(ctx context.Context, _ *mcp.CallToolRequest, args schem
 	if args.Path != "" {
 		flags = append(flags, "path", args.Path)
 	}
-	ran, err := runCommand(ctx, *sv.projects[0].config,
+	// The settings are any project's: the command reads none of them.
+	first := sv.projects[0]
+	first.mu.RLock()
+	cfg := *first.config
+	first.mu.RUnlock()
+	ran, err := runCommand(ctx, cfg,
 		func(c *config) command {
 			return &schemaCommand{
 				config: c,

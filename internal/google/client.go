@@ -204,8 +204,15 @@ func (c *Platform) accessToken(ctx context.Context) (string, error) {
 		)
 	}
 	c.token = t.AccessToken
-	c.expires = time.Now().Add(time.Duration(t.ExpiresIn) * time.Second)
+	c.expires = expiry(t.ExpiresIn)
 	return c.token, nil
+}
+
+// expiry returns when a token that lasts so many seconds from now is no
+// longer good, by the clock on the wall: the monotonic one stops while a
+// machine sleeps, and a token does not last longer for that.
+func expiry(seconds int) time.Time {
+	return time.Now().Add(time.Duration(seconds) * time.Second).Round(0)
 }
 
 // apiError is the text of a refused request: the API's message and those of

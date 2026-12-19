@@ -233,8 +233,15 @@ func (p *Platform) accessToken(ctx context.Context) (string, error) {
 		)
 	}
 	p.token = t.AccessToken
-	p.expires = time.Now().Add(time.Duration(t.ExpiresIn) * time.Second)
+	p.expires = expiry(t.ExpiresIn)
 	return p.token, nil
+}
+
+// expiry returns when a token that lasts so many seconds from now is no
+// longer good, by the clock on the wall: the monotonic one stops while a
+// machine sleeps, and a token does not last longer for that.
+func expiry(seconds int) time.Time {
+	return time.Now().Add(time.Duration(seconds) * time.Second).Round(0)
 }
 
 // token is the answer of the token endpoint.
