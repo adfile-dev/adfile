@@ -21,6 +21,7 @@ builds:
     goos:
       - linux
       - darwin
+      - windows
     goarch:
       - amd64
       - arm64
@@ -45,6 +46,12 @@ archives:
     ids:
       - ad
     name_template: '{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}'
+    # Windows has no tar of its own everywhere, and its archive is a
+    # zip, which install.sh, a script for the others, never asks for.
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
 
   - id: adrelay
     ids:

@@ -1183,6 +1183,8 @@ configuration.
 A release is a tag `v<X>` pushed by hand. The release workflow requires CI
 to pass and `go.mod` to have no `replace`, then GoReleaser builds
 `adfile_<version>_<os>_<arch>` archives, whose names the script parses,
+with a zip for Windows, which no script installs and whose tests CI
+runs and does not yet require to pass,
 `adrelay_<version>_linux_<arch>` archives of the relay, and
 `checksums.txt` of them all. Nothing in the tree carries the version: a
 release build is given the tag's, `go install` reports the module's, a

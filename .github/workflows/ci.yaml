@@ -16,8 +16,15 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        # Windows is built for and not yet known to pass: its job is
+        # run and shown, and fails nothing, a release included, until
+        # it is seen to pass and is moved to the list above.
+        include:
+          - os: windows-latest
+            unproven: true
 
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.unproven == true }}
     env:
       GOTOOLCHAIN: local
 
