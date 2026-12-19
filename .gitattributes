@@ -1,0 +1,4 @@
+# Every file is checked out as it is committed, with the line endings it
+# has: git on Windows would otherwise write them its own way, and the
+# texts the commands print and the files the tests compare are bytes.
+* -text

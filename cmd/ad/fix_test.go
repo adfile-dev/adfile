@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -10,7 +11,8 @@ import (
 // TestFix holds that fix writes UTM parameters where they are shared, in
 // the files that have them, and changes no other line.
 func TestFix(t *testing.T) {
-	const (
+	// What fix lists names files as the system writes a path.
+	var (
 		campaigns = named +
 			"accounts:\n" +
 			"  main:\n" +
@@ -141,7 +143,7 @@ func TestFix(t *testing.T) {
 			"  launch/keywords/three: a3\n"
 
 		listing = "" +
-			"adfile.d/ads.yaml\n" +
+			filepath.Join("adfile.d", "ads.yaml") + "\n" +
 			"  ~ ad four\n" +
 			"      - utm.source: reddit\n" +
 			"      - utm.campaign: keywords\n" +
@@ -193,7 +195,7 @@ func TestFix(t *testing.T) {
 			expStdout: listing,
 			expStderr: "" +
 				"Write 2 files? [y/N]: y\n" +
-				"Wrote adfile.d/ads.yaml.\n" +
+				"Wrote " + filepath.Join("adfile.d", "ads.yaml") + ".\n" +
 				"Wrote adfile.yaml.\n",
 			expFiles: map[string]string{
 				"adfile.yaml":       fixedCampaigns,
@@ -257,7 +259,7 @@ func TestFix(t *testing.T) {
 			},
 			expStdout: listing,
 			expStderr: "" +
-				"Wrote adfile.d/ads.yaml.\n" +
+				"Wrote " + filepath.Join("adfile.d", "ads.yaml") + ".\n" +
 				"Wrote adfile.yaml.\n",
 			expFiles: map[string]string{
 				"adfile.yaml":       fixedCampaigns,
@@ -309,7 +311,7 @@ func TestFix(t *testing.T) {
 				noTerminal: true,
 			},
 			expStdout: "" +
-				"adfile.d/ads.yaml\n" +
+				filepath.Join("adfile.d", "ads.yaml") + "\n" +
 				"  ~ ad four\n" +
 				"      - utm.source: reddit\n" +
 				"      - utm.campaign: keywords\n" +
@@ -332,7 +334,7 @@ func TestFix(t *testing.T) {
 				"Fix: 11 changes, in 2 files. Nothing on a platform changes.\n" +
 				"\n",
 			expStderr: "" +
-				"Wrote adfile.d/ads.yaml.\n" +
+				"Wrote " + filepath.Join("adfile.d", "ads.yaml") + ".\n" +
 				"Wrote adfile.yaml.\n" +
 				"Wrote adfile.lock: renamed 1 path.\n",
 			expFiles: map[string]string{
@@ -395,7 +397,7 @@ func TestFix(t *testing.T) {
 				noTerminal: true,
 			},
 			expStdout: "" +
-				"adfile.d/reddit.yaml\n" +
+				filepath.Join("adfile.d", "reddit.yaml") + "\n" +
 				"  ~ campaign launch\n" +
 				"      - geo: [IT, FR]\n" +
 				"  ~ campaign relaunch\n" +
@@ -407,7 +409,7 @@ func TestFix(t *testing.T) {
 				"Fix: 3 changes, in 2 files. Nothing on a platform changes.\n" +
 				"\n",
 			expStderr: "" +
-				"Wrote adfile.d/reddit.yaml.\n" +
+				"Wrote " + filepath.Join("adfile.d", "reddit.yaml") + ".\n" +
 				"Wrote adfile.yaml.\n",
 			expFiles: map[string]string{
 				"adfile.yaml": named +
@@ -451,8 +453,10 @@ func TestFix(t *testing.T) {
 						"  four: {utm: {source: reddit}, reddit: {type: text, headline: Four}}\n",
 				},
 			},
-			expStderr: "adfile.d/ads.yaml: line 5: ads.four: it is written on one line, which is not changed: write each of its fields on a line of its own\n",
-			expExit:   1,
+			expStderr: filepath.Join("adfile.d", "ads.yaml") +
+				": line 5: ads.four: it is written on one line, which is not changed:" +
+				" write each of its fields on a line of its own\n",
+			expExit: 1,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

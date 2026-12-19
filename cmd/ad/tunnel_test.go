@@ -855,7 +855,8 @@ func TestTunnelPair(t *testing.T) {
 		"plan and statistics. Changing the accounts is asked next, of its own.\n" +
 		"\n" +
 		"Let it in? [y/N]: "
-	const (
+	// Where the pairing is stored is said as the system writes a path.
+	var (
 		apply = "\n" +
 			"It can also be let to apply the plan: to change the accounts, with\n" +
 			"no confirmations here again. What it changes can spend money.\n" +
@@ -865,13 +866,13 @@ func TestTunnelPair(t *testing.T) {
 		applies  = "It may apply the plan to the accounts.\n"
 		appliesN = "It may not change the accounts: you run `ad apply`.\n"
 		stored   = "\n" +
-			"✓ Paired with Agent. The pairing is stored in <machine>/tunnel.yaml.\n"
+			"✓ Paired with Agent. The pairing is stored in " + filepath.Join("<machine>", "tunnel.yaml") + ".\n"
 		allow = "To let it in to another project, with the connector it has, there:\n" +
 			"\n" +
 			"  ad tunnel allow agent.example\n" +
 			"\n"
 	)
-	const next = "\n" +
+	next := "\n" +
 		"The agent is answered only while this runs:\n" +
 		"\n" +
 		"  ad -C <dir> tunnel serve --relay http://<relay>\n" +
@@ -881,7 +882,7 @@ func TestTunnelPair(t *testing.T) {
 		"\n" +
 		"  ad -C <dir> tunnel forget agent.example\n" +
 		"\n"
-	const paired = stored + appliesN + next
+	paired := stored + appliesN + next
 	for _, test := range []struct {
 		name string
 
@@ -981,7 +982,7 @@ func TestTunnelPair(t *testing.T) {
 			name:    "the key is made where there is none",
 			noKey:   true,
 			answers: []string{"y", ""},
-			expStderr: "Made this machine's tunnel key and saved it in <machine>/tunnel.key.\n" +
+			expStderr: "Made this machine's tunnel key and saved it in " + filepath.Join("<machine>", "tunnel.key") + ".\n" +
 				question + "y\n" + apply + "\n" + paired,
 			expGrant:    true,
 			expLocation: "https://agent.example/callback?code=",
@@ -1365,7 +1366,7 @@ func TestTunnelKey(t *testing.T) {
 	if exp := 1; out.exit != exp {
 		t.Errorf("exit: %d; want %d", out.exit, exp)
 	}
-	exp := "Made this machine's tunnel key and saved it in <machine>/tunnel.key.\n" +
+	exp := "Made this machine's tunnel key and saved it in " + filepath.Join("<machine>", "tunnel.key") + ".\n" +
 		"relay \"<relay>\": the relay ended the connection: proof\n"
 	if act := strings.ReplaceAll(out.stderr, addr, "<relay>"); act != exp {
 		t.Errorf("stderr: %q; want %q", act, exp)
@@ -1418,8 +1419,8 @@ func TestTunnelServeProfiles(t *testing.T) {
 			answers: []string{"two", "one"},
 			expExit: 1,
 			expStderr: hint +
-				"Profile: agency (agency/.adfile/profile)\n" +
-				"Passphrase for <machine>/profiles/agency/settings.yaml: \n" +
+				"Profile: agency (" + filepath.Join("agency", ".adfile", "profile") + ")\n" +
+				"Passphrase for " + filepath.Join("<machine>", "profiles", "agency", "settings.yaml") + ": \n" +
 				"Passphrase for <config>: \n" +
 				"relay \"<relay>\": the relay ended the connection: proof\n",
 		},
@@ -1427,7 +1428,7 @@ func TestTunnelServeProfiles(t *testing.T) {
 			name:    "one passphrase, and settings in the clear",
 			answers: []string{"one"},
 			expExit: 1,
-			expStderr: "Profile: agency (agency/.adfile/profile)\n" +
+			expStderr: "Profile: agency (" + filepath.Join("agency", ".adfile", "profile") + ")\n" +
 				"Passphrase for <config>: \n" +
 				"relay \"<relay>\": the relay ended the connection: proof\n",
 		},
@@ -1439,10 +1440,10 @@ func TestTunnelServeProfiles(t *testing.T) {
 			answers: []string{"one", "two", "one"},
 			expExit: 1,
 			expStderr: hint +
-				"Profile: agency (agency/.adfile/profile)\n" +
-				"Passphrase for <machine>/profiles/agency/settings.yaml: \n" +
+				"Profile: agency (" + filepath.Join("agency", ".adfile", "profile") + ")\n" +
+				"Passphrase for " + filepath.Join("<machine>", "profiles", "agency", "settings.yaml") + ": \n" +
 				"Incorrect passphrase.\n" +
-				"Passphrase for <machine>/profiles/agency/settings.yaml: \n" +
+				"Passphrase for " + filepath.Join("<machine>", "profiles", "agency", "settings.yaml") + ": \n" +
 				"Passphrase for <config>: \n" +
 				"relay \"<relay>\": the relay ended the connection: proof\n",
 		},

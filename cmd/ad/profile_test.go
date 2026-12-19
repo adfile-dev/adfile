@@ -33,7 +33,7 @@ func TestProfile(t *testing.T) {
 		{
 			name: "no profile is the default one",
 			args: []string{"connect", "openai"},
-			expStderr: "Config: <profiles>/default/settings.yaml (new)\n" +
+			expStderr: "Config: " + filepath.Join("<profiles>", "default", "settings.yaml") + " (new)\n" +
 				"\n" +
 				"OpenAI Ads\n" +
 				"no api key: set ADFILE_OPENAI_API_KEY\n",
@@ -42,7 +42,7 @@ func TestProfile(t *testing.T) {
 		{
 			name: "the default one by its name",
 			args: []string{"--profile", "default", "connect", "openai"},
-			expStderr: "Config: <profiles>/default/settings.yaml (new)\n" +
+			expStderr: "Config: " + filepath.Join("<profiles>", "default", "settings.yaml") + " (new)\n" +
 				"\n" +
 				"OpenAI Ads\n" +
 				"no api key: set ADFILE_OPENAI_API_KEY\n",
@@ -51,7 +51,7 @@ func TestProfile(t *testing.T) {
 		{
 			name: "a profile that is named",
 			args: []string{"--profile", "client-a", "connect", "openai"},
-			expStderr: "Config: <profiles>/client-a/settings.yaml (new)\n" +
+			expStderr: "Config: " + filepath.Join("<profiles>", "client-a", "settings.yaml") + " (new)\n" +
 				"\n" +
 				"OpenAI Ads\n" +
 				"no api key: set ADFILE_OPENAI_API_KEY\n",
@@ -61,8 +61,8 @@ func TestProfile(t *testing.T) {
 			name:       "the profile the project remembers",
 			args:       []string{"connect", "openai"},
 			remembered: "client-a\n",
-			expStderr: "Profile: client-a (.adfile/profile)\n" +
-				"Config: <profiles>/client-a/settings.yaml (new)\n" +
+			expStderr: "Profile: client-a (" + filepath.Join(".adfile", "profile") + ")\n" +
+				"Config: " + filepath.Join("<profiles>", "client-a", "settings.yaml") + " (new)\n" +
 				"\n" +
 				"OpenAI Ads\n" +
 				"no api key: set ADFILE_OPENAI_API_KEY\n",
@@ -73,7 +73,7 @@ func TestProfile(t *testing.T) {
 			name:       "a named profile over the remembered one, which stays",
 			args:       []string{"--profile", "client-b", "connect", "openai"},
 			remembered: "client-a\n",
-			expStderr: "Config: <profiles>/client-b/settings.yaml (new)\n" +
+			expStderr: "Config: " + filepath.Join("<profiles>", "client-b", "settings.yaml") + " (new)\n" +
 				"\n" +
 				"OpenAI Ads\n" +
 				"no api key: set ADFILE_OPENAI_API_KEY\n",
@@ -93,7 +93,7 @@ func TestProfile(t *testing.T) {
 			args:       []string{"connect", "openai"},
 			remembered: "a/b\n",
 			expExit:    2,
-			expStderr:  ".adfile/profile: \"a/b\" is no name of a profile\n",
+			expStderr:  filepath.Join(".adfile", "profile") + ": \"a/b\" is no name of a profile\n",
 
 			expRemembered: "a/b\n",
 		},
@@ -116,7 +116,7 @@ func TestProfile(t *testing.T) {
 			profiles := filepath.Dir(filepath.Dir(act.path))
 			stderr := strings.ReplaceAll(act.stderr, "<config>", act.path)
 			stderr = strings.ReplaceAll(stderr, profiles, "<profiles>")
-			stderr = strings.ReplaceAll(stderr, "<machine>/profiles", "<profiles>")
+			stderr = strings.ReplaceAll(stderr, filepath.Join("<machine>", "profiles"), "<profiles>")
 			if stderr != test.expStderr {
 				t.Errorf(
 					"stderr: %s",

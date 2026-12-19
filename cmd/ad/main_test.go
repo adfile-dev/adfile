@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -292,7 +293,7 @@ func TestImportGoogle(t *testing.T) {
 // campaigns it names and nothing of any other: no object, no id and no
 // asset.
 func TestImportCampaign(t *testing.T) {
-	const wrote = "Wrote adfile.d/google.yaml and adfile.lock: "
+	wrote := "Wrote " + filepath.Join("adfile.d", "google.yaml") + " and adfile.lock: "
 	for _, test := range []struct {
 		name      string
 		campaigns []string
@@ -440,6 +441,13 @@ func TestPlan(t *testing.T) {
 		lock   = readGolden(t, "shared", "adfile.lock")
 	)
 	edited := edit(config)
+
+	// How a file that is not there is said is the system's.
+	_, err := os.Open(filepath.Join(t.TempDir(), "none"))
+	var noFile *fs.PathError
+	if !errors.As(err, &noFile) {
+		t.Fatalf("open a file that is not there: %v", err)
+	}
 
 	for _, test := range []struct {
 		name string
@@ -767,8 +775,9 @@ func TestPlan(t *testing.T) {
 					"adfile.lock": lock,
 				},
 			},
-			expStderr: "adfile.yaml: assets.logo: open assets/logo.jpeg: no such file or directory\n",
-			expExit:   1,
+			expStderr: "adfile.yaml: assets.logo: open " + filepath.Join("assets", "logo.jpeg") +
+				": " + noFile.Err.Error() + "\n",
+			expExit: 1,
 		},
 		{
 			name: "no configuration file",
@@ -807,7 +816,7 @@ func TestPlan(t *testing.T) {
 					"acme/adfile.yaml": "# Nothing yet.\n",
 				},
 			},
-			expStderr: "acme/adfile.yaml: the project has no name: write one at" +
+			expStderr: filepath.Join("acme", "adfile.yaml") + ": the project has no name: write one at" +
 				" the top of the file, as `name: acme`\n",
 			expExit: 1,
 		},
@@ -837,7 +846,7 @@ func TestPlan(t *testing.T) {
 					"adfile.d/notes.yaml": "name: other\n",
 				},
 			},
-			expStderr: "adfile.d/notes.yaml: name: the project's name is written" +
+			expStderr: filepath.Join("adfile.d", "notes.yaml") + ": name: the project's name is written" +
 				" in adfile.yaml, and in no other file\n",
 			expExit: 1,
 		},
@@ -848,7 +857,7 @@ func TestPlan(t *testing.T) {
 					"-C", "elsewhere", "plan",
 				},
 			},
-			expStderr: "no elsewhere/adfile.yaml here: `ad init` starts a" +
+			expStderr: "no " + filepath.Join("elsewhere", "adfile.yaml") + " here: `ad init` starts a" +
 				" project, and -C names the directory of one elsewhere\n",
 			expExit: 1,
 		},
@@ -859,7 +868,7 @@ func TestPlan(t *testing.T) {
 					"--dir", "elsewhere", "plan",
 				},
 			},
-			expStderr: "no elsewhere/adfile.yaml here: `ad init` starts a" +
+			expStderr: "no " + filepath.Join("elsewhere", "adfile.yaml") + " here: `ad init` starts a" +
 				" project, and -C names the directory of one elsewhere\n",
 			expExit: 1,
 		},
@@ -2270,7 +2279,9 @@ func TestConnect(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if act, exp := info.Mode().Perm(), os.FileMode(0600); act != exp {
+			// Windows has no such modes: a file there is its owner's by
+			// the directory it is in.
+			if act, exp := info.Mode().Perm(), os.FileMode(0600); act != exp && runtime.GOOS != "windows" {
 				t.Errorf("file mode: %v; want %v", act, exp)
 			}
 			encrypted := test.expPassphrase != "" || test.expKey != ""
@@ -2312,14 +2323,14 @@ func TestConnect(t *testing.T) {
 
 // notImported is what an import of testdata/shared says it left out and
 // wrote.
-const notImported = "not imported: campaign \"Retarget | Search | US\":" +
+var notImported = "not imported: campaign \"Retarget | Search | US\":" +
 	" the settings of its portfolio bidding strategy\n" +
 	"not imported: 1 callouts set on the account, not on a campaign or an ad group\n" +
 	"not imported: 2 sitelinks set on the account, not on a campaign or an ad group\n" +
 	"not imported: the url suffix of the account\n" +
 	"not imported: campaign \"Launch | Search | US\"," +
 	" ad group \"Brand\": ad 9003 of type expanded_text_ad\n" +
-	"Wrote adfile.d/google.yaml and adfile.lock: 3 campaigns, 3 groups, 2 ads.\n" +
+	"Wrote " + filepath.Join("adfile.d", "google.yaml") + " and adfile.lock: 3 campaigns, 3 groups, 2 ads.\n" +
 	"Wrote 2 assets under assets.\n"
 
 // accountsReached is how connect lists the accounts of testdata/shared.

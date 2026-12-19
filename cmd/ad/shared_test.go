@@ -174,8 +174,9 @@ func TestShared(t *testing.T) {
 				"      name: Brand | US\n      type: search\n      budget:\n        shared: search-us\n",
 				"      name: Brand | US\n      type: search\n      budget:\n        shared: search-eu\n",
 			},
-			expStderr: "adfile.d/google.yaml: campaigns.brand-us.google: no budget \"search-eu\" in budgets\n",
-			expExit:   1,
+			expStderr: filepath.Join("adfile.d", "google.yaml") +
+				": campaigns.brand-us.google: no budget \"search-eu\" in budgets\n",
+			expExit: 1,
 		},
 		{
 			name: "a list of another account",
@@ -185,7 +186,7 @@ func TestShared(t *testing.T) {
 				"      account: side\n      name: Competitors\n",
 				"      account: other\n      name: Competitors\n",
 			},
-			expStderr: "adfile.d/google.yaml: campaigns.brand-us.google:" +
+			expStderr: filepath.Join("adfile.d", "google.yaml") + ": campaigns.brand-us.google:" +
 				" negative_keyword_list \"competitors\" is of account \"other\", and not of \"side\"\n",
 			expExit: 1,
 		},
@@ -215,8 +216,9 @@ func TestShared(t *testing.T) {
 				"      name: Alone\n      paused: true\n      type: search\n      budget: 30/day\n",
 				"      name: Alone\n      paused: true\n      type: search\n",
 			},
-			expStderr: "adfile.d/google.yaml: line 44: campaigns.alone.google.budget: required\n",
-			expExit:   1,
+			expStderr: filepath.Join("adfile.d", "google.yaml") +
+				": line 44: campaigns.alone.google.budget: required\n",
+			expExit: 1,
 		},
 		{
 			name: "a budget and a campaign that are new",
@@ -667,5 +669,5 @@ google:
   generic-us: '202'
 `
 
-const sharingImported = "Wrote adfile.d/google.yaml and adfile.lock:" +
+var sharingImported = "Wrote " + filepath.Join("adfile.d", "google.yaml") + " and adfile.lock:" +
 	" 3 campaigns, 0 groups, 0 ads.\n"

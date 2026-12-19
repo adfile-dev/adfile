@@ -3,6 +3,7 @@ package main
 import (
 	"maps"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,6 +14,8 @@ func TestInit(t *testing.T) {
 	// The file is the name, as --name gives it here, and then the
 	// comments.
 	file := named + initFile
+	// A directory that -C names is said as the system writes a path.
+	newOne := filepath.Join("new", "one")
 	for _, test := range []struct {
 		name string
 		args []string
@@ -50,16 +53,16 @@ func TestInit(t *testing.T) {
 			// The project is named as its directory is.
 			name: "a directory that is not there, named before the command",
 			args: []string{"-C", "new/one", "init"},
-			expStderr: "✓ Started the project \"one\": wrote new/one/adfile.yaml.\n" +
+			expStderr: "✓ Started the project \"one\": wrote " + filepath.Join(newOne, "adfile.yaml") + ".\n" +
 				"\n" +
 				"To read an account into it:\n" +
 				"\n" +
-				"  ad -C new/one connect\n" +
-				"  ad -C new/one import google\n" +
+				"  ad -C " + newOne + " connect\n" +
+				"  ad -C " + newOne + " import google\n" +
 				"\n" +
 				"To let an agent work on it:\n" +
 				"\n" +
-				"  ad -C new/one tunnel serve\n",
+				"  ad -C " + newOne + " tunnel serve\n",
 			expFiles: map[string]string{
 				"new/one/adfile.yaml": "name: one\n\n" + initFile,
 			},

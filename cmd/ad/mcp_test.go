@@ -206,7 +206,7 @@ func TestMCP(t *testing.T) {
 			arguments: `{"name":"adfile.d/more.yaml","content":"campains: {}\n"}`,
 			exp: []string{
 				"Wrote adfile.d/more.yaml, but the configuration is not valid now:",
-				"adfile.d/more.yaml: line 1: campains: unknown section",
+				filepath.Join("adfile.d", "more.yaml") + ": line 1: campains: unknown section",
 			},
 			expError: true,
 			expFiles: map[string]string{
@@ -273,7 +273,7 @@ func TestMCP(t *testing.T) {
 					"-      customer_id: \"5550002222\"\n" +
 					"+      customer: \"5550002222\"\n",
 				"Edited adfile.d/more.yaml, but the configuration is not valid now:",
-				"adfile.d/more.yaml: line 7: accounts.third.google.customer: unknown field",
+				filepath.Join("adfile.d", "more.yaml") + ": line 7: accounts.third.google.customer: unknown field",
 			},
 			expError: true,
 			expEdited: map[string]string{
@@ -916,7 +916,8 @@ func TestMCPProjects(t *testing.T) {
 				"b/adfile.yaml": "name: site\n",
 			},
 			expExit: 2,
-			expStderr: "two projects are named \"site\", <dir>/a and <dir>/b:" +
+			expStderr: "two projects are named \"site\", " + filepath.Join("<dir>", "a") +
+				" and " + filepath.Join("<dir>", "b") + ":" +
 				" an agent tells projects apart by their names, so change" +
 				" the name of one in its adfile.yaml\n",
 		},
@@ -945,7 +946,7 @@ func TestMCPProjects(t *testing.T) {
 				"acme/adfile.yaml": "# Nothing yet.\n",
 			},
 			expExit: 1,
-			expStderr: "acme/adfile.yaml: the project has no name: write one at" +
+			expStderr: filepath.Join("acme", "adfile.yaml") + ": the project has no name: write one at" +
 				" the top of the file, as `name: acme`\n",
 		},
 		{

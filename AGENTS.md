@@ -1135,6 +1135,11 @@ Standard Go, `gofmt`, short lowercase file names.
   stdin in; stdout, stderr and the files written out, compared exactly,
   against a fake of the platform built from `testdata`. No test talks to a
   real account.
+- A command says a path as the system writes one, as `go` and `gofmt`
+  do, so on Windows with its separator. An expected path is made with
+  `filepath.Join` and never written with a slash, and what a command
+  said is not rewritten to compare it. What an agent is given of a
+  file is its name, which has forward slashes everywhere.
 - Actual first, then expected: `t.Errorf("status: %d; want %d", act, exp)`.
   The names are `act` and `exp`, never `got`. A specific error is compared
   with `errors.Is` against an `expErr` field.

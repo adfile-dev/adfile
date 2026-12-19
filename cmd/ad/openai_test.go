@@ -38,7 +38,7 @@ func TestOpenAI(t *testing.T) {
 		"OpenAI Ads accounts\n" +
 		"  Acme Ads (adacct_1)\n" +
 		"not imported: campaign \"Catalog\", which is of the mode product_feed\n" +
-		"Wrote adfile.d/openai.yaml and adfile.lock: 1 campaign, 1 group, 2 ads.\n" +
+		"Wrote " + filepath.Join("adfile.d", "openai.yaml") + " and adfile.lock: 1 campaign, 1 group, 2 ads.\n" +
 		"Wrote 1 asset under assets.\n"
 	if act := imported.stderr; act != expStderr {
 		t.Errorf(

@@ -41,7 +41,7 @@ func TestMeta(t *testing.T) {
 		"  Acme Ads (1)\n" +
 		"not imported: campaign \"Launch\", ad set \"Builders\": its targeting's flexible_spec, which is kept as the account has it\n" +
 		"not imported: campaign \"Launch\", ad set \"Builders\": ad \"Demo\", which shows a video\n" +
-		"Wrote adfile.d/meta.yaml and adfile.lock: 1 campaign, 1 group, 1 ad.\n" +
+		"Wrote " + filepath.Join("adfile.d", "meta.yaml") + " and adfile.lock: 1 campaign, 1 group, 1 ad.\n" +
 		"Wrote 1 asset under assets.\n"
 	if act := imported.stderr; act != expStderr {
 		t.Errorf(

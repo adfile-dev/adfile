@@ -23,12 +23,14 @@ func TestImportReddit(t *testing.T) {
 		"ADFILE_REDDIT_CLIENT_SECRET": "app-secret",
 		"ADFILE_REDDIT_REFRESH_TOKEN": "refresh-token",
 	}
-	const (
+	// What import says it wrote names the file as the system writes a
+	// path.
+	var (
 		accounts = "Reddit Ads accounts\n" +
 			"  Main (a2_main), through Acme\n"
 		notImported = "not imported: campaign \"Launch\", ad group \"Devs\": the models of the devices it targets\n" +
 			"not imported: campaign \"Launch\", ad group \"Devs\": ad \"Demo video\", whose post is of type video\n"
-		wrote = "Wrote adfile.d/reddit.yaml and adfile.lock: 2 campaigns, 3 groups, 3 ads.\n" +
+		wrote = "Wrote " + filepath.Join("adfile.d", "reddit.yaml") + " and adfile.lock: 2 campaigns, 3 groups, 3 ads.\n" +
 			"Wrote 1 asset under assets.\n"
 	)
 	for _, test := range []struct {
@@ -221,12 +223,12 @@ func TestImportBeside(t *testing.T) {
 				},
 			},
 			expStderr: notImported +
-				"account \"main\" is \"main-reddit\" here: adfile.d/google.yaml has one of that name\n" +
-				"asset \"promo\" is \"promo-reddit\" here: adfile.d/google.yaml has one of that name\n" +
-				"campaign \"launch\" is \"launch-reddit\" here: adfile.d/google.yaml has one of that name\n" +
-				"group \"devs\" is \"devs-reddit\" here: adfile.d/google.yaml has one of that name\n" +
-				"ad \"promo\" is \"promo-reddit\" here: adfile.d/google.yaml has one of that name\n" +
-				"Wrote adfile.d/reddit.yaml and adfile.lock: 2 campaigns, 3 groups, 3 ads.\n" +
+				"account \"main\" is \"main-reddit\" here: " + filepath.Join("adfile.d", "google.yaml") + " has one of that name\n" +
+				"asset \"promo\" is \"promo-reddit\" here: " + filepath.Join("adfile.d", "google.yaml") + " has one of that name\n" +
+				"campaign \"launch\" is \"launch-reddit\" here: " + filepath.Join("adfile.d", "google.yaml") + " has one of that name\n" +
+				"group \"devs\" is \"devs-reddit\" here: " + filepath.Join("adfile.d", "google.yaml") + " has one of that name\n" +
+				"ad \"promo\" is \"promo-reddit\" here: " + filepath.Join("adfile.d", "google.yaml") + " has one of that name\n" +
+				"Wrote " + filepath.Join("adfile.d", "reddit.yaml") + " and adfile.lock: 2 campaigns, 3 groups, 3 ads.\n" +
 				"Wrote 1 asset under assets.\n",
 			expFiles: map[string]string{
 				"adfile.d/google.yaml": other,
@@ -263,7 +265,7 @@ func TestImportBeside(t *testing.T) {
 					"adfile.d/reddit.yaml": "# Mine.\n",
 				},
 			},
-			expStderr: "adfile.d/reddit.yaml exists: pass --overwrite to replace it," +
+			expStderr: filepath.Join("adfile.d", "reddit.yaml") + " exists: pass --overwrite to replace it," +
 				" or --into to write another file beside it\n",
 			expExit: 1,
 			expFiles: map[string]string{
@@ -292,7 +294,7 @@ func TestImportBeside(t *testing.T) {
 				},
 			},
 			expStderr: notImported +
-				"Wrote adfile.d/reddit.yaml and adfile.lock: 2 campaigns, 3 groups, 3 ads.\n" +
+				"Wrote " + filepath.Join("adfile.d", "reddit.yaml") + " and adfile.lock: 2 campaigns, 3 groups, 3 ads.\n" +
 				"Wrote 1 asset under assets.\n",
 			expFiles: map[string]string{
 				"adfile.yaml":          named + "# Nothing yet.\n",
@@ -313,7 +315,7 @@ func TestImportBeside(t *testing.T) {
 				},
 			},
 			expStderr: notImported +
-				"Wrote adfile.d/side.yaml and adfile.lock: 2 campaigns, 3 groups, 3 ads.\n" +
+				"Wrote " + filepath.Join("adfile.d", "side.yaml") + " and adfile.lock: 2 campaigns, 3 groups, 3 ads.\n" +
 				"Wrote 1 asset under assets.\n",
 			expFiles: map[string]string{
 				"adfile.d/side.yaml": config,
@@ -460,7 +462,7 @@ func TestPlanReddit(t *testing.T) {
 				"adfile.d/zz-not.yml":  "This is no configuration either.\n",
 				"adfile.d/later.yaml~": "Nor is this.\n",
 			},
-			expStderr: "adfile.d/more.yaml: defaults: adfile.yaml has them already\n",
+			expStderr: filepath.Join("adfile.d", "more.yaml") + ": defaults: adfile.yaml has them already\n",
 			expExit:   1,
 		},
 		{
@@ -469,8 +471,9 @@ func TestPlanReddit(t *testing.T) {
 				"adfile.yaml":          config,
 				"adfile.d/groups.yaml": "groups:\n" + groups,
 			},
-			expStderr: "adfile.d/groups.yaml: groups.brand: adfile.yaml has one of that name already\n",
-			expExit:   1,
+			expStderr: filepath.Join("adfile.d", "groups.yaml") +
+				": groups.brand: adfile.yaml has one of that name already\n",
+			expExit: 1,
 		},
 		{
 			name: "an error is of the file it is in",
@@ -478,7 +481,7 @@ func TestPlanReddit(t *testing.T) {
 				"adfile.yaml":          objects,
 				"adfile.d/groups.yaml": "groups:\n" + strings.Replace(groups, "creative: promo\n", "creative: prom0\n", 1),
 			},
-			expStderr: "adfile.d/groups.yaml: ads.brand-promo.reddit: no asset \"prom0\"\n",
+			expStderr: filepath.Join("adfile.d", "groups.yaml") + ": ads.brand-promo.reddit: no asset \"prom0\"\n",
 			expExit:   1,
 		},
 	} {
