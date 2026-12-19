@@ -2,10 +2,19 @@
 
 > Marketing as code.
 
-Ad campaigns are declared in YAML. `ad plan` shows what differs from the
-live accounts, and `ad apply` makes the accounts what the file says.
+An open source command and MCP server for Google Ads, Meta Ads, Reddit
+Ads and ChatGPT ads. Your campaigns are YAML files: `ad plan` shows what
+differs from the live accounts, and `ad apply` makes the accounts what
+the files say. Edit the files yourself, or tell Claude, ChatGPT or
+another agent what you want.
 
-Google Ads, Reddit Ads, OpenAI Ads and Meta Ads.
+It is for when you advertise on several platforms, want every change
+reviewed before it is live, or want an agent to do the work.
+
+[Quickstart](https://adfile.dev/docs/install) ·
+[Reference](https://adfile.dev/reference) ·
+[Agents](https://adfile.dev/agents) ·
+[vs Google Ads Editor](https://adfile.dev/google-ads-editor-alternative)
 
 ![A terminal session: ad import google, a budget raised in the file, ad plan, ad apply, ad stats](https://adfile.dev/demo.svg)
 
@@ -16,7 +25,9 @@ curl -fsSL https://adfile.dev/install | sh
 ```
 
 It puts the latest release's `ad` in `~/.local/bin`, checked against the
-release's checksums: macOS and Linux, amd64 and arm64. Or, with Go:
+release's checksums: macOS and Linux, amd64 and arm64. On Windows, take
+the zip from the [latest release](https://github.com/adfile-dev/adfile/releases/latest).
+Or, with Go:
 
 ```sh
 go install adfile.dev/adfile/cmd/ad@latest
@@ -30,12 +41,14 @@ ad connect         # sign in; the credentials are saved encrypted
 ad import google   # an account, as adfile.d/google.yaml and adfile.lock
 ad plan            # what differs; changes nothing
 ad apply           # prints the plan, asks, makes it
+ad pull            # writes in the files what was changed in an account
 ad stats           # impressions, clicks, cost and conversions
 ad schema          # the JSON Schema of the files: every field there is
 ```
 
-`ad import reddit`, `ad import openai` and `ad import meta` do the same
-for those, and one project may hold them all.
+`ad import reddit`, `ad import openai` (ChatGPT ads) and
+`ad import meta` (Facebook and Instagram) do the same for those, and
+one project may hold them all.
 
 A project is a directory, kept in git: `adfile.yaml` for its name and
 what the campaigns share, `adfile.d/*.yaml` for the campaigns, `assets/` for
@@ -99,22 +112,26 @@ plan and no other: `ad apply --plan-id <id>`.
 
 ## With an agent
 
-`ad` serves an agent over the Model Context Protocol: tools to read and
-edit the project's files, show the plan and the statistics, and list
-the accounts. One more tool, `apply`, changes an account: it is refused
-unless you allowed it, and makes only the plan the agent was shown.
+`ad` is an MCP server. An agent reads your campaigns and their
+statistics, edits the files and shows you the plan, so you can say what
+you want in plain words. It changes an account only if you allowed it
+to, and then makes only the plan it showed. The credentials stay on
+your machine.
+
+For Claude, ChatGPT or another agent on the web, add
+`https://relay.adfile.dev/mcp` to it as a connector. It shows a code;
+run this in the project and leave it running:
 
 ```sh
-ad mcp --listen 127.0.0.1:7777   # for an agent on this machine
-ad tunnel serve                  # for an agent elsewhere, as a chat on the web
+ad tunnel serve --pair-code <code>
 ```
 
-The first prints the address and the token to give the agent. The
-second dials a relay, `relay.adfile.dev` or an `adrelay` of your own
-that `--relay` names, and prints the relay's address to add to the
-agent as a connector; the agent is let in by a pairing you confirm,
-which is what ties it to your machine. Either way the
-credentials stay on your machine.
+For an agent on this machine, as Claude Code, give it `ad mcp` as a
+local server.
+
+[adfile.dev/agents](https://adfile.dev/agents) has the rest. The relay
+keeps nothing, and you may run your own, `adrelay`, which `--relay`
+names.
 
 An agent can also set adfile up with you and work with the command
 itself: give it [SKILL.md](SKILL.md).
@@ -126,8 +143,8 @@ itself: give it [SKILL.md](SKILL.md).
   of another type is read with its budget, bidding and targets only.
 - **Reddit Ads**: campaigns, ad groups with their targeting, and ads
   that show a text or an image post.
-- **OpenAI Ads**: campaigns, ad groups and ads of one card: a title, a
-  text, an image and a URL.
+- **OpenAI Ads**, the ads ChatGPT shows: campaigns, ad groups and ads
+  of one card: a title, a text, an image and a URL.
 - **Meta Ads** (Facebook and Instagram): campaigns, ad sets with their
   targeting, and ads that show a link with one image.
 
