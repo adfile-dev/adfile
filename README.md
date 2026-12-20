@@ -11,11 +11,6 @@ another agent what you want.
 It is for when you advertise on several platforms, want every change
 reviewed before it is live, or want an agent to do the work.
 
-[Quickstart](https://adfile.dev/docs/install) ·
-[Reference](https://adfile.dev/reference) ·
-[Agents](https://adfile.dev/agents) ·
-[vs Google Ads Editor](https://adfile.dev/google-ads-editor-alternative)
-
 ![A terminal session: ad import google, a budget raised in the file, ad plan, ad apply, ad stats](https://adfile.dev/demo.svg)
 
 ## Install
@@ -129,9 +124,8 @@ ad tunnel serve --pair-code <code>
 For an agent on this machine, as Claude Code, give it `ad mcp` as a
 local server.
 
-[adfile.dev/agents](https://adfile.dev/agents) has the rest. The relay
-keeps nothing, and you may run your own, `adrelay`, which `--relay`
-names.
+The relay keeps nothing, and you may run your own, `adrelay`, which
+`--relay` names. [The docs](docs/agent.md) have the rest.
 
 An agent can also set adfile up with you and work with the command
 itself: give it [SKILL.md](SKILL.md).
@@ -164,7 +158,8 @@ real account yet.
 
 ## More
 
-- [The guide](docs/guide.md): credentials, the configuration, every command.
+- [The docs](docs/index.md): getting started step by step, the
+  configuration, every command.
 - [SKILL.md](SKILL.md): the same for an agent, in the Agent Skills
   format: how to set adfile up with you and change campaigns safely.
 - [docs/security.md](docs/security.md): what is kept where, what an

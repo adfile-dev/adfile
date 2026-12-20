@@ -1,3 +1,10 @@
+---
+title: Security
+description: >
+  What adfile keeps and where, what an agent and the relay can see, and
+  how each thing is taken back.
+---
+
 # Security
 
 What adfile keeps, where, who can read it, and how each thing is taken
@@ -119,11 +126,15 @@ change it. It is good for 30 days, at that relay and that address only.
       │                │                     │ 3. you read it and │
       │                │                     │    type it here    │
       │                │                     ├ ─ ─ ─ ─ ─ ─ ─ ─ ─ ▶│
+      │                │                     │                    │
       │                │ 4. the code, signed by the machine's key │
       │                │◀─────────────────────────────────────────┤
+      │                │                     │                    │
       │                │ 5. which agent it is                     │
       │                ├─────────────────────────────────────────▶│
+      │                │                     │                    │
       │                │                     6. "Let it in?" yes  │
+      │                │                     │                    │
       │                │ 7. the grant's id                        │
       │                │◀─────────────────────────────────────────┤
       │ 8. the token   │                     │                    │

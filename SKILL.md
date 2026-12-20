@@ -22,8 +22,12 @@ The platforms are Google Ads, Reddit Ads, OpenAI Ads and Meta Ads.
 
 Read first, and for anything this file does not state:
 
-- https://raw.githubusercontent.com/adfile-dev/adfile/main/docs/guide.md:
-  the credentials, the configuration, every command.
+- The docs, a page for each step, under
+  https://raw.githubusercontent.com/adfile-dev/adfile/main/docs/:
+  `index.md` lists them, and of them `connect.md` has the credentials,
+  `configuration.md` the configuration, `plan.md` what is changed and
+  what is left alone, `agent.md` how an agent is served, and
+  `commands.md` every command.
 - `ad help` and `ad help <command>`, once it is installed.
 - `ad schema --platform google` (or `reddit`, `openai`, `meta`; with no
   platform, all of them): the JSON Schema of the configuration, which
@@ -81,8 +85,8 @@ when it is done.
    Every command that reaches a platform then asks for that passphrase
    at a terminal, so those commands are the person's to run too. If
    they would rather you ran them, the settings can be encrypted to an
-   age key file in place of a passphrase, which asks nothing: the guide
-   says how, and that whoever reads the key file reads the
+   age key file in place of a passphrase, which asks nothing:
+   `docs/connect.md` says how, and that whoever reads the key file reads the
    credentials. That choice is theirs.
 
 4. **Start a project**, in a directory of its own:
@@ -183,5 +187,5 @@ asked: it is the person's to add, and to be told what it means first.
 
 **An agent elsewhere**, as a chat on the web: `ad tunnel serve`, which
 dials a relay and prints the address to add as a connector, the agent
-let in by a pairing the person confirms. `ad tunnel help serve` and the
-guide's "With an agent" section have the steps.
+let in by a pairing the person confirms. `ad tunnel help serve` and
+`docs/agent.md` have the steps.

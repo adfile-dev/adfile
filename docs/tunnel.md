@@ -1,8 +1,15 @@
+---
+title: The tunnel
+description: >
+  How an agent that runs elsewhere reaches the tools of ad mcp on a
+  person's machine through a relay, and why it is made so.
+---
+
 # The tunnel
 
 How an agent that runs elsewhere reaches the tools of `ad mcp` on a
-person's machine, and why it is made so. How to use it is the guide's
-"With an agent" section, and what it means for whose accounts they are
+person's machine, and why it is made so. How to use it is
+[With an agent](agent.md), and what it means for whose accounts they are
 is [security.md](security.md).
 
 Status: built, with `adrelay` and every `ad tunnel` command, and a relay
