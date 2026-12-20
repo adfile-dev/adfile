@@ -1,15 +1,10 @@
 # adfile
 
-> Marketing as code.
+A tool and an MCP server to manage your ad campaigns as code.
 
-An open source command and MCP server for Google Ads, Meta Ads, Reddit
-Ads and ChatGPT ads. Your campaigns are YAML files: `ad plan` shows what
-differs from the live accounts, and `ad apply` makes the accounts what
-the files say. Edit the files yourself, or tell Claude, ChatGPT or
-another agent what you want.
-
-It is for when you advertise on several platforms, want every change
-reviewed before it is live, or want an agent to do the work.
+Your campaigns are YAML files: `ad plan` shows what differs from the live
+accounts, and `ad apply` makes the accounts do what the files say. Edit the
+files yourself, or tell an agent what you want.
 
 ![A terminal session: ad import google, a budget raised in the file, ad plan, ad apply, ad stats](https://adfile.dev/demo.svg)
 
@@ -22,7 +17,8 @@ curl -fsSL https://adfile.dev/install | sh
 It puts the latest release's `ad` in `~/.local/bin`, checked against the
 release's checksums: macOS and Linux, amd64 and arm64. On Windows, take
 the zip from the [latest release](https://github.com/adfile-dev/adfile/releases/latest).
-Or, with Go:
+
+Or, to build from source:
 
 ```sh
 go install adfile.dev/adfile/cmd/ad@latest
@@ -31,26 +27,23 @@ go install adfile.dev/adfile/cmd/ad@latest
 ## Usage
 
 ```sh
-ad init            # start a project here: adfile.yaml, with its name
-ad connect         # sign in; the credentials are saved encrypted
-ad import google   # an account, as adfile.d/google.yaml and adfile.lock
-ad plan            # what differs; changes nothing
-ad apply           # prints the plan, asks, makes it
-ad pull            # writes in the files what was changed in an account
-ad stats           # impressions, clicks, cost and conversions
-ad schema          # the JSON Schema of the files: every field there is
+ad init    # start a project in the current dir
+ad connect # sign in; the credentials are saved encrypted at your machine
+ad import  # import ads; as adfile.d/google.yaml and adfile.lock
+ad plan    # plan changes
+ad apply   # apply the changes
+ad pull    # pull any state drift and writes it in the files
+ad stats   # show impressions, clicks, cost and conversions
+ad schema  # show the JSON Schema of the files
 ```
 
-`ad import reddit`, `ad import openai` (ChatGPT ads) and
-`ad import meta` (Facebook and Instagram) do the same for those, and
-one project may hold them all.
+A project is a directory, optionally kept in git: `adfile.yaml` for its name
+and what the campaigns share, `adfile.d/*.yaml` for the campaigns, `assets/`
+for images, and `adfile.lock` for the ids of what is managed. 
 
-A project is a directory, kept in git: `adfile.yaml` for its name and
-what the campaigns share, `adfile.d/*.yaml` for the campaigns, `assets/` for
-images, and `adfile.lock` for the ids of what is managed. `ad -C <dir>`
-works in another directory than the current one.
+`ad -C <dir>` works in another directory than the current one.
 
-The configuration:
+Example configuration:
 
 ```yaml
 name: acme
